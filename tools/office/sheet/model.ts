@@ -5,6 +5,7 @@
  */
 import { styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from "../cell-style";
 import { roundWidth, tidyWidths } from "../col-width";
+import { roundHeight } from "../row-height";
 import { growToMerges, overlaps, shiftMerges, type MergedRange } from "../merges";
 import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell } from "../xlsx";
 import {
@@ -31,6 +32,8 @@ export interface EditSheet {
   cached?: string[][];
   /** Column widths in Excel's unit (see col-width.ts); 0 or missing: the editor's default width. */
   widths?: number[];
+  /** Row heights in points (see row-height.ts); 0 or missing: the editor's default height. */
+  heights?: number[];
   /** Merged cell ranges (see merges.ts); the top-left cell of each holds its value. */
   merges?: MergedRange[];
   /** Each cell's formatting (see cell-style.ts); rows may be shorter or missing where cells have none. */
@@ -178,6 +181,14 @@ export function insertDelete(book: EditBook, sheet: number, axis: "row" | "col",
     else out.splice(at, -count);
     return tidyWidths(out);
   };
+  // Heights move with their rows; inserted rows have the default height.
+  const heights = (h: number[] | undefined) => {
+    if (!h || axis === "col" || at >= h.length) return h;
+    const out = h.slice();
+    if (count > 0) out.splice(at, 0, ...Array<number>(count).fill(0));
+    else out.splice(at, -count);
+    return tidyWidths(out);
+  };
   return {
     sheets: moved.sheets.map((s, i) => {
       if (i !== sheet) return s;
@@ -185,6 +196,9 @@ export function insertDelete(book: EditBook, sheet: number, axis: "row" | "col",
       const w = widths(s.widths);
       if (w) next.widths = w;
       else delete next.widths;
+      const h = heights(s.heights);
+      if (h) next.heights = h;
+      else delete next.heights;
       const st = styles(s.styles);
       if (st) next.styles = st;
       else delete next.styles;
@@ -208,6 +222,20 @@ export function setWidths(book: EditBook, sheet: number, from: number, to: numbe
   const next: EditSheet = { ...s };
   if (tidy) next.widths = tidy;
   else delete next.widths;
+  return { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+}
+
+/** Rows `from` to `to` given a height in points, or the default height with 0. */
+export function setHeights(book: EditBook, sheet: number, from: number, to: number, height: number): EditBook {
+  const s = book.sheets[sheet]!;
+  const h = (s.heights ?? []).slice();
+  const value = height > 0 ? roundHeight(height) : 0;
+  for (let r = from; r <= to; r++) h[r] = value;
+  const tidy = tidyWidths(h);
+  if (JSON.stringify(tidy) === JSON.stringify(s.heights)) return book;
+  const next: EditSheet = { ...s };
+  if (tidy) next.heights = tidy;
+  else delete next.heights;
   return { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
 }
 
@@ -423,6 +451,7 @@ export function bookFromSheets(sheets: Sheet[]): EditBook {
       const hasFormulas = !!s.formulas?.some((row) => row.some((f) => f !== ""));
       const sheet: EditSheet = { name: s.name, cells, cached: hasFormulas ? s.rows : undefined };
       if (s.widths) sheet.widths = s.widths;
+      if (s.heights) sheet.heights = s.heights;
       if (s.styles) sheet.styles = s.styles;
       if (s.merges) sheet.merges = s.merges;
       return sheet;
@@ -443,7 +472,7 @@ function trimmed(cells: string[][]): string[][] {
 /** Sheets for the XLSX writer, with the cell override that stores formulas with their values and forced text as text. */
 export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; cell: (sheet: number, row: number, col: number) => XlsxCell | null } {
   const sheets = book.sheets.map(
-    (s): Sheet => ({ name: s.name, rows: trimmed(s.cells), ...(s.widths ? { widths: s.widths } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}) }),
+    (s): Sheet => ({ name: s.name, rows: trimmed(s.cells), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}) }),
   );
   const cell = (si: number, r: number, c: number): XlsxCell | null => {
     const raw = sheets[si]!.rows[r]![c]!;
@@ -463,6 +492,7 @@ export function valueSheets(book: EditBook, calc: Calculator): Sheet[] {
     name: s.name,
     rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) ? calc.display(si, r, c) : raw.startsWith("'") ? raw.slice(1) : raw))),
     ...(s.widths ? { widths: s.widths } : {}),
+    ...(s.heights ? { heights: s.heights } : {}),
     ...(s.styles ? { styles: s.styles } : {}),
     ...(s.merges ? { merges: s.merges } : {}),
   }));

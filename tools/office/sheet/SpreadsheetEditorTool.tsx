@@ -27,6 +27,7 @@ import {
   Grid2x2,
   Italic,
   MoveHorizontal,
+  MoveVertical,
   PaintBucket,
   PanelBottom,
   PanelLeft,
@@ -65,12 +66,13 @@ import { MAX_CELLS, isoToSerial, readXlsx, writeXlsx, type Sheet } from "../xlsx
 import { cellName, colName, displayValue, FUNCTIONS, isError, MAX_COLS, MAX_ROWS, parseFormula, shiftFormula, spanText } from "./formula";
 import type { CellStyle } from "../cell-style";
 import { MAX_COL_WIDTH, pxToWidth, widthToPx } from "../col-width";
+import { DEFAULT_ROW_HEIGHT, heightToPx, MAX_ROW_HEIGHT, pxToHeight } from "../row-height";
 import { borderCss, borderValue, EDGES, parseBorder, type BorderStyle, type Edge } from "../cell-border";
 import { growToMerges, mergeIndex, overlaps } from "../merges";
 import { changeDecimals, formatNumber } from "../num-format";
 import { findMatches, replaceIn, stepMatch } from "./find";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
-import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, sheetSize, valueSheets, xlsxSheets } from "./model";
+import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, sheetSize, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -199,7 +201,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [dirty, setDirty] = useState(false);
   const [sorting, setSorting] = useState<{ range: Range; header: boolean; key: number } | null>(null);
   const sortFirstRef = useRef<HTMLSelectElement>(null);
-  const [widthPanel, setWidthPanel] = useState<{ from: number; to: number; draft: string; invalid: boolean } | null>(null);
+  // The column width panel, or with axis "row" the row height panel.
+  const [widthPanel, setWidthPanel] = useState<{ axis?: "row"; from: number; to: number; draft: string; invalid: boolean } | null>(null);
   const widthInputRef = useRef<HTMLInputElement>(null);
   const [finding, setFinding] = useState<{ query: string; replacement: string; matchCase: boolean; wholeCell: boolean; replacing: boolean } | null>(null);
   const [colorPanel, setColorPanel] = useState<null | "color" | "fill" | "border">(null);
@@ -222,12 +225,15 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   useEffect(() => {
     if (sortOpen) sortFirstRef.current?.focus();
   }, [sortOpen]);
-  const widthOpen = widthPanel !== null;
+  const widthOpen = widthPanel !== null && widthPanel.axis !== "row";
+  const heightOpen = widthPanel?.axis === "row";
+  // The panel's field takes the focus when it opens, for columns or rows.
+  const sizePanel = widthOpen ? "col" : heightOpen ? "row" : null;
   useEffect(() => {
-    if (!widthOpen) return;
+    if (!sizePanel) return;
     widthInputRef.current?.focus();
     widthInputRef.current?.select();
-  }, [widthOpen]);
+  }, [sizePanel]);
   const findOpen = finding !== null;
   useEffect(() => {
     if (!findOpen) return;
@@ -257,6 +263,33 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     leftsRef.current = lefts;
   }, [lefts]);
   const colW = (c: number) => lefts[c + 1]! - lefts[c]!;
+  /* ----- row heights: each row's top edge, with the one being dragged at its live height ----- */
+  const [rowResize, setRowResize] = useState<{ row: number; px: number } | null>(null);
+  const rowResizeStart = useRef<{ row: number; y: number; px: number } | null>(null);
+  const heights = book.sheets[sheet]!.heights;
+  const tops = useMemo(() => {
+    const out = [0];
+    for (let r = 0; r < rows; r++) out.push(out[r]! + (rowResize?.row === r ? rowResize.px : heights?.[r] ? Math.max(4, heightToPx(heights[r]!)) : ROW_H));
+    return out;
+  }, [heights, rows, rowResize]);
+  const topsRef = useRef(tops);
+  useLayoutEffect(() => {
+    topsRef.current = tops;
+  }, [tops]);
+  const rowH = (r: number) => tops[r + 1]! - tops[r]!;
+  /** The height from row `top` to row `bottom`, both included. */
+  const spanH = (top: number, bottom: number) => tops[bottom + 1]! - tops[top]!;
+  /** The row at y pixels from the grid's top edge. */
+  const rowAtY = (y: number) => {
+    let lo = 0;
+    let hi = rows - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (tops[mid]! <= y) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
   /** The column at x pixels from the grid's left edge. */
   const colAtX = (x: number) => {
     let lo = 0;
@@ -306,11 +339,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   useLayoutEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
-    const top = sel.row2 * ROW_H;
+    const top = topsRef.current[sel.row2] ?? 0;
+    const height = (topsRef.current[sel.row2 + 1] ?? top + ROW_H) - top;
     const left = leftsRef.current[sel.col2] ?? 0;
     const width = (leftsRef.current[sel.col2 + 1] ?? left + COL_W) - left;
-    if (top < el.scrollTop) el.scrollTop = top;
-    else if (top + ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_H - el.clientHeight;
+    if (top < el.scrollTop || height > el.clientHeight) el.scrollTop = top;
+    else if (top + height > el.scrollTop + el.clientHeight) el.scrollTop = top + height - el.clientHeight;
     if (left < el.scrollLeft || width > el.clientWidth) el.scrollLeft = left;
     else if (left + width > el.scrollLeft + el.clientWidth) el.scrollLeft = left + width - el.clientWidth;
   }, [sel.row2, sel.col2, sheet]);
@@ -329,8 +363,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const r0 = Math.max(0, Math.floor(scroll.top / ROW_H) - 3);
-  const r1 = Math.min(rows - 1, Math.ceil((scroll.top + view.h) / ROW_H) + 3);
+  const r0 = Math.max(0, rowAtY(scroll.top) - 3);
+  const r1 = Math.min(rows - 1, rowAtY(scroll.top + view.h) + 3);
   const c0 = Math.max(0, colAtX(scroll.left) - 1);
   const c1 = Math.min(cols - 1, colAtX(scroll.left + view.w) + 1);
 
@@ -550,6 +584,38 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if (px !== st.px) apply((bk) => setWidths(bk, sheet, st.col, st.col, pxToWidth(px)));
     focusGrid();
   };
+  const startRowResize = (e: PointerEvent<HTMLDivElement>, r: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    commit();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    rowResizeStart.current = { row: r, y: e.clientY, px: rowH(r) };
+    setRowResize({ row: r, px: rowH(r) });
+  };
+  const draggedRowPx = (e: PointerEvent<HTMLDivElement>, st: { y: number; px: number }) => clamp(Math.round(st.px + e.clientY - st.y), 4, heightToPx(MAX_ROW_HEIGHT));
+  const moveRowResize = (e: PointerEvent<HTMLDivElement>) => {
+    const st = rowResizeStart.current;
+    if (st) setRowResize({ row: st.row, px: draggedRowPx(e, st) });
+  };
+  const endRowResize = (e: PointerEvent<HTMLDivElement>) => {
+    const st = rowResizeStart.current;
+    if (!st) return;
+    rowResizeStart.current = null;
+    setRowResize(null);
+    const px = draggedRowPx(e, st);
+    if (px !== st.px) apply((bk) => setHeights(bk, sheet, st.row, st.row, pxToHeight(px)));
+    focusGrid();
+  };
+  const openHeight = () => {
+    commit();
+    setFinding(null);
+    setSorting(null);
+    setColorPanel(null);
+    // The panel changes every selected row.
+    const current = heights?.[sel.row] || DEFAULT_ROW_HEIGHT;
+    setWidthPanel({ axis: "row", from: b.top, to: b.bottom, draft: String(current), invalid: false });
+  };
   const openWidth = () => {
     commit();
     setFinding(null);
@@ -566,6 +632,15 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const applyWidth = (how: "set" | "fit" | "default") => {
     if (!widthPanel) return;
     const { from, to, draft } = widthPanel;
+    if (widthPanel.axis === "row") {
+      if (how === "default") apply((bk) => setHeights(bk, sheet, from, to, 0));
+      else {
+        const h = Number(draft.replace(",", "."));
+        if (!(h >= 1 && h <= MAX_ROW_HEIGHT)) return setWidthPanel({ ...widthPanel, invalid: true });
+        apply((bk) => setHeights(bk, sheet, from, to, h));
+      }
+      return closeWidth();
+    }
     if (how === "fit") fitColumns(from, to);
     else if (how === "default") apply((bk) => setWidths(bk, sheet, from, to, 0));
     else {
@@ -734,7 +809,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     if (insideOnly && (x < 0 || y < 0 || x >= el.clientWidth || y >= el.clientHeight)) return null;
-    return { row: clamp(Math.floor((y + el.scrollTop) / ROW_H), 0, rows - 1), col: colAtX(x + el.scrollLeft) };
+    return { row: rowAtY(y + el.scrollTop), col: colAtX(x + el.scrollLeft) };
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     pointerType.current = e.pointerType;
@@ -840,10 +915,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
           let sheets: Sheet[];
           try {
-            sheets = readXlsx(bytes, { formulas: true, widths: true, styles: true, merges: true }).sheets;
+            sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, styles: true, merges: true }).sheets;
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
-            sheets = readOds(bytes, { widths: true, styles: true, merges: true }).sheets;
+            sheets = readOds(bytes, { widths: true, heights: true, styles: true, merges: true }).sheets;
           }
           next = bookFromSheets(sheets);
         } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes).sheets);
@@ -944,7 +1019,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const fillEls: React.ReactNode[] = [];
   for (let r = r0; r <= r1 && sheetStyles; r++) {
     const line = sheetStyles[r];
-    if (line) for (let c = c0; c <= Math.min(c1, line.length - 1); c++) if (line[c]?.fill && !mergeOf(r, c)) fillEls.push(<div key={`${r}-${c}`} className="absolute" style={{ top: r * ROW_H, left: lefts[c], width: colW(c), height: ROW_H, background: `#${line[c]!.fill}` }} aria-hidden="true" />);
+    if (line) for (let c = c0; c <= Math.min(c1, line.length - 1); c++) if (line[c]?.fill && !mergeOf(r, c)) fillEls.push(<div key={`${r}-${c}`} className="absolute" style={{ top: tops[r], left: lefts[c], width: colW(c), height: rowH(r), background: `#${line[c]!.fill}` }} aria-hidden="true" />);
   }
   // Merged ranges in view: one cell each, over the grid lines, with the top-left cell's fill.
   const mergesInView = (merges ?? []).filter((m) => m.bottom >= r0 && m.top <= r1 && m.right >= c0 && m.left <= c1);
@@ -954,7 +1029,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       <div
         key={`m${m.top}-${m.left}`}
         className="bg-surface absolute"
-        style={{ top: m.top * ROW_H, left: lefts[m.left], width: lefts[m.right + 1]! - lefts[m.left]!, height: (m.bottom - m.top + 1) * ROW_H, background: fill ? `#${fill}` : undefined }}
+        style={{ top: tops[m.top], left: lefts[m.left], width: lefts[m.right + 1]! - lefts[m.left]!, height: spanH(m.top, m.bottom), background: fill ? `#${fill}` : undefined }}
         aria-hidden="true"
         data-testid={`sheet-merged-${cellName(m.top, m.left)}`}
       />,
@@ -983,8 +1058,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             className="pointer-events-none absolute"
             style={
               edge === "borderTop" || edge === "borderBottom"
-                ? { top: (edge === "borderTop" ? r : r + 1) * ROW_H - half, left: lefts[c], width: colW(c), height: 0, borderTop: stroke }
-                : { left: lefts[edge === "borderLeft" ? c : c + 1]! - half, top: r * ROW_H, width: 0, height: ROW_H, borderLeft: stroke }
+                ? { top: tops[edge === "borderTop" ? r : r + 1]! - half, left: lefts[c], width: colW(c), height: 0, borderTop: stroke }
+                : { left: lefts[edge === "borderLeft" ? c : c + 1]! - half, top: tops[r], width: 0, height: rowH(r), borderLeft: stroke }
             }
             aria-hidden="true"
             data-edge={`${cellName(r, c)}-${edge}`}
@@ -1024,6 +1099,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if (look?.align) align = `text-${look.align}`;
     const lines = [look?.underline && "underline", look?.strike && "line-through"].filter(Boolean).join(" ");
     const inCell = editingHere && editingCell.where === "cell";
+    // The cell's height (a merged cell's range's), its text on the bottom line as in Excel.
+    const height = merged ? spanH(merged.top, merged.bottom) : rowH(r);
+    const lineH = Math.min(ROW_H, height);
     return (
       <div
         key={c}
@@ -1038,18 +1116,18 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         className={`absolute top-0 px-1.5 text-sm whitespace-pre ${inCell ? "z-10 overflow-visible" : "truncate"} ${align} ${tone} ${look?.bold ? "font-bold" : ""} ${look?.italic ? "italic" : ""}`}
         style={{
           left: lefts[c],
-          // A merged cell spans its range, its text on the bottom line as in Excel.
+          // A merged cell spans its range.
           width: merged ? lefts[merged.right + 1]! - lefts[c]! : colW(c),
-          height: merged ? (merged.bottom - merged.top + 1) * ROW_H : ROW_H,
-          paddingTop: merged ? (merged.bottom - merged.top) * ROW_H : undefined,
-          lineHeight: `${ROW_H}px`,
+          height,
+          paddingTop: height > lineH ? height - lineH : undefined,
+          lineHeight: `${lineH}px`,
           textDecorationLine: lines || undefined, color: codeColor ? `#${codeColor}` : look?.color && !tone ? `#${look.color}` : undefined }}
       >
         {inCell ? (
           <input
             ref={cellInputRef}
             className="bg-surface absolute top-0 left-0 border-2 border-[var(--color-accent)] px-1 text-left font-mono text-sm outline-none select-text"
-            style={{ height: ROW_H, width: Math.max(colW(c), Math.min(480, editingCell.draft.length * 8 + 24)) }}
+            style={{ top: height - lineH, height: lineH, width: Math.max(colW(c), Math.min(480, editingCell.draft.length * 8 + 24)) }}
             aria-label={`${cellName(r, c)}: ${ui.formulaBar}`}
             value={editingCell.draft}
             onChange={(e) => onDraft(e.target.value)}
@@ -1083,7 +1161,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const rowEls = [...drawn.entries()]
     .sort((x, y) => x[0] - y[0])
     .map(([r, row]) => (
-      <div key={r} role="row" aria-rowindex={r + 1} className="absolute left-0" style={{ top: r * ROW_H, height: ROW_H, width: lefts[cols] }}>
+      <div key={r} role="row" aria-rowindex={r + 1} className="absolute left-0" style={{ top: tops[r], height: rowH(r), width: lefts[cols] }}>
         {[...row.entries()].sort((x, y) => x[0] - y[0]).map(([, el]) => el)}
       </div>
     ));
@@ -1128,14 +1206,30 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         type="button"
         tabIndex={-1}
         className={`absolute left-0 w-full border-b border-[var(--color-border)] text-xs font-semibold ${r >= b.top && r <= b.bottom ? "bg-accent-soft text-accent-text" : "text-muted"}`}
-        style={{ top: r * ROW_H, height: ROW_H }}
+        style={{ top: tops[r], height: rowH(r) }}
         onMouseDown={(e) => {
           e.preventDefault();
           selectLine("row", r, e.shiftKey);
         }}
+        data-row={r + 1}
       >
         {r + 1}
       </button>,
+      <div
+        key={`h${r}`}
+        className="absolute left-0 z-10 h-2 w-full cursor-row-resize hover:bg-[var(--color-accent)] hover:opacity-50"
+        style={{ top: tops[r + 1]! - 4 }}
+        title={ui.rowResizeHint}
+        onPointerDown={(e) => startRowResize(e, r)}
+        onPointerMove={moveRowResize}
+        onPointerUp={endRowResize}
+        onPointerCancel={() => {
+          rowResizeStart.current = null;
+          setRowResize(null);
+        }}
+        onDoubleClick={() => apply((bk) => setHeights(bk, sheet, r, r, 0))}
+        data-testid={`sheet-row-resize-${r + 1}`}
+      />,
     );
 
   const goToName = (text: string) => {
@@ -1285,6 +1379,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <span className="hidden sm:inline">{ui.width}</span>
             <span className="sr-only sm:hidden">{ui.width}</span>
           </button>
+          <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openHeight} title={ui.heightTitle} aria-expanded={heightOpen} data-testid="sheet-height-open">
+            <MoveVertical size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">{ui.height}</span>
+            <span className="sr-only sm:hidden">{ui.height}</span>
+          </button>
           <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={() => openFind(true)} title={ui.find} aria-expanded={finding !== null} data-testid="sheet-find-open">
             <Search size={16} aria-hidden="true" />
             <span className="hidden sm:inline">{ui.find}</span>
@@ -1390,9 +1489,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         {widthPanel && (
           <form
             noValidate
-            aria-label={ui.widthTitle}
+            aria-label={heightOpen ? ui.heightTitle : ui.widthTitle}
             className="bg-surface-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg p-2 text-sm"
-            data-testid="sheet-width"
+            data-testid={heightOpen ? "sheet-height" : "sheet-width"}
             onSubmit={(e) => {
               e.preventDefault();
               applyWidth("set");
@@ -1405,40 +1504,46 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             }}
           >
             <label className="flex items-center gap-2">
-              <span className="font-medium" data-testid="sheet-width-cols">
-                {format(ui.widthOf!, { cols: widthPanel.from === widthPanel.to ? colName(widthPanel.from) : `${colName(widthPanel.from)}:${colName(widthPanel.to)}` })}
+              <span className="font-medium" data-testid={heightOpen ? "sheet-height-rows" : "sheet-width-cols"}>
+                {heightOpen
+                  ? widthPanel.from === widthPanel.to
+                    ? format(ui.heightOfRow!, { row: widthPanel.from + 1 })
+                    : format(ui.heightOfRows!, { from: widthPanel.from + 1, to: widthPanel.to + 1 })
+                  : format(ui.widthOf!, { cols: widthPanel.from === widthPanel.to ? colName(widthPanel.from) : `${colName(widthPanel.from)}:${colName(widthPanel.to)}` })}
               </span>
               <input
                 ref={widthInputRef}
                 className="input min-h-9 w-24 py-1"
                 type="number"
-                min={0.5}
-                max={MAX_COL_WIDTH}
+                min={heightOpen ? 1 : 0.5}
+                max={heightOpen ? MAX_ROW_HEIGHT : MAX_COL_WIDTH}
                 step="any"
                 value={widthPanel.draft}
                 aria-invalid={widthPanel.invalid}
                 aria-describedby={widthPanel.invalid ? "sheet-width-error" : undefined}
                 onChange={(e) => setWidthPanel({ ...widthPanel, draft: e.target.value, invalid: false })}
-                data-testid="sheet-width-input"
+                data-testid={heightOpen ? "sheet-height-input" : "sheet-width-input"}
               />
             </label>
             <span className="flex flex-wrap gap-1">
-              <button type="submit" className="btn btn-primary min-h-9 px-3 text-sm" data-testid="sheet-width-apply">
+              <button type="submit" className="btn btn-primary min-h-9 px-3 text-sm" data-testid={heightOpen ? "sheet-height-apply" : "sheet-width-apply"}>
                 {ui.widthApply}
               </button>
-              <button type="button" className="btn btn-secondary min-h-9 px-3 text-sm" onClick={() => applyWidth("fit")} data-testid="sheet-width-fit">
-                {ui.widthFit}
+              {!heightOpen && (
+                <button type="button" className="btn btn-secondary min-h-9 px-3 text-sm" onClick={() => applyWidth("fit")} data-testid="sheet-width-fit">
+                  {ui.widthFit}
+                </button>
+              )}
+              <button type="button" className="btn btn-secondary min-h-9 px-3 text-sm" onClick={() => applyWidth("default")} data-testid={heightOpen ? "sheet-height-default" : "sheet-width-default"}>
+                {heightOpen ? ui.heightDefault : ui.widthDefault}
               </button>
-              <button type="button" className="btn btn-secondary min-h-9 px-3 text-sm" onClick={() => applyWidth("default")} data-testid="sheet-width-default">
-                {ui.widthDefault}
-              </button>
-              <button type="button" className="btn btn-ghost min-h-9 px-3 text-sm" onClick={closeWidth} data-testid="sheet-width-cancel">
+              <button type="button" className="btn btn-ghost min-h-9 px-3 text-sm" onClick={closeWidth} data-testid={heightOpen ? "sheet-height-cancel" : "sheet-width-cancel"}>
                 {common.actions.cancel}
               </button>
             </span>
             {widthPanel.invalid && (
-              <p id="sheet-width-error" className="text-danger w-full" role="alert" data-testid="sheet-width-error">
-                {ui.widthInvalid}
+              <p id="sheet-width-error" className="text-danger w-full" role="alert" data-testid={heightOpen ? "sheet-height-error" : "sheet-width-error"}>
+                {heightOpen ? ui.heightInvalid : ui.widthInvalid}
               </p>
             )}
           </form>
@@ -1641,7 +1746,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               </div>
             </div>
             <div className="bg-surface-2 relative overflow-clip border-e border-[var(--color-border)]" aria-hidden="true">
-              <div ref={rowHeadRef} className="absolute inset-x-0 top-0" style={{ height: rows * ROW_H, transform: `translateY(${-scroll.top}px)` }}>
+              <div ref={rowHeadRef} className="absolute inset-x-0 top-0" style={{ height: tops[rows], transform: `translateY(${-scroll.top}px)` }}>
                 {rowHeads}
               </div>
             </div>
@@ -1670,14 +1775,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             >
               <div
                 className="relative"
-                style={{
-                  width: lefts[cols],
-                  height: rows * ROW_H,
-                  backgroundImage: "linear-gradient(to bottom, var(--color-border) 1px, transparent 1px)",
-                  backgroundSize: `100% ${ROW_H}px`,
-                  backgroundPosition: "0 -1px",
-                }}
+                style={{ width: lefts[cols], height: tops[rows] }}
               >
+                {/* Row lines, each at its row's bottom edge (rows differ in height). */}
+                {Array.from({ length: r1 - r0 + 1 }, (_, i) => (
+                  <div key={`r${r0 + i}`} className="pointer-events-none absolute left-0 h-px w-full bg-[var(--color-border)]" style={{ top: tops[r0 + i + 1]! - 1 }} aria-hidden="true" />
+                ))}
                 {/* Column lines, each at its column's right edge (columns differ in width). */}
                 {Array.from({ length: c1 - c0 + 1 }, (_, i) => (
                   <div key={c0 + i} className="pointer-events-none absolute top-0 h-full w-px bg-[var(--color-border)]" style={{ left: lefts[c0 + i + 1]! - 1 }} aria-hidden="true" />
@@ -1686,12 +1789,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
                 {borderEls}
                 <div
                   className="pointer-events-none absolute border border-[var(--color-accent)] bg-[color-mix(in_srgb,var(--color-accent)_10%,transparent)]"
-                  style={{ top: b.top * ROW_H, left: lefts[b.left], width: lefts[b.right + 1]! - lefts[b.left]!, height: (b.bottom - b.top + 1) * ROW_H }}
+                  style={{ top: tops[b.top], left: lefts[b.left], width: lefts[b.right + 1]! - lefts[b.left]!, height: spanH(b.top, b.bottom) }}
                   aria-hidden="true"
                 />
                 <div
                   className="pointer-events-none absolute border-2 border-[var(--color-accent)]"
-                  style={activeMerge ? { top: activeMerge.top * ROW_H, left: lefts[activeMerge.left], width: lefts[activeMerge.right + 1]! - lefts[activeMerge.left]!, height: (activeMerge.bottom - activeMerge.top + 1) * ROW_H } : { top: sel.row * ROW_H, left: lefts[sel.col], width: colW(sel.col), height: ROW_H }}
+                  style={activeMerge ? { top: tops[activeMerge.top], left: lefts[activeMerge.left], width: lefts[activeMerge.right + 1]! - lefts[activeMerge.left]!, height: spanH(activeMerge.top, activeMerge.bottom) } : { top: tops[sel.row], left: lefts[sel.col], width: colW(sel.col), height: rowH(sel.row) }}
                   aria-hidden="true"
                 />
                 {rowEls}
