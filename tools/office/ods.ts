@@ -17,8 +17,8 @@ import { cssColor } from "./text-color";
 import { NUMBER_STYLES, odfCode, odfNumberStyles } from "./odf-number";
 import { isDateCode, isPlainDateCode } from "./num-format";
 import { odfText } from "./odt";
-import { asNumber, MAX_CELLS, numberText, sheetName, type Sheet, type XlsxBook } from "./xlsx";
-import { elements, find, parseXml, type XNode } from "./xml";
+import { asNumber, MAX_CELLS, numberText, sheetName, type Sheet, type XlsxBook, type Freeze, tidyFreeze } from "./xlsx";
+import { elements, find, parseXml, textOf, type XNode } from "./xml";
 
 const utf8 = new TextDecoder();
 const ODS_MIME = "application/vnd.oasis.opendocument.spreadsheet";
@@ -126,7 +126,7 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
   return out;
 }
 
-export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; styles?: boolean; merges?: boolean } = {}): XlsxBook {
+export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; styles?: boolean; merges?: boolean } = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
     entries = listZip(data, { maxEntries: 50_000 }).entries;
@@ -148,6 +148,22 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
   const root = content ? parseXml(utf8.decode(content)) : null;
   const book = root && find(root, "office:spreadsheet");
   if (!book) throw new ToolError("wrong_format");
+
+  // With o.freeze: frozen rows and columns by table name, from the first view in settings.xml (split
+  // mode 2 is frozen; the split positions count the frozen columns and rows).
+  const frozen = new Map<string, Freeze>();
+  const settingsFile = o.freeze ? read("settings.xml") : null;
+  const indexed = settingsFile ? find(parseXml(utf8.decode(settingsFile)), "config:config-item-map-indexed") : undefined;
+  const views = indexed ? elements(indexed)[0] : undefined;
+  const tablesMap = views && elements(views).find((x) => x.name === "config:config-item-map-named" && x.attrs["config:name"] === "Tables");
+  for (const entry of tablesMap ? elements(tablesMap) : []) {
+    const item = (name: string) => {
+      const x = elements(entry).find((c) => c.attrs["config:name"] === name);
+      return x ? Number(textOf(x)) : 0;
+    };
+    const freeze = tidyFreeze({ rows: item("VerticalSplitMode") === 2 ? item("VerticalSplitPosition") : 0, cols: item("HorizontalSplitMode") === 2 ? item("HorizontalSplitPosition") : 0 });
+    if (freeze) frozen.set(entry.attrs["config:name"] ?? "", freeze);
+  }
 
   // With o.styles: cell styles by name, from content.xml's automatic styles and styles.xml's named
   // ones, each over its parent's.
@@ -264,6 +280,8 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     const width = rows.reduce((w, r) => Math.max(w, r.length), 0);
     for (const r of rows) while (r.length < width) r.push("");
     const sheet: Sheet = { name: table.attrs["table:name"] ?? `Sheet${sheets.length + 1}`, rows };
+    const freeze = frozen.get(sheet.name);
+    if (freeze) sheet.freeze = freeze;
     if (o.merges) {
       const merges = tidyMerges(mergeList, 1_048_576, 16_384);
       if (merges) sheet.merges = merges;
@@ -438,6 +456,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     return `<table:table-cell${named("", look)} office:value-type="string">${text}</table:table-cell>`;
   };
 
+  const frozenTables: [string, Freeze][] = [];
   const tables = sheets
     .map((sheet) => {
       const width = sheet.rows.reduce((w, r) => Math.max(w, r.length), 0);
@@ -491,7 +510,10 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         const tall = heights[r] ? ` table:style-name="${rowStyle(heightToLength(heights[r]!))}"` : "";
         return `<table:table-row${tall}>${cells || "<table:table-cell/>"}</table:table-row>`;
       }).join("");
-      return `<table:table table:name="${esc(sheetName(sheet.name, used))}">${cols}${rows || "<table:table-row><table:table-cell/></table:table-row>"}</table:table>`;
+      const name = sheetName(sheet.name, used);
+      const freeze = sheet.freeze && tidyFreeze(sheet.freeze);
+      if (freeze) frozenTables.push([name, freeze]);
+      return `<table:table table:name="${esc(name)}">${cols}${rows || "<table:table-row><table:table-cell/></table:table-row>"}</table:table>`;
     })
     .join("");
 
@@ -514,7 +536,16 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta ${NS}><office:meta><meta:generator>Tulyra</meta:generator></office:meta></office:document-meta>`;
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>
-<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODS_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/></manifest:manifest>`;
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODS_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${frozenTables.length ? '<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>' : ""}</manifest:manifest>`;
+  // Frozen panes live in the view settings, as LibreOffice writes them.
+  const item = (name: string, type: string, value: string | number) => `<config:config-item config:name="${name}" config:type="${type}">${value}</config:config-item>`;
+  const settings = `<?xml version="1.0" encoding="UTF-8"?>
+<office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:view-settings"><config:config-item-map-indexed config:name="Views"><config:config-item-map-entry>${item("ViewId", "string", "view1")}<config:config-item-map-named config:name="Tables">${frozenTables
+    .map(
+      ([name, f]) =>
+        `<config:config-item-map-entry config:name="${esc(name)}">${item("HorizontalSplitMode", "short", f.cols ? 2 : 0)}${item("VerticalSplitMode", "short", f.rows ? 2 : 0)}${item("HorizontalSplitPosition", "int", f.cols)}${item("VerticalSplitPosition", "int", f.rows)}${item("ActiveSplitRange", "short", 2)}${item("PositionLeft", "int", 0)}${item("PositionRight", "int", f.cols)}${item("PositionTop", "int", 0)}${item("PositionBottom", "int", f.rows)}</config:config-item-map-entry>`,
+    )
+    .join("")}</config:config-item-map-named></config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set></office:settings></office:document-settings>`;
   const mtime = new Date(2020, 0, 1);
   // The mimetype entry must come first and be stored uncompressed.
   return zipSync(
@@ -524,6 +555,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       "content.xml": [enc.encode(content), { mtime }],
       "styles.xml": [enc.encode(styles), { mtime }],
       "meta.xml": [enc.encode(meta), { mtime }],
+      ...(frozenTables.length ? { "settings.xml": [enc.encode(settings), { mtime }] as [Uint8Array, { mtime: Date }] } : {}),
     },
     { level: 6 },
   );

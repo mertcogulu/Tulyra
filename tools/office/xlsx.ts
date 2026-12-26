@@ -18,6 +18,19 @@ import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-fo
 import { shiftFormula } from "./sheet/formula";
 import { elements, find, localName, parseXml, type XNode } from "./xml";
 
+/** Rows at the top and columns at the left kept in view while the rest scrolls. */
+export interface Freeze {
+  rows: number;
+  cols: number;
+}
+
+/** Frozen rows and columns kept in range, or undefined when none is frozen. */
+export function tidyFreeze(f: Partial<Freeze> | undefined): Freeze | undefined {
+  const rows = Math.max(0, Math.min(1000, Math.floor(Number(f?.rows) || 0)));
+  const cols = Math.max(0, Math.min(100, Math.floor(Number(f?.cols) || 0)));
+  return rows || cols ? { rows, cols } : undefined;
+}
+
 export interface Sheet {
   name: string;
   rows: string[][];
@@ -33,6 +46,11 @@ export interface Sheet {
    * default height, none after the last set one. When writing, a set height is stored as set by hand.
    */
   heights?: number[];
+  /**
+   * With ReadOptions.freeze: the rows at the top and columns at the left kept in view (Excel's
+   * frozen panes), none when nothing is frozen. When writing, they are frozen.
+   */
+  freeze?: Freeze;
   /**
    * With ReadOptions.styles: each cell's formatting (see cell-style.ts) within the data, by row and
    * column. When writing, cells with a style are stored with it, empty ones too.
@@ -170,6 +188,8 @@ export interface ReadOptions {
   widths?: boolean;
   /** Also return the sheets' row heights (the ones set by hand or taller than the editor's rows). */
   heights?: boolean;
+  /** Also return the sheets' frozen rows and columns. */
+  freeze?: boolean;
   /** Also return the cells' formatting (bold, italic, underline, strikethrough, colours, alignment). */
   styles?: boolean;
   /** Also return the sheets' merged cells. */
@@ -379,6 +399,12 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
       while (formulas.length < rows.length) formulas.push([]);
       for (const row of formulas) while (row.length < width) row.push("");
       sheet.formulas = formulas;
+    }
+    if (o.freeze) {
+      // Panes split by freezing (Excel's "frozen", or "frozenSplit" for a split that was frozen).
+      const pane = children(find(doc, "sheetView"), "pane")[0];
+      const freeze = pane && (pane.attrs.state === "frozen" || pane.attrs.state === "frozenSplit") ? tidyFreeze({ rows: Number(pane.attrs.ySplit), cols: Number(pane.attrs.xSplit) }) : undefined;
+      if (freeze) sheet.freeze = freeze;
     }
     if (o.heights) {
       // Heights of empty rows are kept a little past the data.
@@ -634,7 +660,11 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
       if (w) colXml.push(`<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`);
     }
     const cols = colXml.length ? `<cols>${colXml.join("")}</cols>` : "";
-    const views = o.header && sheet.rows.length > 1 ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+    // The sheet's frozen panes, else a frozen header row.
+    const freeze = sheet.freeze ? tidyFreeze(sheet.freeze) : o.header && sheet.rows.length > 1 ? { rows: 1, cols: 0 } : undefined;
+    const views = freeze
+      ? `<sheetViews><sheetView workbookViewId="0"><pane${freeze.cols ? ` xSplit="${freeze.cols}"` : ""}${freeze.rows ? ` ySplit="${freeze.rows}"` : ""} topLeftCell="${columnName(freeze.cols)}${freeze.rows + 1}" activePane="${freeze.rows && freeze.cols ? "bottomRight" : freeze.rows ? "bottomLeft" : "topRight"}" state="frozen"/></sheetView></sheetViews>`
+      : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
     const mergeXml = sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${rangeRef(m)}"/>`).join("")}</mergeCells>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${mergeXml}</worksheet>`;

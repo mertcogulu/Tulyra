@@ -3497,3 +3497,21 @@ XLSX (`<alignment vertical wrapText>`) and ODS (`fo:wrap-option`, `style:vertica
   measured height and the drawn text agree; merged cells are left out of fitting, as in Excel.
 - Vertical alignment places single-line text in taller rows at the top, middle or bottom line,
   and wrapped text as a block.
+
+## D-182 — Frozen panes in the spreadsheet editor (2026-12-26)
+Sheets gain frozen panes (`freeze`: rows at the top and columns at the left kept in view while the
+rest scrolls), chosen from a Freeze menu (the top row, the first column, the rows and columns above
+and left of the active cell, or none) and kept from and in XLSX (`<pane state="frozen">`) and ODS
+(the view settings in `settings.xml`, as LibreOffice writes them: split mode 2 with the frozen rows
+and columns as split positions).
+
+- Drawing: three sticky layers inside the scroll area (the frozen rows, the frozen columns and the
+  corner where they meet) over the scrolling cells, each drawing its own cells, fills, borders,
+  merged ranges and selection with the same coordinates as the rest of the grid, so the code that
+  draws cells is shared and every cell is drawn once (its `data-cell` and id stay unique). Sticky
+  positioning lets the browser keep them in place while scrolling, with no scroll handler to lag.
+- Clicks in the frozen bands find their cells without the scroll offset; keeping the selection in
+  view scrolls cells out from under the frozen rows and columns; rows and columns hidden under them
+  aren't drawn. The row numbers and column letters of frozen lines stay in place too.
+- Rows and columns inserted or deleted above or left of the frozen ones move the freeze with them,
+  as in Excel. Frozen panes are capped at 1,000 rows and 100 columns.

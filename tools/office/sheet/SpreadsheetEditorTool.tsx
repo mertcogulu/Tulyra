@@ -72,11 +72,11 @@ import type { CellStyle, StyleGrid } from "../cell-style";
 import { MAX_COL_WIDTH, pxToWidth, widthToPx } from "../col-width";
 import { DEFAULT_ROW_HEIGHT, heightToPx, MAX_ROW_HEIGHT, pxToHeight, wrappedLines } from "../row-height";
 import { borderCss, borderValue, EDGES, parseBorder, type BorderStyle, type Edge } from "../cell-border";
-import { growToMerges, mergeIndex, overlaps } from "../merges";
+import { growToMerges, mergeIndex, overlaps, type MergedRange } from "../merges";
 import { changeDecimals, formatNumber } from "../num-format";
 import { findMatches, replaceIn, stepMatch } from "./find";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
-import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, sheetSize, valueSheets, xlsxSheets } from "./model";
+import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, sheetSize, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -286,6 +286,16 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const rowH = (r: number) => tops[r + 1]! - tops[r]!;
   /** The height from row `top` to row `bottom`, both included. */
   const spanH = (top: number, bottom: number) => tops[bottom + 1]! - tops[top]!;
+  /* ----- frozen panes: rows at the top and columns at the left kept in view ----- */
+  const freeze = book.sheets[sheet]!.freeze;
+  const fr = Math.min(freeze?.rows ?? 0, rows - 1);
+  const fc = Math.min(freeze?.cols ?? 0, cols - 1);
+  const frozenH = tops[fr]!;
+  const frozenW = lefts[fc]!;
+  const frozenRef = useRef({ fr, fc });
+  useLayoutEffect(() => {
+    frozenRef.current = { fr, fc };
+  }, [fr, fc]);
   /** The row at y pixels from the grid's top edge. */
   const rowAtY = (y: number) => {
     let lo = 0;
@@ -350,10 +360,18 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const height = (topsRef.current[sel.row2 + 1] ?? top + ROW_H) - top;
     const left = leftsRef.current[sel.col2] ?? 0;
     const width = (leftsRef.current[sel.col2 + 1] ?? left + COL_W) - left;
-    if (top < el.scrollTop || height > el.clientHeight) el.scrollTop = top;
-    else if (top + height > el.scrollTop + el.clientHeight) el.scrollTop = top + height - el.clientHeight;
-    if (left < el.scrollLeft || width > el.clientWidth) el.scrollLeft = left;
-    else if (left + width > el.scrollLeft + el.clientWidth) el.scrollLeft = left + width - el.clientWidth;
+    // Frozen lines are always in view; the others scroll out from under them.
+    const { fr, fc } = frozenRef.current;
+    const fh = topsRef.current[fr] ?? 0;
+    const fw = leftsRef.current[fc] ?? 0;
+    if (sel.row2 >= fr) {
+      if (top - fh < el.scrollTop || height > el.clientHeight - fh) el.scrollTop = top - fh;
+      else if (top + height > el.scrollTop + el.clientHeight) el.scrollTop = top + height - el.clientHeight;
+    }
+    if (sel.col2 >= fc) {
+      if (left - fw < el.scrollLeft || width > el.clientWidth - fw) el.scrollLeft = left - fw;
+      else if (left + width > el.scrollLeft + el.clientWidth) el.scrollLeft = left + width - el.clientWidth;
+    }
   }, [sel.row2, sel.col2, sheet]);
   // Put the caret at the end when editing starts in a cell.
   const editKey = editing?.where === "cell" ? `${editing.sheet}:${editing.row}:${editing.col}` : null;
@@ -370,9 +388,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const r0 = Math.max(0, rowAtY(scroll.top) - 3);
+  // The scrolling lines in view (those under the frozen ones are hidden by them).
+  const r0 = Math.max(fr, rowAtY(scroll.top + frozenH) - 3);
   const r1 = Math.min(rows - 1, rowAtY(scroll.top + view.h) + 3);
-  const c0 = Math.max(0, colAtX(scroll.left) - 1);
+  const c0 = Math.max(fc, colAtX(scroll.left + frozenW) - 1);
   const c1 = Math.min(cols - 1, colAtX(scroll.left + view.w) + 1);
 
   /* ----- selection and editing ----- */
@@ -445,6 +464,19 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   /** Places the selection's text at the top, middle or bottom (none) of its cells. */
   const valignCells = (valign: "top" | "middle" | undefined) => formatCells((st) => ({ ...st, valign }));
   /** Wraps the selection's text onto lines, or stops, by what the active cell has; rows grow to fit the wrapped text, as in Excel (none shrinks). */
+  /** Freezes the rows above and columns left of the active cell, the top row or first column, or none. */
+  const freezeAt = (kind: string) => {
+    const [r, c] = kind === "panes" ? [sel.row, sel.col] : kind === "row" ? [1, 0] : kind === "col" ? [0, 1] : [0, 0];
+    commit();
+    apply((bk) => setFreeze(bk, sheet, r, c));
+    // The frozen lines are the sheet's first ones, so show them from the start.
+    const el = bodyRef.current;
+    if (el && (r || c)) {
+      if (r) el.scrollTop = 0;
+      if (c) el.scrollLeft = 0;
+    }
+    focusGrid();
+  };
   const toggleWrap = () => {
     commit();
     const on = !activeStyle?.wrap;
@@ -864,7 +896,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     if (insideOnly && (x < 0 || y < 0 || x >= el.clientWidth || y >= el.clientHeight)) return null;
-    return { row: rowAtY(y + el.scrollTop), col: colAtX(x + el.scrollLeft) };
+    // Frozen rows and columns don't scroll.
+    return { row: rowAtY(y < frozenH ? y : y + el.scrollTop), col: colAtX(x < frozenW ? x : x + el.scrollLeft) };
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     pointerType.current = e.pointerType;
@@ -970,10 +1003,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
           let sheets: Sheet[];
           try {
-            sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, styles: true, merges: true }).sheets;
+            sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, freeze: true, styles: true, merges: true }).sheets;
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
-            sheets = readOds(bytes, { widths: true, heights: true, styles: true, merges: true }).sheets;
+            sheets = readOds(bytes, { widths: true, heights: true, freeze: true, styles: true, merges: true }).sheets;
           }
           next = bookFromSheets(sheets);
         } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes).sheets);
@@ -1070,59 +1103,62 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const editingCell = editing && editing.sheet === sheet ? editing : null;
   const activeMerge = mergeOf(sel.row, sel.col);
   const sheetStyles = book.sheets[sheet]!.styles;
-  // Fills in view, drawn under the selection and the text.
-  const fillEls: React.ReactNode[] = [];
-  for (let r = r0; r <= r1 && sheetStyles; r++) {
-    const line = sheetStyles[r];
-    if (line) for (let c = c0; c <= Math.min(c1, line.length - 1); c++) if (line[c]?.fill && !mergeOf(r, c)) fillEls.push(<div key={`${r}-${c}`} className="absolute" style={{ top: tops[r], left: lefts[c], width: colW(c), height: rowH(r), background: `#${line[c]!.fill}` }} aria-hidden="true" />);
-  }
-  // Merged ranges in view: one cell each, over the grid lines, with the top-left cell's fill.
-  const mergesInView = (merges ?? []).filter((m) => m.bottom >= r0 && m.top <= r1 && m.right >= c0 && m.left <= c1);
-  for (const m of mergesInView) {
-    const fill = sheetStyles?.[m.top]?.[m.left]?.fill;
-    fillEls.push(
-      <div
-        key={`m${m.top}-${m.left}`}
-        className="bg-surface absolute"
-        style={{ top: tops[m.top], left: lefts[m.left], width: lefts[m.right + 1]! - lefts[m.left]!, height: spanH(m.top, m.bottom), background: fill ? `#${fill}` : undefined }}
-        aria-hidden="true"
-        data-testid={`sheet-merged-${cellName(m.top, m.left)}`}
-      />,
-    );
-  }
-  // Borders in view, each edge a line on the grid line (the same edge of two cells drawn twice in
-  // one place), above the fills; edges inside a merged range aren't drawn.
-  const borderEls: React.ReactNode[] = [];
-  for (let r = r0; r <= r1 && sheetStyles; r++) {
-    const line = sheetStyles[r];
-    if (!line) continue;
-    for (let c = c0; c <= Math.min(c1, line.length - 1); c++) {
-      const st = line[c];
-      if (!st || !(st.borderTop || st.borderBottom || st.borderLeft || st.borderRight)) continue;
-      const m = mergeOf(r, c);
-      for (const edge of EDGES) {
-        const v = parseBorder(st[edge]);
-        if (!v) continue;
-        if (m && ((edge === "borderTop" && r !== m.top) || (edge === "borderBottom" && r !== m.bottom) || (edge === "borderLeft" && c !== m.left) || (edge === "borderRight" && c !== m.right))) continue;
-        const { width, css } = borderCss(v.style);
-        const stroke = `${width}px ${css} #${v.color ?? "000000"}`;
-        const half = Math.floor(width / 2);
-        borderEls.push(
-          <div
-            key={`${edge}${r}-${c}`}
-            className="pointer-events-none absolute"
-            style={
-              edge === "borderTop" || edge === "borderBottom"
-                ? { top: tops[edge === "borderTop" ? r : r + 1]! - half, left: lefts[c], width: colW(c), height: 0, borderTop: stroke }
-                : { left: lefts[edge === "borderLeft" ? c : c + 1]! - half, top: tops[r], width: 0, height: rowH(r), borderLeft: stroke }
-            }
-            aria-hidden="true"
-            data-edge={`${cellName(r, c)}-${edge}`}
-          />,
-        );
+  /** Fills, merged ranges and borders of rows ra–rb and columns ca–cb, drawn under the selection and the text. */
+  const paintUnder = (ra: number, rb: number, ca: number, cb: number) => {
+    const fills: React.ReactNode[] = [];
+    for (let r = ra; r <= rb && sheetStyles; r++) {
+      const line = sheetStyles[r];
+      if (line) for (let c = ca; c <= Math.min(cb, line.length - 1); c++) if (line[c]?.fill && !mergeOf(r, c)) fills.push(<div key={`${r}-${c}`} className="absolute" style={{ top: tops[r], left: lefts[c], width: colW(c), height: rowH(r), background: `#${line[c]!.fill}` }} aria-hidden="true" />);
+    }
+    // Merged ranges in view: one cell each, over the grid lines, with the top-left cell's fill.
+    const inView = (merges ?? []).filter((m) => m.bottom >= ra && m.top <= rb && m.right >= ca && m.left <= cb);
+    for (const m of inView) {
+      const fill = sheetStyles?.[m.top]?.[m.left]?.fill;
+      fills.push(
+        <div
+          key={`m${m.top}-${m.left}`}
+          className="bg-surface absolute"
+          style={{ top: tops[m.top], left: lefts[m.left], width: lefts[m.right + 1]! - lefts[m.left]!, height: spanH(m.top, m.bottom), background: fill ? `#${fill}` : undefined }}
+          aria-hidden="true"
+          data-testid={`sheet-merged-${cellName(m.top, m.left)}`}
+        />,
+      );
+    }
+    // Borders in view, each edge a line on the grid line (the same edge of two cells drawn twice in
+    // one place), above the fills; edges inside a merged range aren't drawn.
+    const borders: React.ReactNode[] = [];
+    for (let r = ra; r <= rb && sheetStyles; r++) {
+      const line = sheetStyles[r];
+      if (!line) continue;
+      for (let c = ca; c <= Math.min(cb, line.length - 1); c++) {
+        const st = line[c];
+        if (!st || !(st.borderTop || st.borderBottom || st.borderLeft || st.borderRight)) continue;
+        const m = mergeOf(r, c);
+        for (const edge of EDGES) {
+          const v = parseBorder(st[edge]);
+          if (!v) continue;
+          if (m && ((edge === "borderTop" && r !== m.top) || (edge === "borderBottom" && r !== m.bottom) || (edge === "borderLeft" && c !== m.left) || (edge === "borderRight" && c !== m.right))) continue;
+          const { width, css } = borderCss(v.style);
+          const stroke = `${width}px ${css} #${v.color ?? "000000"}`;
+          const half = Math.floor(width / 2);
+          borders.push(
+            <div
+              key={`${edge}${r}-${c}`}
+              className="pointer-events-none absolute"
+              style={
+                edge === "borderTop" || edge === "borderBottom"
+                  ? { top: tops[edge === "borderTop" ? r : r + 1]! - half, left: lefts[c], width: colW(c), height: 0, borderTop: stroke }
+                  : { left: lefts[edge === "borderLeft" ? c : c + 1]! - half, top: tops[r], width: 0, height: rowH(r), borderLeft: stroke }
+              }
+              aria-hidden="true"
+              data-edge={`${cellName(r, c)}-${edge}`}
+            />,
+          );
+        }
       }
     }
-  }
+    return { fills, borders, inView };
+  };
   const drawCell = (r: number, c: number) => {
     const merged = mergeOf(r, c);
     // Cells covered by a merged range aren't drawn.
@@ -1204,29 +1240,95 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       </div>
     );
   };
+  /** The part of the grid a cell is drawn in: frozen rows (t) or not (b), frozen columns (l) or not (r). Each cell is drawn in one. */
+  const regionOf = (r: number, c: number) => `${r < fr ? "t" : "b"}${c < fc ? "l" : "r"}`;
   // The cells in view, plus the active and the edited cell wherever they are (the grid points at the active one, and the editor must stay mounted).
-  const drawn = new Map<number, Map<number, React.ReactNode>>();
-  const put = (r: number, c: number) => {
-    if (drawn.get(r)?.has(c)) return;
-    const el = drawCell(r, c);
-    if (!el) return;
-    if (!drawn.has(r)) drawn.set(r, new Map());
-    drawn.get(r)!.set(c, el);
+  const paintCells = (region: string, ra: number, rb: number, ca: number, cb: number, inView: MergedRange[]) => {
+    const drawn = new Map<number, Map<number, React.ReactNode>>();
+    const put = (r: number, c: number) => {
+      if (regionOf(r, c) !== region || drawn.get(r)?.has(c)) return;
+      const el = drawCell(r, c);
+      if (!el) return;
+      if (!drawn.has(r)) drawn.set(r, new Map());
+      drawn.get(r)!.set(c, el);
+    };
+    for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) put(r, c);
+    for (const m of inView) put(m.top, m.left);
+    put(sel.row, sel.col);
+    if (editingCell) put(editingCell.row, editingCell.col);
+    return [...drawn.entries()]
+      .sort((x, y) => x[0] - y[0])
+      .map(([r, row]) => (
+        <div key={r} role="row" aria-rowindex={r + 1} className="absolute left-0" style={{ top: tops[r], height: rowH(r), width: lefts[cols] }}>
+          {[...row.entries()].sort((x, y) => x[0] - y[0]).map(([, el]) => el)}
+        </div>
+      ));
   };
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) put(r, c);
-  for (const m of mergesInView) put(m.top, m.left);
-  put(sel.row, sel.col);
-  if (editingCell) put(editingCell.row, editingCell.col);
-  const rowEls = [...drawn.entries()]
-    .sort((x, y) => x[0] - y[0])
-    .map(([r, row]) => (
-      <div key={r} role="row" aria-rowindex={r + 1} className="absolute left-0" style={{ top: tops[r], height: rowH(r), width: lefts[cols] }}>
-        {[...row.entries()].sort((x, y) => x[0] - y[0]).map(([, el]) => el)}
-      </div>
-    ));
-  const colHeads = [];
-  for (let c = c0; c <= c1; c++)
-    colHeads.push(
+  /** One part of the grid: its grid lines, fills and borders, the selection and the cells, in the grid's own coordinates. */
+  const layer = (region: string, ra: number, rb: number, ca: number, cb: number) => {
+    const { fills, borders, inView } = paintUnder(ra, rb, ca, cb);
+    return (
+      <>
+        {/* Row lines, each at its row's bottom edge (rows differ in height). */}
+        {Array.from({ length: Math.max(0, rb - ra + 1) }, (_, i) => (
+          <div key={`r${ra + i}`} className="pointer-events-none absolute left-0 h-px w-full bg-[var(--color-border)]" style={{ top: tops[ra + i + 1]! - 1 }} aria-hidden="true" />
+        ))}
+        {/* Column lines, each at its column's right edge (columns differ in width). */}
+        {Array.from({ length: Math.max(0, cb - ca + 1) }, (_, i) => (
+          <div key={`c${ca + i}`} className="pointer-events-none absolute top-0 h-full w-px bg-[var(--color-border)]" style={{ left: lefts[ca + i + 1]! - 1 }} aria-hidden="true" />
+        ))}
+        {fills}
+        {borders}
+        <div
+          className="pointer-events-none absolute border border-[var(--color-accent)] bg-[color-mix(in_srgb,var(--color-accent)_10%,transparent)]"
+          style={{ top: tops[b.top], left: lefts[b.left], width: lefts[b.right + 1]! - lefts[b.left]!, height: spanH(b.top, b.bottom) }}
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute border-2 border-[var(--color-accent)]"
+          style={activeMerge ? { top: tops[activeMerge.top], left: lefts[activeMerge.left], width: lefts[activeMerge.right + 1]! - lefts[activeMerge.left]!, height: spanH(activeMerge.top, activeMerge.bottom) } : { top: tops[sel.row], left: lefts[sel.col], width: colW(sel.col), height: rowH(sel.row) }}
+          aria-hidden="true"
+        />
+        {paintCells(region, ra, rb, ca, cb, inView)}
+      </>
+    );
+  };
+  // The frozen rows, the frozen columns and the corner where they meet, kept in place by sticky positioning over the rest.
+  const freezeLine = "pointer-events-none absolute bg-[var(--color-border-strong)]";
+  const frozenBands = (
+    <>
+      {fr > 0 && (
+        <div className="sticky top-0 z-20 h-0 w-0">
+          <div className="sheet-paper absolute top-0 left-0 overflow-hidden" style={{ width: lefts[cols], height: frozenH }} data-testid="sheet-frozen-rows">
+            {layer("tr", 0, fr - 1, c0, c1)}
+            <div className={`${freezeLine} left-0 h-0.5 w-full`} style={{ top: frozenH - 2 }} aria-hidden="true" />
+          </div>
+        </div>
+      )}
+      {fc > 0 && (
+        <div className="sticky left-0 z-20 h-0 w-0">
+          <div className="sheet-paper absolute top-0 left-0 overflow-hidden" style={{ width: frozenW, height: tops[rows] }} data-testid="sheet-frozen-cols">
+            {layer("bl", r0, r1, 0, fc - 1)}
+            <div className={`${freezeLine} top-0 h-full w-0.5`} style={{ left: frozenW - 2 }} aria-hidden="true" />
+          </div>
+        </div>
+      )}
+      {fr > 0 && fc > 0 && (
+        <div className="sticky top-0 left-0 z-30 h-0 w-0">
+          <div className="sheet-paper absolute top-0 left-0 overflow-hidden" style={{ width: frozenW, height: frozenH }}>
+            {layer("tl", 0, fr - 1, 0, fc - 1)}
+            <div className={`${freezeLine} left-0 h-0.5 w-full`} style={{ top: frozenH - 2 }} aria-hidden="true" />
+            <div className={`${freezeLine} top-0 h-full w-0.5`} style={{ left: frozenW - 2 }} aria-hidden="true" />
+          </div>
+        </div>
+      )}
+    </>
+  );
+  // Column letters and the handles that resize them, the frozen ones apart (they don't scroll).
+  const colHeads: React.ReactNode[] = [];
+  const frozenColHeads: React.ReactNode[] = [];
+  for (const c of [...Array.from({ length: fc }, (_, i) => i), ...Array.from({ length: c1 - c0 + 1 }, (_, i) => c0 + i)])
+    (c < fc ? frozenColHeads : colHeads).push(
       <button
         key={c}
         type="button"
@@ -1257,9 +1359,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         data-testid={`sheet-resize-${colName(c)}`}
       />,
     );
-  const rowHeads = [];
-  for (let r = r0; r <= r1; r++)
-    rowHeads.push(
+  // Row numbers and the handles that resize them, the frozen ones apart.
+  const rowHeads: React.ReactNode[] = [];
+  const frozenRowHeads: React.ReactNode[] = [];
+  for (const r of [...Array.from({ length: fr }, (_, i) => i), ...Array.from({ length: r1 - r0 + 1 }, (_, i) => r0 + i)])
+    (r < fr ? frozenRowHeads : rowHeads).push(
       <button
         key={r}
         type="button"
@@ -1477,6 +1581,20 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <span className="hidden sm:inline">{ui.height}</span>
             <span className="sr-only sm:hidden">{ui.height}</span>
           </button>
+          {/* An action menu: it always shows its name, and each choice freezes at once. */}
+          <select className="input min-h-9 w-auto max-w-[11rem] py-1 text-sm" aria-label={ui.freeze} title={ui.freeze} value="" onChange={(e) => freezeAt(e.target.value)} data-testid="sheet-freeze">
+            <option value="" disabled hidden>
+              {freeze ? `${ui.freeze} (${cellName(fr, fc)})` : ui.freeze}
+            </option>
+            <option value="panes" disabled={sel.row === 0 && sel.col === 0}>
+              {`${ui.freezePanes} (${cellName(sel.row, sel.col)})`}
+            </option>
+            <option value="row">{ui.freezeRow}</option>
+            <option value="col">{ui.freezeCol}</option>
+            <option value="none" disabled={!freeze}>
+              {ui.unfreeze}
+            </option>
+          </select>
           <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={() => openFind(true)} title={ui.find} aria-expanded={finding !== null} data-testid="sheet-find-open">
             <Search size={16} aria-hidden="true" />
             <span className="hidden sm:inline">{ui.find}</span>
@@ -1835,11 +1953,21 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               <div ref={colHeadRef} className="relative h-full" style={{ width: lefts[cols], transform: `translateX(${-scroll.left}px)` }}>
                 {colHeads}
               </div>
+              {fc > 0 && (
+                <div className="bg-surface-2 absolute inset-y-0 left-0 z-10" style={{ width: frozenW }}>
+                  {frozenColHeads}
+                </div>
+              )}
             </div>
             <div className="bg-surface-2 relative overflow-clip border-e border-[var(--color-border)]" aria-hidden="true">
               <div ref={rowHeadRef} className="absolute inset-x-0 top-0" style={{ height: tops[rows], transform: `translateY(${-scroll.top}px)` }}>
                 {rowHeads}
               </div>
+              {fr > 0 && (
+                <div className="bg-surface-2 absolute inset-x-0 top-0 z-10" style={{ height: frozenH }}>
+                  {frozenRowHeads}
+                </div>
+              )}
             </div>
             <div
               ref={bodyRef}
@@ -1868,27 +1996,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
                 className="relative"
                 style={{ width: lefts[cols], height: tops[rows] }}
               >
-                {/* Row lines, each at its row's bottom edge (rows differ in height). */}
-                {Array.from({ length: r1 - r0 + 1 }, (_, i) => (
-                  <div key={`r${r0 + i}`} className="pointer-events-none absolute left-0 h-px w-full bg-[var(--color-border)]" style={{ top: tops[r0 + i + 1]! - 1 }} aria-hidden="true" />
-                ))}
-                {/* Column lines, each at its column's right edge (columns differ in width). */}
-                {Array.from({ length: c1 - c0 + 1 }, (_, i) => (
-                  <div key={c0 + i} className="pointer-events-none absolute top-0 h-full w-px bg-[var(--color-border)]" style={{ left: lefts[c0 + i + 1]! - 1 }} aria-hidden="true" />
-                ))}
-                {fillEls}
-                {borderEls}
-                <div
-                  className="pointer-events-none absolute border border-[var(--color-accent)] bg-[color-mix(in_srgb,var(--color-accent)_10%,transparent)]"
-                  style={{ top: tops[b.top], left: lefts[b.left], width: lefts[b.right + 1]! - lefts[b.left]!, height: spanH(b.top, b.bottom) }}
-                  aria-hidden="true"
-                />
-                <div
-                  className="pointer-events-none absolute border-2 border-[var(--color-accent)]"
-                  style={activeMerge ? { top: tops[activeMerge.top], left: lefts[activeMerge.left], width: lefts[activeMerge.right + 1]! - lefts[activeMerge.left]!, height: spanH(activeMerge.top, activeMerge.bottom) } : { top: tops[sel.row], left: lefts[sel.col], width: colW(sel.col), height: rowH(sel.row) }}
-                  aria-hidden="true"
-                />
-                {rowEls}
+                {layer("br", r0, r1, c0, c1)}
+                {frozenBands}
               </div>
             </div>
           </div>

@@ -22699,6 +22699,10 @@
         {
           "q": "Sayfayı kapatırsam çalışmam kaydedilir mi?",
           "a": "Hayır. Tarayıcıda hiçbir şey saklanmaz; ayrılmadan önce dosyayı indirin. Kaydedilmemiş değişiklik varken sayfa kapanmadan önce sorar."
+        },
+        {
+          "q": "Kaydırırken başlık satırı görünür kalabilir mi?",
+          "a": "Evet. Dondur, ilk satırı, ilk sütunu ya da seçili hücrenin üstündeki satırları ve solundaki sütunları yerinde tutar; sayfanın geri kalanı kayar, tıpkı Excel'in Bölmeleri Dondur özelliği gibi. XLSX veya ODS dosyasındaki dondurulmuş bölmeler dosyayı açınca korunur ve onunla kaydedilir; üstlerine veya sollarına eklenen satır ve sütunlarla birlikte kayarlar."
         }
       ],
       "ui": {
@@ -22809,6 +22813,11 @@
         "heightDefault": "Varsayılan yükseklik",
         "heightInvalid": "1 ile 409 arasında bir yükseklik girin.",
         "rowResizeHint": "Yüksekliği değiştirmek için sürükleyin; kaydırılan metne sığdırmak için çift tıklayın",
+        "freeze": "Dondur",
+        "freezePanes": "Hücrenin üstündeki satırları ve solundaki sütunları dondur",
+        "freezeRow": "İlk satırı dondur",
+        "freezeCol": "İlk sütunu dondur",
+        "unfreeze": "Dondurmayı kaldır",
         "find": "Bul",
         "findTitle": "Bul ve değiştir",
         "findWhat": "Bul",
@@ -22846,7 +22855,7 @@
         "fmtCsv": "CSV (.csv) — bu sayfanın değerleri",
         "download": "İndir",
         "limitXls": ".xls biçimi sayfa başına en fazla 65.536 satır, 256 sütun ve hücre başına 32.767 karakter tutar: fazlası dışarıda kalır. Her şeyi korumak için .xlsx seçin.",
-        "note": "Açılan dosyalardaki yazı tipleri, grafikler ve açıklamalar korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, birleştirilmiş hücreleri ve değiştirebildiği biçimlendirmeyi korur.",
+        "note": "Açılan dosyalardaki yazı tipleri, grafikler ve açıklamalar korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, dondurulmuş bölmeleri, birleştirilmiş hücreleri ve değiştirebildiği biçimlendirmeyi korur.",
         "functionsTitle": "Kullanabileceğiniz işlevler ({count})",
         "functionsHelp": "Formüller = ile başlar, örneğin =SUM({example}). Bağımsız değişkenler arasında virgül veya noktalı virgül kullanın.",
         "defaultName": "hesap-tablosu"
