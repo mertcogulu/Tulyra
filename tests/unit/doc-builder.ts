@@ -49,6 +49,8 @@ export interface TDoc {
   extraStreams?: { name: string; data: Uint8Array }[];
   /** Sections after the first: the CP each starts at and how (sprmSBkc: 0 continuous, 2 a new page). */
   sections?: { cp: number; bkc: number }[];
+  /** Extra sprms for the first section's SEPX (its paper and margins), which writes a section table. */
+  firstSection?: number[];
 }
 
 const DEFAULT_STYLES: (TS | null)[] = [
@@ -198,12 +200,12 @@ export function buildDoc(d: TDoc): Uint8Array {
   const cps = [...pieces.map((p) => p.from), n];
   const pcds = pieces.flatMap((p) => [0, 0, ...le32(d.badPieces ? 0x3fffff00 : p.compressed ? (p.fc * 2) | 0x40000000 : p.fc), 0, 0]);
   put(33, [2, ...le32(cps.length * 4 + pcds.length), ...cps.flatMap(le32), ...pcds]);
-  if (d.sections) {
-    const all = [{ cp: 0, bkc: 2 }, ...d.sections];
+  if (d.sections || d.firstSection) {
+    const all = [{ cp: 0, bkc: 2 }, ...(d.sections ?? [])];
     const seds: Bytes = [];
-    for (const s of all) {
+    for (const [i, s] of all.entries()) {
       seds.push(...le16(0), ...le32(sepxAt + sepx.length), ...le16(0), ...le32(0));
-      const g = sp(0x3009, s.bkc);
+      const g = [...sp(0x3009, s.bkc), ...(i === 0 ? (d.firstSection ?? []) : [])];
       sepx.push(...le16(g.length), ...g);
     }
     put(6, [...[...all.map((s) => s.cp), n].flatMap(le32), ...seds]);

@@ -47,6 +47,7 @@ import { ToolError } from "@/lib/validation/errors";
 import { sanitizeFileName } from "@/lib/validation/files";
 import type { ToolUiProps } from "@/tools/types";
 import { blocksToEditorHtml, cleanHtml, dataUri, documentStats, editorHtmlToModel, imageMime, loadDocument, PAGE_BREAK_HTML } from "./doc-editor";
+import { DEFAULT_PAGE, MARGINS, marginsOf, mm, PAPERS, paperOf, withMargins, withPaper, type MarginName, type PageSetup, type PaperName } from "./page-setup";
 import { findInBlocks, locate } from "./doc-find";
 import { docxToText } from "./docx";
 import { writeDocx } from "./docx-writer";
@@ -100,6 +101,7 @@ interface Formats {
 
 const FONTS = ["Calibri", "Arial", "Times New Roman", "Georgia", "Verdana", "Courier New"];
 const SIZES = [10, 11, 12, 14];
+const PAPER_NAMES: Record<PaperName, string> = { a4: "A4", a5: "A5", letter: "Letter", legal: "Legal" };
 const MIME: Record<SaveFormat, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   odt: "application/vnd.oasis.opendocument.text",
@@ -223,6 +225,8 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
   const [saveFormat, setSaveFormat] = useState<SaveFormat>("docx");
   const [font, setFont] = useState("Calibri");
   const [size, setSize] = useState(11);
+  // Paper and margins: A4 with normal margins, or an opened file's own.
+  const [page, setPage] = useState<PageSetup>(DEFAULT_PAGE);
   const [dirty, setDirty] = useState(false);
   const lang = { tr: "tr-TR", ru: "ru-RU" }[locale as string] ?? "en-US";
 
@@ -607,6 +611,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
         // The size most of the text has is the document's size; text in other sizes keeps its own.
         if (loaded.size) setSize(loaded.size);
         if (loaded.font) setFont(loaded.font);
+        if (loaded.page) setPage(loaded.page);
         setFileName(f.name);
         setDirty(false);
         setOpened(format(ui.opened!, { name: f.name }));
@@ -617,24 +622,32 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
         setError(code === "file_too_large" ? tooLarge : format(ui[key]!, { name: f.name }));
       }
     },
-    [maxBytes, tooLarge, showDocument, slug, ui, setTitle, setDirty, setSize, setFont],
+    [maxBytes, tooLarge, showDocument, slug, ui, setTitle, setDirty, setSize, setFont, setPage],
   );
   useEffect(() => {
     const [handed] = takeHandedOffFiles(slug);
     if (handed) queueMicrotask(() => void openFile(handed));
   }, [slug, openFile]);
 
+  // The page menus: a paper and margins of their own, or the opened file's when they are neither.
+  const paper = paperOf(page);
+  const landscape = page.width > page.height;
+  const margins = marginsOf(page);
+  const millimetres = (pt: number, digits: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(Number(mm(pt)));
+  const paperSize = (w: number, h: number) => format(ui.paperSize!, { width: millimetres(w, 0), height: millimetres(h, 0) });
+  const length = (pt: number) => millimetres(pt, 1);
+
   function download() {
     const model = editorHtmlToModel(editorRef.current!.innerHTML);
     const docTitle = title.trim() || undefined;
     const base = fileName ? fileName.replace(/\.[^.]+$/, "") : ui.defaultName!;
     let data: Uint8Array | string;
-    if (saveFormat === "docx") data = writeDocx(model.blocks, model.media, { font, size, title: docTitle, lang });
-    else if (saveFormat === "odt") data = writeOdt(model.blocks, model.media, { font, size, title: docTitle, lang });
+    if (saveFormat === "docx") data = writeDocx(model.blocks, model.media, { font, size, title: docTitle, lang, page });
+    else if (saveFormat === "odt") data = writeOdt(model.blocks, model.media, { font, size, title: docTitle, lang, page });
     else if (saveFormat === "txt") data = docxToText({ title: docTitle ?? "", blocks: model.blocks, media: [], read: () => null }, { listMarkers: true });
     else {
       const body = blocksToEditorHtml(model.blocks, (p) => model.media.get(p) ?? null);
-      data = `<!DOCTYPE html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(docTitle ?? base)}</title>\n<style>body{font-family:${font.includes(" ") ? `"${font}"` : font},sans-serif;font-size:${size}pt;line-height:1.5;max-width:46rem;margin:2rem auto;padding:0 1rem}img{max-width:100%;height:auto}table{border-collapse:collapse}td{border:1px solid #999;padding:.3rem .5rem;vertical-align:top}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#444}pre{background:#f4f4f5;padding:.75rem;overflow:auto}hr{border:0;border-top:1px dashed #bbb;margin:1.5rem 0}@media print{hr{border:0;margin:0}}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+      data = `<!DOCTYPE html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(docTitle ?? base)}</title>\n<style>body{font-family:${font.includes(" ") ? `"${font}"` : font},sans-serif;font-size:${size}pt;line-height:1.5;max-width:46rem;margin:2rem auto;padding:0 1rem}img{max-width:100%;height:auto}table{border-collapse:collapse}td{border:1px solid #999;padding:.3rem .5rem;vertical-align:top}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#444}pre{background:#f4f4f5;padding:.75rem;overflow:auto}hr{border:0;border-top:1px dashed #bbb;margin:1.5rem 0}@media print{body{max-width:none;margin:0;padding:0}hr{border:0;margin:0}}@page{size:${mm(page.width)}mm ${mm(page.height)}mm;margin:${mm(page.top)}mm ${mm(page.right)}mm ${mm(page.bottom)}mm ${mm(page.left)}mm}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
     }
     const blob = new Blob([typeof data === "string" ? data : (data as Uint8Array<ArrayBuffer>)], { type: typeof data === "string" ? `${MIME[saveFormat]};charset=utf-8` : MIME[saveFormat] });
     const url = URL.createObjectURL(blob);
@@ -1082,6 +1095,57 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
                 ))}
               </select>
             </label>
+          )}
+          {(saveFormat === "docx" || saveFormat === "odt" || saveFormat === "html") && (
+            <>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-semibold">{ui.paper}</span>
+                <select
+                  className="input min-h-11"
+                  value={paper?.paper ?? "file"}
+                  onChange={(e) => setPage(withPaper(page, e.target.value as PaperName, landscape))}
+                  data-testid="doc-paper"
+                >
+                  {(Object.keys(PAPERS) as PaperName[]).map((name) => (
+                    <option key={name} value={name}>
+                      {`${PAPER_NAMES[name]} (${paperSize(PAPERS[name][0], PAPERS[name][1])})`}
+                    </option>
+                  ))}
+                  {!paper && (
+                    <option value="file" disabled>
+                      {format(ui.paperOther!, { size: paperSize(page.width, page.height) })}
+                    </option>
+                  )}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-semibold">{ui.orientation}</span>
+                <select
+                  className="input min-h-11"
+                  value={landscape ? "landscape" : "portrait"}
+                  onChange={(e) => setPage(withPaper(page, paper?.paper ?? null, e.target.value === "landscape"))}
+                  data-testid="doc-orientation"
+                >
+                  <option value="portrait">{ui.portrait}</option>
+                  <option value="landscape">{ui.landscape}</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-semibold">{ui.margins}</span>
+                <select className="input min-h-11" value={margins ?? "file"} onChange={(e) => setPage(withMargins(page, e.target.value as MarginName))} data-testid="doc-margins">
+                  {(Object.keys(MARGINS) as MarginName[]).map((name) => (
+                    <option key={name} value={name}>
+                      {ui[`margins_${name}`]}
+                    </option>
+                  ))}
+                  {!margins && (
+                    <option value="file" disabled>
+                      {format(ui.marginsOther!, { margins: format(ui.marginsSides!, { top: length(page.top), right: length(page.right), bottom: length(page.bottom), left: length(page.left) }) })}
+                    </option>
+                  )}
+                </select>
+              </label>
+            </>
           )}
         </div>
         <button type="button" className="btn btn-primary min-h-11 px-4" onClick={download} data-testid="download-link">

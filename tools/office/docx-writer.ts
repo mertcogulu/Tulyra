@@ -9,6 +9,7 @@
 import { zipSync } from "fflate";
 import { imageSize } from "@/tools/audio/tags";
 import type { Block, Paragraph, Run } from "./docx";
+import { DEFAULT_PAGE, textWidth, type PageSetup } from "./page-setup";
 import { WORD_HIGHLIGHT } from "./text-color";
 
 export interface WriteDocxOptions {
@@ -18,8 +19,12 @@ export interface WriteDocxOptions {
   title?: string;
   /** BCP 47 language for spelling and hyphenation. */
   lang?: string;
+  /** Paper and margins; A4 with 2.54 cm margins when none is given. */
+  page?: PageSetup;
 }
 
+/** Points as twentieths of a point. */
+const tw = (pt: number) => Math.round(pt * 20);
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // Characters XML 1.0 forbids.
 const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
@@ -27,8 +32,6 @@ const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\
 const NS =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-/** Text width of an A4 page with 2.54 cm margins, in EMU (15.92 cm). */
-const MAX_WIDTH_EMU = 5_731_510;
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpeg: "image/jpeg", gif: "image/gif" };
 
 function imageKind(b: Uint8Array): "png" | "jpeg" | "gif" | null {
@@ -53,6 +56,10 @@ export function imageInfo(b: Uint8Array): { kind: "png" | "jpeg" | "gif"; ext: s
 const HIGHLIGHT_NAME = new Map(Object.entries(WORD_HIGHLIGHT).map(([name, hex]) => [hex, name]));
 
 export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: WriteDocxOptions): Uint8Array {
+  const page = o.page ?? DEFAULT_PAGE;
+  // Pictures are scaled down to the text width (EMU), and tables span it (twips).
+  const MAX_WIDTH_EMU = Math.round(textWidth(page) * 12700);
+  const tableTwips = Math.round(textWidth(page) * 20);
   const rels: string[] = ['<Relationship Id="rId1" Type="' + REL + '/styles" Target="styles.xml"/>', '<Relationship Id="rId2" Type="' + REL + '/numbering" Target="numbering.xml"/>'];
   let relId = 3;
   const linkIds = new Map<string, string>();
@@ -175,7 +182,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
       else {
         const cols = b.rows.reduce((w, r) => Math.max(w, r.cells.reduce((s, c) => s + Math.max(1, c.span), 0)), 0);
         if (!cols) return;
-        const grid = `<w:tblGrid>${`<w:gridCol w:w="${Math.floor(9000 / cols)}"/>`.repeat(cols)}</w:tblGrid>`;
+        const grid = `<w:tblGrid>${`<w:gridCol w:w="${Math.floor(tableTwips / cols)}"/>`.repeat(cols)}</w:tblGrid>`;
         const border = (side: string) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="A6A6A6"/>`;
         const rows = b.rows
           .map((r) => {
@@ -228,7 +235,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
     "word/document.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document ${NS}><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+<w:document ${NS}><w:body>${body}<w:sectPr><w:pgSz w:w="${tw(page.width)}" w:h="${tw(page.height)}"${page.width > page.height ? ' w:orient="landscape"' : ""}/><w:pgMar w:top="${tw(page.top)}" w:right="${tw(page.right)}" w:bottom="${tw(page.bottom)}" w:left="${tw(page.left)}" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join("")}</Relationships>`,
     "word/styles.xml": styles,
