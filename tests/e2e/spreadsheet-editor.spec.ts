@@ -612,6 +612,53 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.getByTestId("sheet-font")).toHaveValue("Tahoma");
   });
 
+  test("spills long text over the empty cells beside it, as Excel does, by its alignment", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const box = async (name: string) => (await cell(page, name).boundingBox())!;
+    const column = async (letter: string) => (await page.locator(`[data-col="${letter}"]`).boundingBox())!;
+    await clickCell(page, "A1");
+    await page.keyboard.type("A long heading that runs on and on");
+    await page.keyboard.press("Enter");
+    // Left-aligned text runs on to the right, over B1 and beyond.
+    expect(Math.round((await box("A1")).width)).toBeGreaterThan(224);
+    expect(Math.round((await box("A1")).x)).toBe(Math.round((await column("A")).x));
+
+    // A cell with content stops it; emptied again, the text runs on again.
+    await clickCell(page, "B1");
+    await page.keyboard.type("x");
+    await page.keyboard.press("Enter");
+    expect(Math.round((await box("A1")).width)).toBe(112);
+    await clickCell(page, "B1");
+    await page.keyboard.press("Delete");
+    await expect.poll(async () => Math.round((await box("A1")).width)).toBeGreaterThan(224);
+
+    // Right-aligned text runs on to the left.
+    await clickCell(page, "D3");
+    await page.keyboard.type("Right-aligned long text here");
+    await page.keyboard.press("Enter");
+    await clickCell(page, "D3");
+    await page.getByTestId("sheet-align-right").click();
+    const right = await box("D3");
+    expect(right.x).toBeLessThan((await column("D")).x - 20);
+    expect(Math.round(right.x + right.width)).toBe(Math.round((await column("D")).x + 112));
+
+    // Centred text runs on both ways, keeping its centre.
+    await clickCell(page, "C5");
+    await page.keyboard.type("Centred text that is rather long");
+    await page.keyboard.press("Enter");
+    await clickCell(page, "C5");
+    await page.getByTestId("sheet-align-center").click();
+    const centred = await box("C5");
+    const col = await column("C");
+    expect(centred.width).toBeGreaterThan(112);
+    expect(Math.abs(centred.x + centred.width / 2 - (col.x + col.width / 2))).toBeLessThan(1);
+
+    // Wrapped text stays in its cell.
+    await clickCell(page, "A1");
+    await page.getByTestId("sheet-wrap").click();
+    expect(Math.round((await box("A1")).width)).toBe(112);
+  });
+
   test("formats cells: bold, italic and the rest from buttons and keys, colours, fills and alignment, kept in XLSX and ODS", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     // An XLSX with formatting opens with it.
