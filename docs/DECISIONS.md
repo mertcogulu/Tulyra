@@ -3586,3 +3586,30 @@ not part of the cell's look: writers leave it out of the format they write.
 - The site search's shortcuts (Ctrl/Cmd+K and "/") now skip keys a focused control already used
   (`defaultPrevented`): Ctrl+K in the grid sets a link, and a "/" typed into a selected cell no longer
   opened the search instead of starting the cell's text.
+
+## D-187 — Page breaks in the document editor (2026-12-27)
+Blocks of the document model gain `pageBreak` ("starts on a new page"), on paragraphs and tables at the top
+of the document; breaks in table cells are left out, as Word doesn't allow them there.
+
+- DOCX: read from page-break runs (`<w:br w:type="page"/>`, splitting the paragraph: text after the break
+  starts the page, and a break at a paragraph's end starts the next block's), from "page break before"
+  (`w:pageBreakBefore`, the paragraph's own or its style's through `basedOn`), and from section breaks
+  that start a new page (the next section's `w:type`: `nextPage` when none is given, `oddPage`,
+  `evenPage`; `continuous` and `nextColumn` start none). Written as Word writes Ctrl+Enter: a paragraph
+  holding only the break, before the block, which reads back the same way.
+- ODT: read from `fo:break-before` and `fo:break-after` (`page`, and ODF 1.3's `even-page`/`odd-page`) on
+  paragraph styles, inherited through parent styles, and on table styles, and from a paragraph style that
+  names a page style (`style:master-page-name`), which starts a new page; written as `fo:break-before`.
+- DOC (Word 97–2003): the page-break character starts a new page; at a section's end (PlcfSed) only when
+  the next section starts on a new page (sprmSBkc), and sprmPFPageBreakBefore. RTF: `\page`, `\pagebb`,
+  and `\sect` unless the next section is continuous (`\sbknone`) or starts a column.
+- HTML: an `<hr>` or `<br>` with a CSS page break is a page break (the editor's own mark, and what Word
+  writes when it copies one); `break-before`/`break-after` (and the older `page-break-…`) on blocks too,
+  but a break before the first block is left out, as printing starts no empty page for it. A plain `<hr>`
+  is still no break. "Page break before" on the first paragraph is left out the same way in DOCX, ODT
+  and DOC files, where Word and LibreOffice start no empty page for it; an explicit break there is kept.
+- The editor shows a break as a dashed rule labelled "Page break" (`<hr style="break-after: page">`, so a
+  saved HTML file starts a new page there when it is printed). Ctrl+Enter or the toolbar inserts one at
+  the caret, which moves to the start of the new page; in a list or table the break goes after it, and
+  when nothing follows, an empty paragraph does. Backspace and Delete remove a break like any other
+  block, with the browser's own undo. The DOCX/ODT HTML export marks such blocks `break-before: page`.

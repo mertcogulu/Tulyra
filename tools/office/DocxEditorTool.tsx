@@ -27,6 +27,7 @@ import {
   Redo2,
   RemoveFormatting,
   Search,
+  SeparatorHorizontal,
   Strikethrough,
   Subscript,
   Superscript,
@@ -45,7 +46,7 @@ import { recordRecent } from "@/lib/storage/local-prefs";
 import { ToolError } from "@/lib/validation/errors";
 import { sanitizeFileName } from "@/lib/validation/files";
 import type { ToolUiProps } from "@/tools/types";
-import { blocksToEditorHtml, cleanHtml, dataUri, documentStats, editorHtmlToModel, imageMime, loadDocument } from "./doc-editor";
+import { blocksToEditorHtml, cleanHtml, dataUri, documentStats, editorHtmlToModel, imageMime, loadDocument, PAGE_BREAK_HTML } from "./doc-editor";
 import { findInBlocks, locate } from "./doc-find";
 import { docxToText } from "./docx";
 import { writeDocx } from "./docx-writer";
@@ -424,6 +425,52 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     insertHtml(`<table><tbody>${row.repeat(rows)}</tbody></table><p><br></p>`);
     setPanel(null);
   };
+  /**
+   * Starts a new page at the caret (Ctrl+Enter), as a page-break mark between blocks; the caret goes
+   * to the start of the next block, or a new paragraph when none follows. In a list or a table, the
+   * break goes after it.
+   */
+  const insertPageBreak = () => {
+    const page = editorRef.current!;
+    page.focus();
+    const sel = document.getSelection();
+    if (!sel) return;
+    if (!sel.rangeCount || !page.contains(sel.anchorNode)) {
+      const end = document.createRange();
+      end.selectNodeContents(page);
+      end.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(end);
+    }
+    // The block on the page that holds the caret, and whether the caret is in a list or a table.
+    let top: ChildNode | null = null;
+    let inList = false;
+    for (let n: Node | null = sel.anchorNode; n && n !== page; n = n.parentNode) {
+      if (n instanceof HTMLElement && /^(UL|OL|TABLE)$/.test(n.tagName)) inList = true;
+      if (n.parentNode === page) top = n as ChildNode;
+    }
+    if (top && inList) {
+      // The browser would put content after the last block back into it: a paragraph follows first.
+      if (!top.nextSibling) top.after(Object.assign(document.createElement("p"), { innerHTML: "<br>" }));
+      const after = document.createRange();
+      after.setStartAfter(top);
+      after.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(after);
+    }
+    run("insertHTML", PAGE_BREAK_HTML);
+    const at = sel.anchorNode;
+    const mark = at ? at.childNodes[sel.anchorOffset - 1] : undefined;
+    const next = mark instanceof HTMLHRElement ? mark.nextSibling : null;
+    if (next instanceof HTMLElement && !(next instanceof HTMLHRElement)) {
+      const start = document.createRange();
+      start.setStart(next, 0);
+      start.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(start);
+    } else run("insertHTML", "<p><br></p>");
+    setPanel(null);
+  };
   /** Changes the table around the caret: a row or column added after the caret's, or the caret's removed. */
   const editTable = (change: "addRow" | "addCol" | "delRow" | "delCol") => {
     const sel = document.getSelection();
@@ -529,6 +576,9 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     } else if (mod && !e.altKey && (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "h")) {
       e.preventDefault();
       openFind(e.key.toLowerCase() === "h");
+    } else if (mod && !e.altKey && !e.shiftKey && e.key === "Enter") {
+      e.preventDefault();
+      insertPageBreak();
     } else if (e.key === "Tab" && (formats.insertOrderedList || formats.insertUnorderedList)) {
       e.preventDefault();
       run(e.shiftKey ? "outdent" : "indent");
@@ -584,7 +634,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     else if (saveFormat === "txt") data = docxToText({ title: docTitle ?? "", blocks: model.blocks, media: [], read: () => null }, { listMarkers: true });
     else {
       const body = blocksToEditorHtml(model.blocks, (p) => model.media.get(p) ?? null);
-      data = `<!DOCTYPE html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(docTitle ?? base)}</title>\n<style>body{font-family:${font.includes(" ") ? `"${font}"` : font},sans-serif;font-size:${size}pt;line-height:1.5;max-width:46rem;margin:2rem auto;padding:0 1rem}img{max-width:100%;height:auto}table{border-collapse:collapse}td{border:1px solid #999;padding:.3rem .5rem;vertical-align:top}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#444}pre{background:#f4f4f5;padding:.75rem;overflow:auto}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+      data = `<!DOCTYPE html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(docTitle ?? base)}</title>\n<style>body{font-family:${font.includes(" ") ? `"${font}"` : font},sans-serif;font-size:${size}pt;line-height:1.5;max-width:46rem;margin:2rem auto;padding:0 1rem}img{max-width:100%;height:auto}table{border-collapse:collapse}td{border:1px solid #999;padding:.3rem .5rem;vertical-align:top}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#444}pre{background:#f4f4f5;padding:.75rem;overflow:auto}hr{border:0;border-top:1px dashed #bbb;margin:1.5rem 0}@media print{hr{border:0;margin:0}}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
     }
     const blob = new Blob([typeof data === "string" ? data : (data as Uint8Array<ArrayBuffer>)], { type: typeof data === "string" ? `${MIME[saveFormat]};charset=utf-8` : MIME[saveFormat] });
     const url = URL.createObjectURL(blob);
@@ -747,6 +797,9 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
             </ToolButton>
             <ToolButton label={ui.image!} onClick={() => imageInputRef.current?.click()} testId="doc-image">
               <ImagePlus size={16} aria-hidden="true" />
+            </ToolButton>
+            <ToolButton label={ui.pageBreak!} onClick={insertPageBreak} testId="doc-page-break">
+              <SeparatorHorizontal size={16} aria-hidden="true" />
             </ToolButton>
             <input
               ref={imageInputRef}
@@ -967,7 +1020,14 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
             lang={lang}
             className="doc-editor bg-surface mx-auto min-h-[24rem] max-w-[46rem] rounded-md px-5 py-6 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] sm:px-10 sm:py-10"
             // The document's font and size; text in the size menu's "document size" (and headings' own) follows --doc-size.
-            style={{ fontFamily: `${font.includes(" ") ? `"${font}"` : font}, sans-serif`, fontSize: `${size}pt`, ["--doc-size" as string]: `${size}pt`, ["--doc-font" as string]: `${font.includes(" ") ? `"${font}"` : font}, sans-serif` }}
+            style={{
+              fontFamily: `${font.includes(" ") ? `"${font}"` : font}, sans-serif`,
+              fontSize: `${size}pt`,
+              ["--doc-size" as string]: `${size}pt`,
+              ["--doc-font" as string]: `${font.includes(" ") ? `"${font}"` : font}, sans-serif`,
+              // The words on page-break marks, as a CSS string.
+              ["--page-break-label" as string]: JSON.stringify(ui.pageBreakMark!),
+            }}
             onInput={() => {
               setDirty(true);
               refresh();

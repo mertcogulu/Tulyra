@@ -126,10 +126,12 @@ interface ParaProps {
   ilvl: number;
   ilfo: number;
   outLvl: number;
+  /** "Page break before" (sprmPFPageBreakBefore). */
+  pageBreakBefore: boolean;
   /** The row's table definition (on a row's last paragraph): its grpprl and operand position. */
   tdef?: { g: Uint8Array; at: number };
 }
-const BODY: ParaProps = { jc: 0, inTable: false, ttp: false, itap: -1, innerCell: false, innerTtp: false, ilvl: 0, ilfo: 0, outLvl: 9 };
+const BODY: ParaProps = { jc: 0, inTable: false, ttp: false, itap: -1, innerCell: false, innerTtp: false, ilvl: 0, ilfo: 0, outLvl: 9, pageBreakBefore: false };
 
 function applyPara(p: ParaProps, g: Uint8Array) {
   eachSprm(g, (sprm, at) => {
@@ -161,6 +163,9 @@ function applyPara(p: ParaProps, g: Uint8Array) {
         break;
       case 0x460b:
         p.ilfo = i16(g, at);
+        break;
+      case 0x2407:
+        p.pageBreakBefore = g[at] !== 0;
         break;
       case 0x2640:
         p.outLvl = g[at];
@@ -610,6 +615,32 @@ export function readDoc(data: Uint8Array): DocDocument {
 
   // Walk the main text: paragraphs into blocks, tables by their depth.
   const body: Block[] = [];
+  // Sections (PlcfSed): where each starts, and whether it starts on a new page (sprmSBkc in its
+  // SEPX; a new page when the file says nothing, as in Word).
+  const sectionStarts = new Map<number, boolean>();
+  const [fcSed, lcbSed] = pair(6);
+  if (lcbSed >= 20 && fcSed + lcbSed <= table.length) {
+    const count = Math.floor((lcbSed - 4) / 16);
+    for (let k = 1; k < count; k++) {
+      const fcSepx = u32(table, fcSed + (count + 1) * 4 + k * 12 + 2);
+      let bkc = 2;
+      if (fcSepx !== 0xffffffff && fcSepx + 2 <= wd.length) {
+        const g = wd.subarray(fcSepx + 2, Math.min(wd.length, fcSepx + 2 + u16(wd, fcSepx)));
+        eachSprm(g, (sprm, at) => {
+          if (sprm === 0x3009) bkc = g[at] ?? 2;
+        });
+      }
+      sectionStarts.set(u32(table, fcSed + k * 4), bkc >= 2);
+    }
+  }
+  // Page breaks: a block after one starts a new page. Breaks in tables are left out, and so is
+  // "page break before" on the first paragraph (Word starts no empty page for it).
+  let pending = false;
+  const place = (b: Block, breakBefore = false) => {
+    if (stack.length) return;
+    if (pending || (breakBefore && body.length)) b.pageBreak = true;
+    pending = false;
+  };
   interface Level {
     rows: Table["rows"];
     cells: Table["rows"][number]["cells"];
@@ -621,7 +652,11 @@ export function readDoc(data: Uint8Array): DocDocument {
     const level = stack.pop()!;
     if (level.blocks.length) level.cells.push({ blocks: level.blocks, span: 1 });
     if (level.cells.length) level.rows.push({ cells: level.cells });
-    if (level.rows.length) container().push({ type: "table", rows: level.rows });
+    if (level.rows.length) {
+      const t: Table = { type: "table", rows: level.rows };
+      place(t);
+      container().push(t);
+    }
   };
   const endRow = (level: Level, props: ParaProps) => {
     let cells = level.cells;
@@ -657,7 +692,7 @@ export function readDoc(data: Uint8Array): DocDocument {
     for (let k = fields.length - 1; k >= 0 && !href; k--) href = fields[k].href;
   };
 
-  const endParagraph = (fc: number, mark: number, prm: Uint8Array | null) => {
+  const endParagraph = (fc: number, mark: number, prm: Uint8Array | null, newPage = false) => {
     const fkp = find(papxs, fc);
     const istd = fkp?.istd ?? 0;
     const props: ParaProps = { ...stylePara(istd), tdef: undefined };
@@ -673,7 +708,10 @@ export function readDoc(data: Uint8Array): DocDocument {
       const rowEnd = depth === 1 ? props.ttp : props.innerTtp;
       if (rowEnd) return endRow(level, props);
     }
-    if (mark === 0x0c && !paraRuns.length) return;
+    if (mark === 0x0c && !paraRuns.length) {
+      if (newPage && !depth) pending = true;
+      return;
+    }
     let heading = headingOf(istd);
     if (!heading && props.outLvl < 9) heading = Math.min(6, props.outLvl + 1);
     let list: Paragraph["list"];
@@ -682,7 +720,10 @@ export function readDoc(data: Uint8Array): DocDocument {
       if (nfc !== 0xff) list = { ordered: nfc !== 0x17 && nfc !== -1, level: Math.min(8, props.ilvl), numId: String(props.ilfo) };
     }
     const align = props.jc === 1 ? "center" : props.jc === 2 ? "right" : props.jc === 3 || props.jc === 4 ? "justify" : undefined;
-    container().push({ type: "p", heading, list, align, runs: paraRuns });
+    const para: Paragraph = { type: "p", heading, list, align, runs: paraRuns };
+    place(para, props.pageBreakBefore);
+    container().push(para);
+    if (newPage && !depth) pending = true;
     if (depth > 0) {
       const level = stack[depth - 1];
       const cellEnd = depth === 1 ? mark === 0x07 : props.innerCell;
@@ -756,7 +797,8 @@ export function readDoc(data: Uint8Array): DocDocument {
         const code = piece.compressed ? wd[at] : u16(wd, at);
         if (code === 0x0d || code === 0x07 || code === 0x0c) {
           flush();
-          endParagraph(at, code, piece.prm);
+          // 0x0c is a page break, or a section's end when the next section starts after it.
+          endParagraph(at, code, piece.prm, code === 0x0c && (sectionStarts.get(c + 1) ?? true));
           continue;
         }
         if (code === 0x13 || code === 0x14 || code === 0x15) {

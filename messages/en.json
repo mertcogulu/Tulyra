@@ -22522,15 +22522,19 @@
         },
         {
           "q": "What can I do in the editor?",
-          "a": "Headings, normal text, quotes and code blocks; bold, italic, underline, strikethrough, superscript and subscript; text fonts, sizes, colours and highlights; links; bulleted and numbered lists with indented levels; alignment; tables with rows and columns you can add or remove; and pictures you insert, paste or drop."
+          "a": "Headings, normal text, quotes and code blocks; bold, italic, underline, strikethrough, superscript and subscript; text fonts, sizes, colours and highlights; links; bulleted and numbered lists with indented levels; alignment; tables with rows and columns you can add or remove; pictures you insert, paste or drop; and page breaks."
         },
         {
           "q": "Can I find and replace text?",
           "a": "Yes. Choose Find and replace, or press Ctrl+F (Cmd+F on a Mac) in the document; Ctrl+H opens it with Replace. Matches are marked on the page, Enter goes to the next one and Shift+Enter to the previous one, and Match case and Whole words narrow the search. Replace keeps the formatting of the text it replaces. Each replacement is a step of undo, so after Replace all, Ctrl+Z takes them back one by one."
         },
         {
+          "q": "Can I start a new page?",
+          "a": "Yes. Press Ctrl+Enter or use Insert page break: a dashed line marks where the next page starts, and Backspace or Delete removes it. In a list or a table, the break goes after it. Page breaks are kept from DOCX, ODT, DOC and RTF files, with section breaks that start a new page, and saved in DOCX and ODT files; in a saved HTML file a new page starts there when it is printed."
+        },
+        {
           "q": "What is kept from the files I open?",
-          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables and PNG, JPEG or GIF pictures. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Headers and footers, footnotes, comments, tracked changes, text boxes and page layout are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
+          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks and PNG, JPEG or GIF pictures. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Headers and footers, footnotes, comments, tracked changes, text boxes and page layout are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
         },
         {
           "q": "Which formats can I save?",
@@ -22599,6 +22603,8 @@
         "alignJustify": "Justify",
         "table": "Insert table",
         "image": "Insert picture",
+        "pageBreak": "Insert page break",
+        "pageBreakMark": "Page break",
         "find": "Find and replace",
         "findTitle": "Find and replace",
         "findWhat": "Find",
@@ -22627,7 +22633,7 @@
         "tableInsert": "Insert",
         "editor": "Document",
         "stats": "{words} words · {characters} characters",
-        "keys": "Ctrl+B, Ctrl+I and Ctrl+U format text, Ctrl+K adds a link, Ctrl+F finds and Ctrl+H replaces, Ctrl+Z undoes, and Tab indents a list item. Pictures can be pasted or dropped onto the page.",
+        "keys": "Ctrl+B, Ctrl+I and Ctrl+U format text, Ctrl+K adds a link, Ctrl+F finds and Ctrl+H replaces, Ctrl+Enter starts a new page, Ctrl+Z undoes, and Tab indents a list item. Pictures can be pasted or dropped onto the page.",
         "docTitle": "Document title (optional)",
         "saveAs": "Save as",
         "fmtDocx": "Word document (.docx)",

@@ -36,6 +36,8 @@ interface State {
   ls: number;
   ilvl: number;
   pnBullet?: boolean;
+  /** "Page break before" (\pagebb). */
+  pagebb?: boolean;
 }
 
 const CHARSETS: Record<number, string> = {
@@ -206,10 +208,20 @@ export function readRtf(data: Uint8Array): DocxDocument {
     if (!kept.length && !force) return null;
     return p;
   };
+  // Page breaks (\page, and \sect unless the next section is continuous or starts a column): a block
+  // after one starts a new page. "Page break before" on the first block starts no empty page.
+  let breakPending = false;
+  let sectionBreak = false;
+  const place = (b: Block, before = false) => {
+    if (breakPending || sectionBreak || (before && blocks.length)) b.pageBreak = true;
+    breakPending = false;
+    sectionBreak = false;
+    blocks.push(b);
+  };
   const closeTable = () => {
     if (table) {
       if (row.length) table.rows.push({ cells: row });
-      if (table.rows.length) blocks.push(table);
+      if (table.rows.length) place(table);
     }
     table = null;
     row = [];
@@ -222,7 +234,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
       return;
     }
     closeTable();
-    if (p) blocks.push(p);
+    if (p) place(p, st.pagebb);
   };
   const endCell = () => {
     const p = finishParagraph();
@@ -254,6 +266,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
     st.ls = 0;
     st.ilvl = 0;
     st.pnBullet = undefined;
+    st.pagebb = undefined;
   };
 
   const control = (word: string, param: number | null, star: boolean) => {
@@ -384,9 +397,22 @@ export function readRtf(data: Uint8Array): DocxDocument {
         st.uc = Math.max(0, param ?? 1);
         return;
       case "par":
-      case "sect":
+        endPar();
+        return;
       case "page":
         endPar();
+        if (!st.intbl) breakPending = true;
+        return;
+      case "sect":
+        endPar();
+        sectionBreak = true;
+        return;
+      case "sbknone":
+      case "sbkcol":
+        sectionBreak = false;
+        return;
+      case "pagebb":
+        st.pagebb = on;
         return;
       case "line":
         flushBytes();

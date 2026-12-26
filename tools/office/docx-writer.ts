@@ -166,9 +166,11 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
     return `<w:p>${pr ? `<w:pPr>${pr}</w:pPr>` : ""}${body}</w:p>`;
   };
 
-  const blocksXml = (list: Block[]): string => {
+  const blocksXml = (list: Block[], inCell = false): string => {
     let out = "";
     list.forEach((b, i) => {
+      // A page break as Word writes one (Ctrl+Enter): a paragraph holding only the break.
+      if (b.pageBreak && !inCell) out += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       if (b.type === "p") out += paragraphXml(b);
       else {
         const cols = b.rows.reduce((w, r) => Math.max(w, r.cells.reduce((s, c) => s + Math.max(1, c.span), 0)), 0);
@@ -179,7 +181,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
           .map((r) => {
             const used = r.cells.reduce((s, c) => s + Math.max(1, c.span), 0);
             const cells = r.cells.map((c) => {
-              const content = blocksXml(c.blocks);
+              const content = blocksXml(c.blocks, true);
               return `<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/>${c.span > 1 ? `<w:gridSpan w:val="${c.span}"/>` : ""}</w:tcPr>${content.endsWith("</w:p>") ? content : `${content}<w:p/>`}</w:tc>`;
             });
             // Pad short rows so every row fills the grid.
@@ -189,7 +191,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
           .join("");
         out += `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(border).join("")}</w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>${grid}${rows}</w:tbl>`;
         // A table is followed by a paragraph: Word needs one before the section end, at a cell's end and between tables.
-        if (i === list.length - 1 || list[i + 1]!.type === "table") out += "<w:p/>";
+        if (i === list.length - 1 || (list[i + 1]!.type === "table" && (inCell || !list[i + 1]!.pageBreak))) out += "<w:p/>";
       }
     });
     return out;

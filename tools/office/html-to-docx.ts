@@ -34,6 +34,15 @@ function decodeDataUri(src: string): Uint8Array | null {
   }
 }
 
+/** Page breaks an element's CSS asks for (break-before/-after: page, or the older page-break-before/-after). */
+function pageBreaksOf(n: XNode): { before: boolean; after: boolean } {
+  const out = { before: false, after: false };
+  for (const m of (n.attrs.style ?? "").matchAll(/(?:^|;)\s*(?:page-)?break-(before|after)\s*:\s*(?:page|always|left|right|recto|verso)\b/gi)) out[m[1]!.toLowerCase() as "before" | "after"] = true;
+  return out;
+}
+/** Elements whose CSS page breaks are followed (in lists, only the list's own). */
+const BREAKING = new Set([...BLOCK, "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "blockquote", "pre"]);
+
 function alignOf(n: XNode): Paragraph["align"] {
   const a = (/text-align\s*:\s*(\w+)/i.exec(n.attrs.style ?? "")?.[1] ?? n.attrs.align ?? "").toLowerCase();
   return a === "center" ? "center" : a === "right" || a === "end" ? "right" : a === "justify" ? "justify" : undefined;
@@ -44,6 +53,12 @@ export function htmlToDocxModel(html: string): HtmlConversion {
   const media = new Map<string, Uint8Array>();
   let skippedImages = 0;
   let listCounter = 0;
+  // Page breaks: a block after one starts a new page. A page-break mark (<hr> or <br> with a page
+  // break, as the editor and Word write them) always counts; a block's CSS break only after some
+  // content (printing starts no empty page for it). Breaks in table cells are left out.
+  let pending = false;
+  let started = false;
+  let cellDepth = 0;
   const titleNode = (function findTitle(n: XNode): XNode | undefined {
     for (const c of n.children) {
       if (typeof c === "string") continue;
@@ -74,9 +89,17 @@ export function htmlToDocxModel(html: string): HtmlConversion {
           const last = [...p.runs].reverse().find((r) => !r.image);
           if (last) last.text = last.text.replace(/ +$/, "");
         }
-        if (p.runs.some((r) => r.image || r.text) || p.list) blocks.push(p);
+        if (p.runs.some((r) => r.image || r.text) || p.list) place(p);
       }
       current = null;
+    };
+    const place = (b: Block) => {
+      if (!cellDepth) {
+        if (pending) b.pageBreak = true;
+        pending = false;
+        started = true;
+      }
+      blocks.push(b);
     };
     const para = () => current ?? open(ctx.list ? { list: ctx.list } : {});
     const addText = (text: string, f: Format, raw = false) => {
@@ -99,6 +122,27 @@ export function htmlToDocxModel(html: string): HtmlConversion {
         addText(n, f);
         return;
       }
+      const breaks = cellDepth ? null : pageBreaksOf(n);
+      if (breaks && (breaks.before || breaks.after) && (n.name === "hr" || n.name === "br")) {
+        flush();
+        pending = true;
+        return;
+      }
+      if (breaks && BREAKING.has(n.name) && !ctx.listDepth) {
+        if (breaks.before) {
+          flush();
+          if (started) pending = true;
+        }
+        walkElement(n, f);
+        if (breaks.after) {
+          flush();
+          pending = true;
+        }
+        return;
+      }
+      walkElement(n, f);
+    };
+    const walkElement = (n: XNode, f: Format) => {
       const name = n.name;
       if (SKIP.has(name) || name === "title") return;
       const heading = /^h([1-6])$/.exec(name);
@@ -173,13 +217,15 @@ export function htmlToDocxModel(html: string): HtmlConversion {
             const cells: Table["rows"][number]["cells"] = [];
             for (const td of tr.children) {
               if (typeof td === "string" || (td.name !== "td" && td.name !== "th")) continue;
+              cellDepth++;
               const inner = convert(td);
+              cellDepth--;
               if (td.name === "th") for (const b of inner) if (b.type === "p") b.runs.forEach((r) => (r.bold = true));
               cells.push({ blocks: inner, span: Math.max(1, Math.min(63, Number(td.attrs.colspan) || 1)) });
             }
             if (cells.length) table.rows.push({ cells });
           }
-          if (table.rows.length) blocks.push(table);
+          if (table.rows.length) place(table);
           return;
         }
         case "blockquote":
@@ -271,6 +317,8 @@ export function htmlToDocxModel(html: string): HtmlConversion {
     return undefined;
   })(root);
   const blocks = convert(body ?? root);
+  // A break with nothing after it starts an empty last page.
+  if (pending) blocks.push({ type: "p", heading: 0, runs: [], pageBreak: true });
   // Remove undefined keys so the model compares cleanly in tests.
   const tidy = (list: Block[]) => {
     for (const b of list) {
