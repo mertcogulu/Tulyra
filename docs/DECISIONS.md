@@ -3480,3 +3480,20 @@ every row was drawn at one height and heights in opened files were lost.
   their rows' positions when sorting, as in Excel.
 - Text in a taller row sits on its bottom line, as Excel shows it, the way merged cells already did;
   grid lines between rows are drawn per row in view instead of a repeating background.
+
+## D-181 — Wrapped text and vertical alignment in the spreadsheet editor (2026-12-26)
+Cell styles gain `wrap` (text wrapped onto lines within the cell's width) and `valign` (top or
+middle; none is the bottom, Excel's default), set from four toolbar buttons and kept from and in
+XLSX (`<alignment vertical wrapText>`) and ODS (`fo:wrap-option`, `style:vertical-align`).
+
+- Rows grow to fit text when it is wrapped, as in Excel, in the same step of undo; none shrinks
+  then, so a height set on purpose stays. Double-clicking a row's edge, or Fit to text in the height
+  panel, fits rows to their wrapped text (the default height when they have none), which replaces
+  D-180's "double-click for the default height".
+- How many lines wrapped text takes is worked out by `wrappedLines` (`tools/office/row-height.ts`,
+  unit-tested) with the canvas measuring the grid's font, bold and italic included: lines break at
+  spaces, words wider than the cell break where they must, line breaks in the text stay. Wrapped
+  cells draw with CSS `pre-wrap` and the same line height (20 px, 4 px above and below), so the
+  measured height and the drawn text agree; merged cells are left out of fitting, as in Excel.
+- Vertical alignment places single-line text in taller rows at the top, middle or bottom line,
+  and wrapped text as a block.

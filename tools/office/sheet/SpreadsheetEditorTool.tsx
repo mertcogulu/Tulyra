@@ -8,6 +8,9 @@
 import {
   AlignCenter,
   AlignLeft,
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
+  AlignVerticalJustifyStart,
   AlignRight,
   ArrowDownAZ,
   ArrowDownToLine,
@@ -47,6 +50,7 @@ import {
   Underline,
   Undo2,
   X,
+  WrapText,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -64,9 +68,9 @@ import { readOds, writeOds } from "../ods";
 import { readXls, writeXls, xlsLimits } from "../xls";
 import { MAX_CELLS, isoToSerial, readXlsx, writeXlsx, type Sheet } from "../xlsx";
 import { cellName, colName, displayValue, FUNCTIONS, isError, MAX_COLS, MAX_ROWS, parseFormula, shiftFormula, spanText } from "./formula";
-import type { CellStyle } from "../cell-style";
+import type { CellStyle, StyleGrid } from "../cell-style";
 import { MAX_COL_WIDTH, pxToWidth, widthToPx } from "../col-width";
-import { DEFAULT_ROW_HEIGHT, heightToPx, MAX_ROW_HEIGHT, pxToHeight } from "../row-height";
+import { DEFAULT_ROW_HEIGHT, heightToPx, MAX_ROW_HEIGHT, pxToHeight, wrappedLines } from "../row-height";
 import { borderCss, borderValue, EDGES, parseBorder, type BorderStyle, type Edge } from "../cell-border";
 import { growToMerges, mergeIndex, overlaps } from "../merges";
 import { changeDecimals, formatNumber } from "../num-format";
@@ -157,6 +161,9 @@ interface Editing {
 }
 
 const ROW_H = 28;
+/** The line height of wrapped text, with WRAP_PAD pixels above and below it. */
+const WRAP_LINE = 20;
+const WRAP_PAD = 4;
 const COL_W = 112;
 /** Rows looked at when a column is fitted to its text. */
 const FIT_ROWS = 20_000;
@@ -435,6 +442,24 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const value = activeStyle?.align === align ? undefined : align;
     formatCells((st) => ({ ...st, align: value }));
   };
+  /** Places the selection's text at the top, middle or bottom (none) of its cells. */
+  const valignCells = (valign: "top" | "middle" | undefined) => formatCells((st) => ({ ...st, valign }));
+  /** Wraps the selection's text onto lines, or stops, by what the active cell has; rows grow to fit the wrapped text, as in Excel (none shrinks). */
+  const toggleWrap = () => {
+    commit();
+    const on = !activeStyle?.wrap;
+    const bottom = Math.min(b.bottom, b.top + Math.max(1, Math.floor(1_000_000 / (b.right - b.left + 1))) - 1);
+    const measure = measurer();
+    apply((bk) => {
+      let next = setStyles(bk, sheet, b.top, b.left, bottom, b.right, (st) => ({ ...st, wrap: on ? true : undefined }));
+      if (on && measure)
+        for (let r = b.top; r <= Math.min(bottom, b.top + FIT_ROWS - 1, used.rows - 1); r++) {
+          const px = wrappedHeight(r, next.sheets[sheet]!.styles, measure);
+          if (px > rowH(r)) next = setHeights(next, sheet, r, r, pxToHeight(px));
+        }
+      return next;
+    });
+  };
   /** Merges the selection into one cell, or splits the merged cells it touches. */
   const mergeSelection = () => {
     commit();
@@ -584,6 +609,35 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if (px !== st.px) apply((bk) => setWidths(bk, sheet, st.col, st.col, pxToWidth(px)));
     focusGrid();
   };
+  /** A canvas to measure text in the grid's font. */
+  const measurer = () => {
+    const ctx = document.createElement("canvas").getContext("2d");
+    return ctx && bodyRef.current ? { ctx, family: getComputedStyle(bodyRef.current).fontFamily } : null;
+  };
+  /** The height in pixels a row's wrapped text needs (0 when it has none); merged cells are left out, as in Excel. */
+  const wrappedHeight = (r: number, styles: StyleGrid | undefined, { ctx, family }: { ctx: CanvasRenderingContext2D; family: string }) => {
+    let px = 0;
+    const line = cells[r] ?? [];
+    for (let c = 0; c < line.length; c++) {
+      const st = styles?.[r]?.[c];
+      if (!st?.wrap || !line[c] || mergeOf(r, c)) continue;
+      ctx.font = `${st.italic ? "italic " : ""}${st.bold ? "bold " : ""}14px ${family}`;
+      const lines = wrappedLines(shownText(r, c), colW(c) - 12, (s) => ctx.measureText(s).width);
+      px = Math.max(px, lines * WRAP_LINE + 2 * WRAP_PAD);
+    }
+    return px;
+  };
+  /** Rows fitted to their wrapped text, or given the default height when they have none. */
+  const fitRows = (from: number, to: number) => {
+    const measure = measurer();
+    if (!measure) return;
+    const styles = book.sheets[sheet]!.styles;
+    const fitted = Array.from({ length: to - from + 1 }, (_, i) => {
+      const px = wrappedHeight(from + i, styles, measure);
+      return px > ROW_H ? pxToHeight(px) : 0;
+    });
+    apply((bk) => fitted.reduce((out, h, i) => setHeights(out, sheet, from + i, from + i, h), bk));
+  };
   const startRowResize = (e: PointerEvent<HTMLDivElement>, r: number) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -633,7 +687,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if (!widthPanel) return;
     const { from, to, draft } = widthPanel;
     if (widthPanel.axis === "row") {
-      if (how === "default") apply((bk) => setHeights(bk, sheet, from, to, 0));
+      if (how === "fit") fitRows(from, to);
+      else if (how === "default") apply((bk) => setHeights(bk, sheet, from, to, 0));
       else {
         const h = Number(draft.replace(",", "."));
         if (!(h >= 1 && h <= MAX_ROW_HEIGHT)) return setWidthPanel({ ...widthPanel, invalid: true });
@@ -1099,9 +1154,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if (look?.align) align = `text-${look.align}`;
     const lines = [look?.underline && "underline", look?.strike && "line-through"].filter(Boolean).join(" ");
     const inCell = editingHere && editingCell.where === "cell";
-    // The cell's height (a merged cell's range's), its text on the bottom line as in Excel.
+    // The cell's height (a merged cell's range's), its text on the bottom line unless it says otherwise, as in Excel.
     const height = merged ? spanH(merged.top, merged.bottom) : rowH(r);
     const lineH = Math.min(ROW_H, height);
+    const room = height - lineH;
+    const above = look?.valign === "top" ? 0 : look?.valign === "middle" ? Math.floor(room / 2) : room;
+    const wrapped = !!look?.wrap && !inCell;
     return (
       <div
         key={c}
@@ -1113,14 +1171,15 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         aria-selected={r >= b.top && r <= b.bottom && c >= b.left && c <= b.right}
         aria-label={text ? `${cellName(r, c)} ${text}` : cellName(r, c)}
         data-cell={cellName(r, c)}
-        className={`absolute top-0 px-1.5 text-sm whitespace-pre ${inCell ? "z-10 overflow-visible" : "truncate"} ${align} ${tone} ${look?.bold ? "font-bold" : ""} ${look?.italic ? "italic" : ""}`}
+        className={`absolute top-0 px-1.5 text-sm ${wrapped ? "flex flex-col overflow-hidden break-words whitespace-pre-wrap" : `whitespace-pre ${inCell ? "z-10 overflow-visible" : "truncate"}`} ${align} ${tone} ${look?.bold ? "font-bold" : ""} ${look?.italic ? "italic" : ""}`}
         style={{
           left: lefts[c],
           // A merged cell spans its range.
           width: merged ? lefts[merged.right + 1]! - lefts[c]! : colW(c),
           height,
-          paddingTop: height > lineH ? height - lineH : undefined,
-          lineHeight: `${lineH}px`,
+          ...(wrapped
+            ? { paddingBlock: WRAP_PAD, lineHeight: `${WRAP_LINE}px`, justifyContent: look?.valign === "top" ? "flex-start" : look?.valign === "middle" ? "center" : "flex-end" }
+            : { paddingTop: above || undefined, lineHeight: `${lineH}px` }),
           textDecorationLine: lines || undefined, color: codeColor ? `#${codeColor}` : look?.color && !tone ? `#${look.color}` : undefined }}
       >
         {inCell ? (
@@ -1227,7 +1286,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           rowResizeStart.current = null;
           setRowResize(null);
         }}
-        onDoubleClick={() => apply((bk) => setHeights(bk, sheet, r, r, 0))}
+        onDoubleClick={() => fitRows(r, r)}
         data-testid={`sheet-row-resize-${r + 1}`}
       />,
     );
@@ -1337,6 +1396,40 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               <Icon size={16} aria-hidden="true" />
             </button>
           ))}
+          {(
+            [
+              ["top", ui.alignTop, AlignVerticalJustifyStart],
+              ["middle", ui.alignMiddle, AlignVerticalJustifyCenter],
+              ["bottom", ui.alignBottom, AlignVerticalJustifyEnd],
+            ] as const
+          ).map(([key, label, Icon]) => {
+            const on = (activeStyle?.valign ?? "bottom") === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`btn min-h-9 min-w-9 px-2 ${on ? "bg-accent-soft text-accent-text" : "btn-ghost"}`}
+                aria-label={label}
+                aria-pressed={on}
+                title={label}
+                onClick={() => valignCells(key === "bottom" ? undefined : key)}
+                data-testid={`sheet-valign-${key}`}
+              >
+                <Icon size={16} aria-hidden="true" />
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className={`btn min-h-9 min-w-9 px-2 ${activeStyle?.wrap ? "bg-accent-soft text-accent-text" : "btn-ghost"}`}
+            aria-label={ui.wrap}
+            aria-pressed={!!activeStyle?.wrap}
+            title={ui.wrap}
+            onClick={toggleWrap}
+            data-testid="sheet-wrap"
+          >
+            <WrapText size={16} aria-hidden="true" />
+          </button>
           <button
             type="button"
             className={`btn min-h-9 min-w-9 px-2 ${selectionMerged ? "bg-accent-soft text-accent-text" : "btn-ghost"}`}
@@ -1529,11 +1622,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               <button type="submit" className="btn btn-primary min-h-9 px-3 text-sm" data-testid={heightOpen ? "sheet-height-apply" : "sheet-width-apply"}>
                 {ui.widthApply}
               </button>
-              {!heightOpen && (
-                <button type="button" className="btn btn-secondary min-h-9 px-3 text-sm" onClick={() => applyWidth("fit")} data-testid="sheet-width-fit">
-                  {ui.widthFit}
-                </button>
-              )}
+              <button type="button" className="btn btn-secondary min-h-9 px-3 text-sm" onClick={() => applyWidth("fit")} data-testid={heightOpen ? "sheet-height-fit" : "sheet-width-fit"}>
+                {ui.widthFit}
+              </button>
               <button type="button" className="btn btn-secondary min-h-9 px-3 text-sm" onClick={() => applyWidth("default")} data-testid={heightOpen ? "sheet-height-default" : "sheet-width-default"}>
                 {heightOpen ? ui.heightDefault : ui.widthDefault}
               </button>

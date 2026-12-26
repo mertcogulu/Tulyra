@@ -22686,11 +22686,11 @@
         },
         {
           "q": "Can I change column widths and row heights?",
-          "a": "Yes. Drag the right edge of a column's letter, or double-click it to fit the column to its text. Width sets an exact width in characters, as Excel counts them, fits the columns to their text or puts back the default width, for every selected column and from the keyboard too. Widths saved in an XLSX or ODS file are kept when you open it, and saved with it. Each change is a step of undo. Rows work the same way: drag the bottom edge of a row's number, or use Height for an exact height in points (double-click the edge, or Default height, for the editor's own height). Heights set in a file, and rows a program made taller for their text, are kept and saved."
+          "a": "Yes. Drag the right edge of a column's letter, or double-click it to fit the column to its text. Width sets an exact width in characters, as Excel counts them, fits the columns to their text or puts back the default width, for every selected column and from the keyboard too. Widths saved in an XLSX or ODS file are kept when you open it, and saved with it. Each change is a step of undo. Rows work the same way: drag the bottom edge of a row's number, or use Height for an exact height in points (double-click the edge, or Fit to text, to fit rows to their wrapped text; Default height puts back the editor's own). Heights set in a file, and rows a program made taller for their text, are kept and saved."
         },
         {
           "q": "What about formatting?",
-          "a": "Bold, italic, underline, strikethrough, text and fill colours, alignment, borders (thin, medium, thick, dashed, dotted or double lines in a colour) and number formats (decimal places, thousands separators, percent, currency, scientific notation, dates and times) are shown and can be changed with the buttons above the grid (Ctrl+B, Ctrl+I and Ctrl+U too). Merge and centre joins the selected cells into one, keeping the top-left cell's content (Ctrl+Z brings the rest back), and splits merged cells again. All of this is read from XLSX and ODS files and saved in them, and it moves with its cells when you sort or insert rows and columns; rows with merged cells can't be sorted, as in Excel. A date or time without a format is shown as year-month-day and hours:minutes:seconds. Fonts and sizes, charts, pictures and comments are not shown or saved: keep the original if you need them."
+          "a": "Bold, italic, underline, strikethrough, text and fill colours, alignment (left, centre and right; top, middle and bottom), wrapped text (rows grow to fit it), borders (thin, medium, thick, dashed, dotted or double lines in a colour) and number formats (decimal places, thousands separators, percent, currency, scientific notation, dates and times) are shown and can be changed with the buttons above the grid (Ctrl+B, Ctrl+I and Ctrl+U too). Merge and centre joins the selected cells into one, keeping the top-left cell's content (Ctrl+Z brings the rest back), and splits merged cells again. All of this is read from XLSX and ODS files and saved in them, and it moves with its cells when you sort or insert rows and columns; rows with merged cells can't be sorted, as in Excel. A date or time without a format is shown as year-month-day and hours:minutes:seconds. Fonts and sizes, charts, pictures and comments are not shown or saved: keep the original if you need them."
         },
         {
           "q": "What if a file uses a function the editor doesn't know?",
@@ -22750,6 +22750,10 @@
         "alignLeft": "Align left",
         "alignCenter": "Centre",
         "alignRight": "Align right",
+        "alignTop": "Align top",
+        "alignMiddle": "Align middle",
+        "alignBottom": "Align bottom",
+        "wrap": "Wrap text",
         "merge": "Merge and centre",
         "unmerge": "Unmerge cells",
         "clearFormat": "Clear formatting",
@@ -22804,7 +22808,7 @@
         "heightOfRows": "Height of rows {from} to {to} (points)",
         "heightDefault": "Default height",
         "heightInvalid": "Enter a height from 1 to 409.",
-        "rowResizeHint": "Drag to change the height; double-click for the default height",
+        "rowResizeHint": "Drag to change the height; double-click to fit the wrapped text",
         "find": "Find",
         "findTitle": "Find and replace",
         "findWhat": "Find",

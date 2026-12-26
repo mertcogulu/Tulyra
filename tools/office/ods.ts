@@ -112,6 +112,9 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
         const line = odfBorder(a[ODF_EDGE[e]]);
         if (line !== undefined) out[e] = line ?? undefined;
       }
+      if (a["fo:wrap-option"]) out.wrap = a["fo:wrap-option"] === "wrap" || undefined;
+      const va = a["style:vertical-align"];
+      if (va) out.valign = va === "top" ? "top" : va === "middle" ? "middle" : undefined;
     } else if (p.name === "style:paragraph-properties" && a["fo:text-align"]) {
       const t = a["fo:text-align"];
       out.align = t === "start" || t === "left" ? "left" : t === "center" ? "center" : t === "end" || t === "right" ? "right" : undefined;
@@ -397,7 +400,12 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     // Borders: one fo:border when the four edges are the same, else each edge's own.
     const lines = EDGES.map((e) => odfBorderValue(look[e]));
     const borders = lines.every((l) => l && l === lines[0]) ? ` fo:border="${lines[0]}"` : EDGES.map((e, i) => (lines[i] ? ` ${ODF_EDGE[e]}="${lines[i]}"` : "")).join("");
-    const cell = (look.fill ? ` fo:background-color="#${look.fill.toLowerCase()}"` : "") + borders + (look.align ? ' style:text-align-source="fix" style:repeat-content="false"' : "");
+    const cell =
+      (look.fill ? ` fo:background-color="#${look.fill.toLowerCase()}"` : "") +
+      borders +
+      (look.align ? ' style:text-align-source="fix" style:repeat-content="false"' : "") +
+      (look.wrap ? ' fo:wrap-option="wrap"' : "") +
+      (look.valign ? ` style:vertical-align="${look.valign}"` : "");
     return (
       `<style:style style:name="${name}" style:family="table-cell" style:parent-style-name="Default"${data ? ` style:data-style-name="${data}"` : ""}>` +
       (cell ? `<style:table-cell-properties${cell}/>` : "") +
