@@ -563,6 +563,55 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.getByTestId("sheet-frozen-cols")).toHaveCount(0);
   });
 
+  test("sets text sizes and fonts from the toolbar, growing rows for larger text, and keeps them in XLSX and ODS", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await clickCell(page, "A1");
+    await page.keyboard.type("Big title");
+    await page.keyboard.press("Enter");
+    await clickCell(page, "A1");
+    const height = async (name: string) => Math.round((await cell(page, name).boundingBox())!.height);
+    expect(await height("A1")).toBe(28);
+
+    // 24 points are 32 pixels, and the row grows to fit them, in one step of undo.
+    await page.getByTestId("sheet-font-size").selectOption("24");
+    await expect(cell(page, "A1")).toHaveCSS("font-size", "32px");
+    await expect(page.getByTestId("sheet-font-size")).toHaveValue("24");
+    expect(await height("A1")).toBe(46);
+    await page.getByTestId("sheet-undo").click();
+    await expect(cell(page, "A1")).toHaveCSS("font-size", "14px");
+    expect(await height("A1")).toBe(28);
+    await page.getByTestId("sheet-redo").click();
+    expect(await height("A1")).toBe(46);
+    await page.getByTestId("sheet-font").selectOption("Georgia");
+    await expect(cell(page, "A1")).toHaveCSS("font-family", /^"?Georgia"?, /);
+
+    let { path } = await downloadResult(page, "spreadsheet.xlsx");
+    let saved = readXlsx(new Uint8Array(readFileSync(path)), { styles: true, heights: true }).sheets[0]!;
+    expect(saved.styles).toEqual([[{ size: 24, font: "Georgia" }]]);
+    expect(saved.heights).toEqual([34.5]);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    ({ path } = await downloadResult(page, "spreadsheet.ods"));
+    saved = readOds(new Uint8Array(readFileSync(path)), { styles: true, heights: true }).sheets[0]!;
+    expect(saved.styles).toEqual([[{ size: 24, font: "Georgia" }]]);
+    expect(saved.heights).toEqual([34.5]);
+
+    // Back to the default size the row keeps its height until it is fitted again.
+    await page.getByTestId("sheet-font-size").selectOption("");
+    await expect(cell(page, "A1")).toHaveCSS("font-size", "14px");
+    expect(await height("A1")).toBe(46);
+    await page.getByTestId("sheet-row-resize-1").dblclick();
+    expect(await height("A1")).toBe(28);
+
+    // A file's sizes and fonts show, and the menus offer a size and font they don't list.
+    const xlsx = writeXlsx([{ name: "Sheet1", rows: [["a", "b"]], styles: [[{ size: 13 }, { font: "Tahoma" }]] }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "fonts.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(xlsx) });
+    await expect(cell(page, "A1")).toHaveCSS("font-size", `${Math.round((13 * 4) / 3)}px`);
+    await clickCell(page, "A1");
+    await expect(page.getByTestId("sheet-font-size")).toHaveValue("13");
+    await clickCell(page, "B1");
+    await expect(page.getByTestId("sheet-font")).toHaveValue("Tahoma");
+  });
+
   test("formats cells: bold, italic and the rest from buttons and keys, colours, fills and alignment, kept in XLSX and ODS", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     // An XLSX with formatting opens with it.

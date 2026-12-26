@@ -17,6 +17,8 @@ import { cssColor } from "./text-color";
 import { NUMBER_STYLES, odfCode, odfNumberStyles } from "./odf-number";
 import { isDateCode, isPlainDateCode } from "./num-format";
 import { odfText } from "./odt";
+import { tidyFont } from "./text-font";
+import { lengthPt } from "./text-size";
 import { asNumber, MAX_CELLS, numberText, sheetName, type Sheet, type XlsxBook, type Freeze, tidyFreeze } from "./xlsx";
 import { elements, find, parseXml, textOf, type XNode } from "./xml";
 
@@ -87,7 +89,20 @@ function cellValue(cell: XNode): string {
 /** The OpenDocument attribute of each edge's border. */
 const ODF_EDGE: Record<Edge, string> = { borderTop: "fo:border-top", borderBottom: "fo:border-bottom", borderLeft: "fo:border-left", borderRight: "fo:border-right" };
 
-function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => string | undefined): CellStyle {
+/** Font names by their font-face name, and the size and font of cells that set none (left off the cells that have them). */
+interface TextBase {
+  faces: Map<string, string>;
+  size?: number;
+  font?: string;
+}
+
+/** A text-properties element's size and font, undefined for those it doesn't set. */
+function textSizeFont(a: Record<string, string>, faces: Map<string, string>): { size?: number; font?: string } {
+  const name = a["style:font-name"];
+  return { size: lengthPt(a["fo:font-size"]), font: name !== undefined ? (faces.get(name) ?? tidyFont(name)) : tidyFont(a["fo:font-family"]) };
+}
+
+function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => string | undefined, text: TextBase = { faces: new Map() }): CellStyle {
   const out: CellStyle = { ...base };
   if (st.attrs["style:data-style-name"] !== undefined) out.numFmt = numberFormat(st.attrs["style:data-style-name"]);
   for (const p of elements(st)) {
@@ -97,6 +112,9 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
       if (a["fo:font-style"]) out.italic = a["fo:font-style"] === "italic" || a["fo:font-style"] === "oblique" || undefined;
       if (a["style:text-underline-style"]) out.underline = a["style:text-underline-style"] !== "none" || undefined;
       if (a["style:text-line-through-style"]) out.strike = a["style:text-line-through-style"] !== "none" || undefined;
+      const { size, font } = textSizeFont(a, text.faces);
+      if (size !== undefined) out.size = size === text.size ? undefined : size;
+      if (font !== undefined) out.font = font === text.font ? undefined : font;
       if (a["style:use-window-font-color"] === "true") out.color = undefined;
       else if (a["fo:color"]) {
         const c = cssColor(a["fo:color"]);
@@ -169,9 +187,25 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
   // ones, each over its parent's.
   const cellStyles = new Map<string, XNode>();
   const numberStyles = new Map<string, XNode>();
+  const text: TextBase = { faces: new Map() };
   if (o.styles) {
     const stylesFile = read("styles.xml");
-    const named = stylesFile ? find(parseXml(utf8.decode(stylesFile)), "office:styles") : undefined;
+    const stylesRoot = stylesFile ? parseXml(utf8.decode(stylesFile)) : undefined;
+    const named = stylesRoot ? find(stylesRoot, "office:styles") : undefined;
+    // Font faces by name, then the size and font cells have by default (the default style's, under
+    // the Default style's).
+    for (const decls of [stylesRoot && find(stylesRoot, "office:font-face-decls"), find(root, "office:font-face-decls")])
+      for (const face of decls ? elements(decls) : []) {
+        const family = tidyFont(face.attrs["svg:font-family"]);
+        if (face.attrs["style:name"] && family) text.faces.set(face.attrs["style:name"], family);
+      }
+    for (const st of named ? elements(named) : [])
+      if ((st.name === "style:default-style" && st.attrs["style:family"] === "table-cell") || (st.name === "style:style" && st.attrs["style:name"] === "Default" && st.attrs["style:family"] === "table-cell")) {
+        const props = elements(st).find((p) => p.name === "style:text-properties");
+        const own = props ? textSizeFont(props.attrs, text.faces) : {};
+        if (own.size !== undefined) text.size = own.size;
+        if (own.font !== undefined) text.font = own.font;
+      }
     for (const group of [named, find(root, "office:automatic-styles")])
       for (const st of group ? elements(group) : []) {
         if (st.name === "style:style" && st.attrs["style:family"] === "table-cell") cellStyles.set(st.attrs["style:name"] ?? "", st);
@@ -188,7 +222,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     if (!name || depth > 20) return undefined;
     if (looks.has(name)) return looks.get(name);
     const st = cellStyles.get(name);
-    const look = st ? tidyStyle(cellLook(st, lookOf(st.attrs["style:parent-style-name"], depth + 1) ?? {}, numberFormat)) : undefined;
+    const look = st ? tidyStyle(cellLook(st, lookOf(st.attrs["style:parent-style-name"], depth + 1) ?? {}, numberFormat, text)) : undefined;
     looks.set(name, look);
     return look;
   };
@@ -414,7 +448,9 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       (look.italic ? ' fo:font-style="italic" style:font-style-asian="italic" style:font-style-complex="italic"' : "") +
       (look.underline ? ' style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"' : "") +
       (look.strike ? ' style:text-line-through-style="solid"' : "") +
-      (look.color ? ` fo:color="#${look.color.toLowerCase()}"` : "");
+      (look.color ? ` fo:color="#${look.color.toLowerCase()}"` : "") +
+      (look.size ? ` fo:font-size="${look.size}pt" style:font-size-asian="${look.size}pt" style:font-size-complex="${look.size}pt"` : "") +
+      (look.font ? ` style:font-name="${esc(look.font)}"` : "");
     // Borders: one fo:border when the four edges are the same, else each edge's own.
     const lines = EDGES.map((e) => odfBorderValue(look[e]));
     const borders = lines.every((l) => l && l === lines[0]) ? ` fo:border="${lines[0]}"` : EDGES.map((e, i) => (lines[i] ? ` ${ODF_EDGE[e]}="${lines[i]}"` : "")).join("");
@@ -518,7 +554,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     .join("");
 
   const NS =
-    'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.3"';
+    'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.3"';
   const dataStyles =
     '<number:date-style style:name="N1"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/></number:date-style>' +
     '<number:date-style style:name="N2"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/><number:text> </number:text><number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/></number:date-style>' +
@@ -529,8 +565,11 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     '<style:style style:name="ceH" style:family="table-cell" style:parent-style-name="Default"><style:text-properties fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"/></style:style>' +
     '<style:style style:name="ceD" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N1"/><style:style style:name="ceDT" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N2"/><style:style style:name="ceT" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N3"/>' +
     [...looks.values()].map(lookXml).join("");
+  // The fonts cells use, declared as faces (cells name them by face).
+  const faces = [...new Set([...looks.values()].map((v) => v.look.font).filter((f): f is string => !!f))];
+  const faceDecls = faces.length ? `<office:font-face-decls>${faces.map((f) => `<style:font-face style:name="${esc(f)}" svg:font-family="${esc(`'${f}'`)}"/>`).join("")}</office:font-face-decls>` : "";
   const content = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-content ${NS}><office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${tables}</office:spreadsheet></office:body></office:document-content>`;
+<office:document-content ${NS}>${faceDecls}<office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${tables}</office:spreadsheet></office:body></office:document-content>`;
   const styles = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles ${NS}><office:styles><style:default-style style:family="table-cell"><style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/></style:default-style><style:style style:name="Default" style:family="table-cell"/></office:styles></office:document-styles>`;
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
