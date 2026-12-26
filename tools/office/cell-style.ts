@@ -1,7 +1,7 @@
 /**
  * Cell formatting kept by the spreadsheet readers, writers and editor (unit-tested): text size and
  * font, bold, italic, underline, strikethrough, text colour, fill, horizontal and vertical alignment, wrapped text,
- * number format and borders.
+ * number format and borders, and the link a cell opens.
  * Colours are six uppercase hex digits ("C00000"); a missing key means the default (automatic
  * colour, no fill, alignment by the value's type, no border).
  */
@@ -35,11 +35,73 @@ export interface CellStyle {
   size?: number;
   /** A font family name ("Arial"); none for the file's default font. */
   font?: string;
+  /**
+   * The link the cell opens: a web address (http or https), a mail address ("mailto:…") or a place in the
+   * workbook ("#Sheet2!A1"). Not part of the cell's look: writers draw links as Excel does (see linkLook).
+   */
+  link?: string;
 }
 /** Styles of a sheet's cells by row and column; rows may be shorter (or missing) where cells have none. */
 export type StyleGrid = (CellStyle | undefined)[][];
 
-const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font"] as const;
+const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font", "link"] as const;
+
+/** The colour Excel gives links (its Hyperlink cell style); files are written with it, underlined, for links without a colour. */
+export const LINK_COLOR = "0563C1";
+/** The longest link kept. */
+const MAX_LINK = 2048;
+
+/** A link a cell can open (see CellStyle.link), web addresses normalised; undefined for anything else. */
+export function tidyLink(link: string | undefined): string | undefined {
+  const t = link?.trim();
+  if (!t || t.length > MAX_LINK || /\p{Cc}/u.test(t)) return undefined;
+  if (t.startsWith("#")) return t.length > 1 ? t : undefined;
+  if (/^mailto:/i.test(t)) return t.length > 7 ? `mailto:${t.slice(7)}` : undefined;
+  if (!/^https?:\/\//i.test(t)) return undefined;
+  try {
+    const url = new URL(t);
+    return url.hostname ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The link typed into the editor: a web address with or without https://, a mail address, or "#" and a place in the workbook. */
+export function linkFromInput(text: string): string | undefined {
+  const t = text.trim();
+  if (!t) return undefined;
+  if (t.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(t)) return tidyLink(t);
+  if (/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(t)) return tidyLink(`mailto:${t}`);
+  if (/^[^\s/@]+\.[^\s@]+$/.test(t)) return tidyLink(`https://${t}`);
+  return undefined;
+}
+
+/** The style without its link. */
+export function dropLink(st: CellStyle | undefined): CellStyle | undefined {
+  if (!st?.link) return st;
+  const out: CellStyle = { ...st };
+  delete out.link;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** The look a linked cell is written with: without the link, blue and underlined unless it has its own colour. */
+export function linkLook(st: CellStyle | undefined): CellStyle | undefined {
+  if (!st?.link) return st;
+  const plain = dropLink(st);
+  if (!tidyLink(st.link)) return plain;
+  const out = plain ?? {};
+  return out.color ? out : { ...out, color: LINK_COLOR, underline: true };
+}
+
+/** A cell's style with a link read from a file, without the blue underline files draw links with. */
+export function withLink(st: CellStyle | undefined, link: string): CellStyle {
+  const out: CellStyle = { ...st, link };
+  if (out.underline && (out.color === LINK_COLOR || out.color === "0000FF")) {
+    delete out.color;
+    delete out.underline;
+  }
+  return out;
+}
 
 /** The style without unset keys, or undefined when nothing is set. */
 export function tidyStyle(s: CellStyle | undefined): CellStyle | undefined {
@@ -63,6 +125,8 @@ export function tidyStyle(s: CellStyle | undefined): CellStyle | undefined {
   if (size !== undefined && size <= MAX_TEXT_SIZE) out.size = size;
   const font = tidyFont(s.font);
   if (font) out.font = font;
+  const link = tidyLink(s.link);
+  if (link) out.link = link;
   return Object.keys(out).length ? out : undefined;
 }
 

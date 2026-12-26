@@ -3564,3 +3564,25 @@ lines stay hidden when it is opened and saved instead of coming back: read from 
   copying includes hidden cells, as Excel does for lines hidden by hand.
 - Lines hidden past the data are kept up to 64 rows or columns beyond it, as row heights and column
   widths are, so a file that hides every unused column doesn't grow by thousands of entries.
+
+## D-186 — Cell links in the spreadsheet editor (2026-12-26)
+Cells gain a link (`CellStyle.link`): a web address (http or https), a mail address (`mailto:`) or a place in
+the workbook (`#Sheet2!A1`). It is kept in the style grid so it moves with its cell as formatting does
+(inserted and deleted rows and columns, sorting, filling, merged cells) without new bookkeeping, but it is
+not part of the cell's look: writers leave it out of the format they write.
+
+- XLSX: read from `<hyperlinks>` (addresses through the sheet's relationships, places by `location`;
+  ranges give each cell the link) and written the same way. Linked cells are written blue (`0563C1`) and
+  underlined unless they have a colour of their own, as Excel's Hyperlink style draws them, and that look
+  is taken off again when such a file is read, so a link round-trips without leaving formatting behind.
+- ODS: read from and written as `<text:a xlink:href>` around the cell's text (`#Sheet2.A1` for places).
+- Only web, mail and workbook links are kept (`tidyLink`); `javascript:`, `file:` and other schemes are
+  dropped when a file is read, so opening a link can't run script or reach the computer's files. Web
+  addresses are normalised with `URL`; links are kept within the data and up to 2,048 characters.
+- The editor underlines linked cells (blue unless coloured) and names the link in the cell's tooltip.
+  A Link panel (also Ctrl+K) sets the selection's link from a typed address (`example.com` becomes
+  `https://example.com/`, `name@example.com` a mail link), removes it or opens it. Ctrl+click (Cmd+click)
+  opens a link: web and mail addresses in a new tab with `noopener,noreferrer`, places by selecting them.
+- The site search's shortcuts (Ctrl/Cmd+K and "/") now skip keys a focused control already used
+  (`defaultPrevented`): Ctrl+K in the grid sets a link, and a "/" typed into a selected cell no longer
+  opened the search instead of starting the cell's text.

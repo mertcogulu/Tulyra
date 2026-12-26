@@ -26,6 +26,8 @@ export function SearchDialog({ items }: { items: SearchItem[] }) {
 
   useEffect(() => {
     function onKey(e: globalThis.KeyboardEvent) {
+      // A key the focused control used for itself (a spreadsheet's Ctrl+K or a "/" typed into a cell) isn't for the search.
+      if (e.defaultPrevented) return;
       const mod = e.metaKey || e.ctrlKey;
       if ((mod && e.key.toLowerCase() === "k") || (e.key === "/" && !mod && !isTypingTarget(e.target))) {
         e.preventDefault();

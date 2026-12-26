@@ -29,6 +29,7 @@ import {
   Eraser,
   Grid2x2,
   Italic,
+  Link2,
   MoveHorizontal,
   MoveVertical,
   PaintBucket,
@@ -68,7 +69,7 @@ import { readOds, writeOds } from "../ods";
 import { readXls, writeXls, xlsLimits } from "../xls";
 import { MAX_CELLS, isoToSerial, readXlsx, writeXlsx, type Sheet } from "../xlsx";
 import { cellName, colName, displayValue, FUNCTIONS, isError, MAX_COLS, MAX_ROWS, parseFormula, shiftFormula, spanText } from "./formula";
-import type { CellStyle, StyleGrid } from "../cell-style";
+import { linkFromInput, type CellStyle, type StyleGrid } from "../cell-style";
 import { MAX_COL_WIDTH, pxToWidth, widthToPx } from "../col-width";
 import { DEFAULT_ROW_HEIGHT, heightToPx, MAX_ROW_HEIGHT, pxToHeight, wrappedLines } from "../row-height";
 import { borderCss, borderValue, EDGES, parseBorder, type BorderStyle, type Edge } from "../cell-border";
@@ -270,10 +271,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const widthInputRef = useRef<HTMLInputElement>(null);
   const [finding, setFinding] = useState<{ query: string; replacement: string; matchCase: boolean; wholeCell: boolean; replacing: boolean } | null>(null);
   const [colorPanel, setColorPanel] = useState<null | "color" | "fill" | "border">(null);
+  const [linkPanel, setLinkPanel] = useState<{ draft: string; invalid: boolean } | null>(null);
   const [borderLine, setBorderLine] = useState<BorderStyle>("thin");
   const [borderColor, setBorderColor] = useState("");
   const [findNote, setFindNote] = useState<string | null>(null);
   const findRef = useRef<HTMLInputElement>(null);
+  const linkRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const colHeadRef = useRef<HTMLDivElement>(null);
   const rowHeadRef = useRef<HTMLDivElement>(null);
@@ -304,6 +307,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     findRef.current?.focus();
     findRef.current?.select();
   }, [findOpen]);
+  const linkOpen = linkPanel !== null;
+  useEffect(() => {
+    if (!linkOpen) return;
+    linkRef.current?.focus();
+    linkRef.current?.select();
+  }, [linkOpen]);
   const cells = book.sheets[sheet]!.cells;
   const used = useMemo(() => sheetSize(book.sheets[sheet]!), [book, sheet]);
   // Merged cells: a selection grows to hold every merged range it touches, as in Excel.
@@ -622,6 +631,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setSorting(null);
     setFinding(null);
     setWidthPanel(null);
+    setLinkPanel(null);
     setColorPanel(colorPanel === kind ? null : kind);
   };
   const closeColor = () => {
@@ -674,6 +684,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setFinding(null);
     setWidthPanel(null);
     setColorPanel(null);
+    setLinkPanel(null);
     const range: Range = b.top === b.bottom && b.left === b.right ? currentRegion(cells, sel.row, sel.col) : { ...b };
     setSel({ row: range.top, col: range.left, row2: range.bottom, col2: range.right });
     setSorting({ range, header: looksLikeHeader(cells, range, (r, c) => calc.value(sheet, r, c)), key: clamp(sel.col, range.left, range.right) });
@@ -810,6 +821,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setFinding(null);
     setSorting(null);
     setColorPanel(null);
+    setLinkPanel(null);
     // The panel changes every selected row.
     const current = heights?.[sel.row] || DEFAULT_ROW_HEIGHT;
     setWidthPanel({ axis: "row", from: b.top, to: b.bottom, draft: String(current), invalid: false });
@@ -819,6 +831,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setFinding(null);
     setSorting(null);
     setColorPanel(null);
+    setLinkPanel(null);
     // The panel changes every selected column.
     const current = widths?.[sel.col] || pxToWidth(COL_W);
     setWidthPanel({ from: b.left, to: b.right, draft: String(Math.round(current * 100) / 100), invalid: false });
@@ -860,6 +873,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setSorting(null);
     setWidthPanel(null);
     setColorPanel(null);
+    setLinkPanel(null);
     setFinding((f) => (f ? { ...f, replacing: f.replacing || replacing } : { query: "", replacement: "", matchCase: false, wholeCell: false, replacing }));
     findRef.current?.focus();
     findRef.current?.select();
@@ -868,6 +882,33 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setFinding(null);
     setFindNote(null);
     focusGrid();
+  };
+  /** Opens the link panel with the selection's link, closing the other panels. */
+  const openLink = () => {
+    commit();
+    setFinding(null);
+    setSorting(null);
+    setWidthPanel(null);
+    setColorPanel(null);
+    setLinkPanel({ draft: book.sheets[sheet]!.styles?.[b.top]?.[b.left]?.link ?? "", invalid: false });
+  };
+  const closeLink = () => {
+    setLinkPanel(null);
+    focusGrid();
+  };
+  /** Takes the selection's links away. */
+  const removeLink = () => {
+    formatCells((st) => (st?.link ? { ...st, link: undefined } : st));
+    closeLink();
+  };
+  /** Gives every selected cell the typed link (none when the field is empty). */
+  const applyLink = () => {
+    if (!linkPanel) return;
+    if (!linkPanel.draft.trim()) return removeLink();
+    const link = linkFromInput(linkPanel.draft);
+    if (!link) return setLinkPanel({ ...linkPanel, invalid: true });
+    formatCells((st) => ({ ...st, link }));
+    closeLink();
   };
   const findStep = (back: boolean) => {
     const next = stepMatch(matches, { row: sel.row, col: sel.col }, back);
@@ -973,6 +1014,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       } else if (lower === "f" || lower === "h") {
         e.preventDefault();
         openFind(lower === "h");
+      } else if (lower === "k") {
+        e.preventDefault();
+        openLink();
       }
     } else if (k.length === 1) {
       e.preventDefault();
@@ -1300,7 +1344,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       if (isError(v)) tone = "text-danger";
     }
     if (look?.align) align = `text-${look.align}`;
-    const lines = [look?.underline && "underline", look?.strike && "line-through"].filter(Boolean).join(" ");
+    // Links are underlined, and blue unless the cell has a colour of its own.
+    const lines = [(look?.underline || look?.link) && "underline", look?.strike && "line-through"].filter(Boolean).join(" ");
     const inCell = editingHere && editingCell.where === "cell";
     // The cell's height (a merged cell's range's), its text on the bottom line unless it says otherwise, as in Excel.
     const height = merged ? spanH(merged.top, merged.bottom) : rowH(r);
@@ -1321,7 +1366,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         aria-selected={r >= b.top && r <= b.bottom && c >= b.left && c <= b.right}
         aria-label={text ? `${cellName(r, c)} ${text}` : cellName(r, c)}
         data-cell={cellName(r, c)}
-        className={`absolute top-0 px-1.5 text-sm ${wrapped ? "flex flex-col overflow-hidden break-words whitespace-pre-wrap" : `whitespace-pre ${inCell ? "z-10 overflow-visible" : "truncate"}`} ${align} ${tone} ${look?.bold ? "font-bold" : ""} ${look?.italic ? "italic" : ""}`}
+        title={look?.link ? format(ui.linkHint!, { link: look.link }) : undefined}
+        data-link={look?.link}
+        className={`${look?.link && !look.color && !tone && !codeColor ? "text-accent-text " : ""}absolute top-0 px-1.5 text-sm ${wrapped ? "flex flex-col overflow-hidden break-words whitespace-pre-wrap" : `whitespace-pre ${inCell ? "z-10 overflow-visible" : "truncate"}`} ${align} ${tone} ${look?.bold ? "font-bold" : ""} ${look?.italic ? "italic" : ""}`}
         style={{
           left: spill ? spill.boxL : lefts[c],
           // A merged cell spans its range, and text spilling over its neighbours goes over them.
@@ -1616,6 +1663,35 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     }
     focusGrid();
   };
+  /** The link of a cell (of its merged range's first cell). */
+  const linkAt = (r: number, c: number) => {
+    const m = mergeOf(r, c);
+    return sheetStyles?.[m ? m.top : r]?.[m ? m.left : c]?.link;
+  };
+  /** Opens a cell's link: a web or mail address in a new tab, a place in the workbook by selecting it. */
+  const openLinkAt = (r: number, c: number) => {
+    const link = linkAt(r, c);
+    if (!link) return;
+    if (link.startsWith("#")) goToName(link.slice(1));
+    else window.open(link, "_blank", "noopener,noreferrer");
+  };
+  /** Ctrl+click (Cmd+click on a Mac) opens a cell's link; true when it did. */
+  const linkClick = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || e.button !== 0 || !(e.ctrlKey || e.metaKey) || e.target === cellInputRef.current) return false;
+    const hit = cellAt(e, true);
+    if (!hit || !linkAt(hit.row, hit.col)) return false;
+    e.preventDefault();
+    commit();
+    openLinkAt(hit.row, hit.col);
+    return true;
+  };
+  let selectionHasLink = false;
+  for (let r = b.top; r <= Math.min(b.bottom, b.top + 999) && !selectionHasLink; r++)
+    for (let c = b.left; c <= Math.min(b.right, b.left + 199); c++)
+      if (sheetStyles?.[r]?.[c]?.link) {
+        selectionHasLink = true;
+        break;
+      }
 
   const toolButton = (label: string, icon: React.ReactNode, onClick: () => void, testId: string, disabled = false) => (
     <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={onClick} disabled={disabled} title={label} data-testid={testId}>
@@ -1833,6 +1909,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               {ui.showAll}
             </option>
           </select>
+          <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openLink} title={`${ui.link} (Ctrl+K)`} aria-expanded={linkPanel !== null} data-testid="sheet-link-open-panel">
+            <Link2 size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">{ui.link}</span>
+            <span className="sr-only sm:hidden">{ui.link}</span>
+          </button>
           <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={() => openFind(true)} title={ui.find} aria-expanded={finding !== null} data-testid="sheet-find-open">
             <Search size={16} aria-hidden="true" />
             <span className="hidden sm:inline">{ui.find}</span>
@@ -1994,6 +2075,59 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               </p>
             )}
           </form>
+        )}
+        {linkPanel && (
+          <div
+            role="group"
+            aria-label={ui.linkTitle}
+            className="bg-surface-2 flex items-start gap-2 rounded-lg p-2 text-sm"
+            data-testid="sheet-link"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                closeLink();
+              }
+            }}
+          >
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+              <input
+                ref={linkRef}
+                className="input min-h-9 w-72 max-w-full py-1"
+                aria-label={ui.linkAddress}
+                placeholder={ui.linkPlaceholder}
+                aria-invalid={linkPanel.invalid || undefined}
+                aria-describedby={linkPanel.invalid ? "sheet-link-error" : undefined}
+                value={linkPanel.draft}
+                onChange={(e) => setLinkPanel({ draft: e.target.value, invalid: false })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    applyLink();
+                  }
+                }}
+                spellCheck={false}
+                autoComplete="off"
+                data-testid="sheet-link-address"
+              />
+              <button type="button" className="btn btn-secondary min-h-9 px-3 text-sm" onClick={applyLink} data-testid="sheet-link-apply">
+                {ui.linkApply}
+              </button>
+              <button type="button" className="btn btn-ghost min-h-9 px-3 text-sm" onClick={removeLink} disabled={!selectionHasLink} data-testid="sheet-link-remove">
+                {ui.linkRemove}
+              </button>
+              <button type="button" className="btn btn-ghost min-h-9 px-3 text-sm" onClick={() => openLinkAt(sel.row, sel.col)} disabled={!linkAt(sel.row, sel.col)} data-testid="sheet-link-go">
+                {ui.linkOpen}
+              </button>
+              {linkPanel.invalid && (
+                <span id="sheet-link-error" className="text-danger w-full" role="alert" data-testid="sheet-link-error">
+                  {ui.linkInvalid}
+                </span>
+              )}
+            </div>
+            <button type="button" className="btn btn-ghost btn-icon min-h-9 min-w-9 shrink-0" onClick={closeLink} aria-label={ui.linkClose} title={ui.linkClose} data-testid="sheet-link-close">
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
         )}
         {finding && (
           <div
@@ -2219,7 +2353,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               className="sheet-paper relative h-[min(62vh,34rem)] touch-pan-x touch-pan-y overflow-auto outline-none select-none focus-visible:ring-1 focus-visible:ring-[var(--color-border-strong)] focus-visible:ring-inset"
               onScroll={onScroll}
               onKeyDown={onGridKey}
-              onPointerDown={onPointerDown}
+              onPointerDown={(e) => {
+                if (!linkClick(e)) onPointerDown(e);
+              }}
               onPointerMove={onPointerMove}
               onPointerUp={() => (drag.current = false)}
               onPointerCancel={() => (drag.current = false)}
