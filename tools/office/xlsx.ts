@@ -33,6 +33,13 @@ export function tidyFreeze(f: Partial<Freeze> | undefined): Freeze | undefined {
   return rows || cols ? { rows, cols } : undefined;
 }
 
+/** Hidden lines as indexes in order, each once and below `max`; undefined when none is hidden. */
+export function tidyHidden(list: number[] | undefined, max: number): number[] | undefined {
+  if (!list?.length) return undefined;
+  const out = [...new Set(list.filter((i) => Number.isInteger(i) && i >= 0 && i < max))].sort((x, y) => x - y);
+  return out.length ? out : undefined;
+}
+
 export interface Sheet {
   name: string;
   rows: string[][];
@@ -53,6 +60,12 @@ export interface Sheet {
    * frozen panes), none when nothing is frozen. When writing, they are frozen.
    */
   freeze?: Freeze;
+  /**
+   * With ReadOptions.hidden: the hidden rows and the hidden columns, as indexes in order, none when
+   * nothing is hidden. When writing, they are hidden.
+   */
+  hiddenRows?: number[];
+  hiddenCols?: number[];
   /**
    * With ReadOptions.styles: each cell's formatting (see cell-style.ts) within the data, by row and
    * column. When writing, cells with a style are stored with it, empty ones too.
@@ -192,6 +205,8 @@ export interface ReadOptions {
   heights?: boolean;
   /** Also return the sheets' frozen rows and columns. */
   freeze?: boolean;
+  /** Also return the sheets' hidden rows and columns. */
+  hidden?: boolean;
   /** Also return the cells' formatting (bold, italic, underline, strikethrough, colours, alignment). */
   styles?: boolean;
   /** Also return the sheets' merged cells. */
@@ -337,9 +352,11 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     const rowXf = new Map<number, number>();
     let rowCount = 0;
     const heights: number[] = [];
+    const hiddenRows: number[] = [];
     const defaultHeight = Number(find(doc, "sheetFormatPr")?.attrs.defaultRowHeight) || 15;
     for (const row of data ? children(data, "row") : []) {
       const r = row.attrs.r ? Number(row.attrs.r) - 1 : rowCount;
+      if (o.hidden && (row.attrs.hidden === "1" || row.attrs.hidden === "true") && r >= 0 && r < 1_048_576) hiddenRows.push(r);
       if (o.heights && row.attrs.ht && r >= 0 && r < 1_048_576) {
         const h = fileRowHeight(Number(row.attrs.ht), row.attrs.customHeight === "1" || row.attrs.customHeight === "true", defaultHeight);
         if (h) heights[r] = h;
@@ -415,6 +432,21 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
       const pane = children(find(doc, "sheetView"), "pane")[0];
       const freeze = pane && (pane.attrs.state === "frozen" || pane.attrs.state === "frozenSplit") ? tidyFreeze({ rows: Number(pane.attrs.ySplit), cols: Number(pane.attrs.xSplit) }) : undefined;
       if (freeze) sheet.freeze = freeze;
+    }
+    if (o.hidden) {
+      // Hidden lines are kept a little past the data, as heights and widths are.
+      const rowsHidden = tidyHidden(hiddenRows, rows.length + 64);
+      if (rowsHidden) sheet.hiddenRows = rowsHidden;
+      const cap = Math.max(width, 64);
+      const hiddenCols: number[] = [];
+      for (const col of children(find(doc, "cols") ?? find(doc, "x:cols"), "col")) {
+        const min = Number(col.attrs.min);
+        const max = Number(col.attrs.max);
+        if (!(col.attrs.hidden === "1" || col.attrs.hidden === "true") || !(min >= 1) || !(max >= min)) continue;
+        for (let c = min - 1; c < Math.min(max, cap); c++) hiddenCols.push(c);
+      }
+      const colsHidden = tidyHidden(hiddenCols, cap);
+      if (colsHidden) sheet.hiddenCols = colsHidden;
     }
     if (o.heights) {
       // Heights of empty rows are kept a little past the data.
@@ -616,7 +648,9 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     const rowsXml: string[] = [];
     const styleRows = sheet.styles ?? [];
     const heights = sheet.heights ?? [];
-    for (let r = 0; r < Math.max(sheet.rows.length, styleRows.length, heights.length); r++) {
+    const hiddenRows = new Set(sheet.hiddenRows ?? []);
+    const hiddenCols = new Set(sheet.hiddenCols ?? []);
+    for (let r = 0; r < Math.max(sheet.rows.length, styleRows.length, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1); r++) {
       const row = sheet.rows[r] ?? [];
       const rowStyles = styleRows[r] ?? [];
       const cells: string[] = [];
@@ -659,15 +693,17 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
         else cells.push(`<c r="${ref}"${style} t="s"><v>${sharedIndex(value)}</v></c>`);
       };
       for (let c = 0; c < Math.max(row.length, rowStyles.length); c++) put(c);
-      const ht = heights[r] ? ` ht="${roundHeight(heights[r]!)}" customHeight="1"` : "";
+      const ht = (heights[r] ? ` ht="${roundHeight(heights[r]!)}" customHeight="1"` : "") + (hiddenRows.has(r) ? ' hidden="1"' : "");
       if (cells.length || ht) rowsXml.push(`<row r="${r + 1}"${ht}>${cells.join("")}</row>`);
     }
     // A width the sheet sets is kept; other columns with text are fitted to it.
     const set = sheet.widths ?? [];
     const colXml: string[] = [];
-    for (let i = 0; i < Math.max(widths.length, set.length); i++) {
+    for (let i = 0; i < Math.max(widths.length, set.length, (sheet.hiddenCols?.at(-1) ?? -1) + 1); i++) {
       const w = set[i] ? roundWidth(set[i]!) : widths[i] !== undefined ? Math.max(8, Math.min(60, widths[i]! + 2)) : 0;
-      if (w) colXml.push(`<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`);
+      // A hidden column keeps its width for when it is shown again (Excel's default when it has none).
+      if (hiddenCols.has(i)) colXml.push(`<col min="${i + 1}" max="${i + 1}" width="${w || 9.140625}"${w ? ' customWidth="1"' : ""} hidden="1"/>`);
+      else if (w) colXml.push(`<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`);
     }
     const cols = colXml.length ? `<cols>${colXml.join("")}</cols>` : "";
     // The sheet's frozen panes, else a frozen header row.

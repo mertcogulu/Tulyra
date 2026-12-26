@@ -7,22 +7,8 @@ import { styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from 
 import { roundWidth, tidyWidths } from "../col-width";
 import { roundHeight } from "../row-height";
 import { growToMerges, overlaps, shiftMerges, type MergedRange } from "../merges";
-import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell, type Freeze, tidyFreeze } from "../xlsx";
-import {
-  displayValue,
-  err,
-  evaluate,
-  isError,
-  moveReferences,
-  numberText,
-  parseFormula,
-  renameSheetReferences,
-  shiftFormula,
-  unknownFunctions,
-  type EvalContext,
-  type Node,
-  type Scalar,
-} from "./formula";
+import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell, type Freeze, tidyFreeze, tidyHidden } from "../xlsx";
+import { displayValue, err, evaluate, isError, moveReferences, numberText, parseFormula, renameSheetReferences, shiftFormula, unknownFunctions, type EvalContext, type Node, type Scalar, MAX_COLS, MAX_ROWS } from "./formula";
 
 export interface EditSheet {
   name: string;
@@ -36,6 +22,9 @@ export interface EditSheet {
   heights?: number[];
   /** Rows at the top and columns at the left kept in view (Excel's frozen panes); none when nothing is frozen. */
   freeze?: Freeze;
+  /** Hidden rows and columns, as indexes in order; none when nothing is hidden. */
+  hiddenRows?: number[];
+  hiddenCols?: number[];
   /** Merged cell ranges (see merges.ts); the top-left cell of each holds its value. */
   merges?: MergedRange[];
   /** Each cell's formatting (see cell-style.ts); rows may be shorter or missing where cells have none. */
@@ -201,6 +190,13 @@ export function insertDelete(book: EditBook, sheet: number, axis: "row" | "col",
       const h = heights(s.heights);
       if (h) next.heights = h;
       else delete next.heights;
+      // Hidden lines move with the lines around them; deleted ones go.
+      const key = axis === "row" ? "hiddenRows" : "hiddenCols";
+      if (s[key]) {
+        const kept = count > 0 ? s[key].map((i) => (i >= at ? i + count : i)) : s[key].filter((i) => i < at || i >= at - count).map((i) => (i >= at ? i + count : i));
+        if (kept.length) next[key] = kept;
+        else delete next[key];
+      }
       // Lines inserted or deleted above or left of the frozen ones move the freeze with them, as in Excel.
       if (s.freeze) {
         const frozen = axis === "row" ? s.freeze.rows : s.freeze.cols;
@@ -232,6 +228,21 @@ export function setWidths(book: EditBook, sheet: number, from: number, to: numbe
   const next: EditSheet = { ...s };
   if (tidy) next.widths = tidy;
   else delete next.widths;
+  return { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+}
+
+/** Hides rows or columns `from` to `to`, or shows the hidden ones among them. */
+export function setHidden(book: EditBook, sheet: number, axis: "row" | "col", from: number, to: number, hide: boolean): EditBook {
+  const s = book.sheets[sheet]!;
+  const key = axis === "row" ? "hiddenRows" : "hiddenCols";
+  const set = new Set(s[key] ?? []);
+  if (hide) for (let i = from; i <= to; i++) set.add(i);
+  else for (const i of set) if (i >= from && i <= to) set.delete(i);
+  const list = tidyHidden([...set], axis === "row" ? MAX_ROWS : MAX_COLS);
+  if (JSON.stringify(list) === JSON.stringify(s[key])) return book;
+  const next: EditSheet = { ...s };
+  if (list) next[key] = list;
+  else delete next[key];
   return { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
 }
 
@@ -474,6 +485,8 @@ export function bookFromSheets(sheets: Sheet[]): EditBook {
       if (s.widths) sheet.widths = s.widths;
       if (s.heights) sheet.heights = s.heights;
       if (s.freeze) sheet.freeze = s.freeze;
+      if (s.hiddenRows) sheet.hiddenRows = s.hiddenRows;
+      if (s.hiddenCols) sheet.hiddenCols = s.hiddenCols;
       if (s.styles) sheet.styles = s.styles;
       if (s.merges) sheet.merges = s.merges;
       return sheet;
@@ -494,7 +507,7 @@ function trimmed(cells: string[][]): string[][] {
 /** Sheets for the XLSX writer, with the cell override that stores formulas with their values and forced text as text. */
 export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; cell: (sheet: number, row: number, col: number) => XlsxCell | null } {
   const sheets = book.sheets.map(
-    (s): Sheet => ({ name: s.name, rows: trimmed(s.cells), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}) }),
+    (s): Sheet => ({ name: s.name, rows: trimmed(s.cells), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}) }),
   );
   const cell = (si: number, r: number, c: number): XlsxCell | null => {
     const raw = sheets[si]!.rows[r]![c]!;
@@ -516,6 +529,8 @@ export function valueSheets(book: EditBook, calc: Calculator): Sheet[] {
     ...(s.widths ? { widths: s.widths } : {}),
     ...(s.heights ? { heights: s.heights } : {}),
     ...(s.freeze ? { freeze: s.freeze } : {}),
+    ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}),
+    ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}),
     ...(s.styles ? { styles: s.styles } : {}),
     ...(s.merges ? { merges: s.merges } : {}),
   }));

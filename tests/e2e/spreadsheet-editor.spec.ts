@@ -659,6 +659,60 @@ test.describe("Spreadsheet editor", () => {
     expect(Math.round((await box("A1")).width)).toBe(112);
   });
 
+  test("hides rows and columns and shows them again, stepping over them with the keys, and keeps them in XLSX and ODS", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await clickCell(page, "A1");
+    await paste(page, "a\tb\tc\n1\t2\t3\n4\t5\t6\n7\t8\t9");
+    await clickCell(page, "A2");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.getByTestId("sheet-hide").selectOption("rows");
+    await expect(page.locator('[data-row="2"]')).toHaveCount(0);
+    await expect(page.locator('[data-row="3"]')).toHaveCount(0);
+    await expect(cell(page, "A2")).toHaveCount(0);
+    await expect(page.getByTestId("sheet-hidden-rows-2")).toBeAttached();
+    // The selection moves to the next row shown, which now sits right under row 1.
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("A4");
+    expect(Math.round((await cell(page, "A4").boundingBox())!.y - (await cell(page, "A1").boundingBox())!.y)).toBe(28);
+    await page.keyboard.press("ArrowUp");
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("A1");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("A4");
+
+    // A hidden column is stepped over too.
+    await clickCell(page, "B1");
+    await page.getByTestId("sheet-hide").selectOption("cols");
+    await expect(page.locator('[data-col="B"]')).toHaveCount(0);
+    await expect(page.getByTestId("sheet-hidden-cols-B")).toBeAttached();
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("C1");
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("A1");
+    await page.keyboard.press("Tab");
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("C1");
+
+    let { path } = await downloadResult(page, "spreadsheet.xlsx");
+    let saved = readXlsx(new Uint8Array(readFileSync(path)), { hidden: true }).sheets[0]!;
+    expect([saved.hiddenRows, saved.hiddenCols]).toEqual([[1, 2], [1]]);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    ({ path } = await downloadResult(page, "spreadsheet.ods"));
+    saved = readOds(new Uint8Array(readFileSync(path)), { hidden: true }).sheets[0]!;
+    expect([saved.hiddenRows, saved.hiddenCols]).toEqual([[1, 2], [1]]);
+
+    // A double-click on the mark shows the rows again; the menu shows all the rest.
+    await page.getByTestId("sheet-hidden-rows-2").dblclick();
+    await expect(cell(page, "A2")).toHaveText("1");
+    await expect(page.getByTestId("sheet-hidden-rows-2")).toHaveCount(0);
+    await page.getByTestId("sheet-hide").selectOption("show-all");
+    await expect(page.locator('[data-col="B"]')).toBeAttached();
+    await expect(page.getByTestId("sheet-hidden-cols-B")).toHaveCount(0);
+
+    // A file's hidden rows stay hidden when it opens.
+    const xlsx = writeXlsx([{ name: "Sheet1", rows: [["a"], ["b"], ["c"]], hiddenRows: [1] }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "hidden.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(xlsx) });
+    await expect(cell(page, "A3")).toHaveText("c");
+    await expect(cell(page, "A2")).toHaveCount(0);
+    await expect(page.getByTestId("sheet-hidden-rows-2")).toBeAttached();
+  });
+
   test("formats cells: bold, italic and the rest from buttons and keys, colours, fills and alignment, kept in XLSX and ODS", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     // An XLSX with formatting opens with it.

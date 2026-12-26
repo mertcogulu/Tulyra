@@ -3547,3 +3547,20 @@ columns. Numbers, booleans and errors stay in their cells, as do wrapped text an
 - The grid lines the text crosses are covered by bits of paper drawn under fills, borders and the
   selection, so those still show over spilled text's cells; cells just out of view whose text
   spills into it are drawn too.
+
+## D-185 — Hidden rows and columns in the spreadsheet editor (2026-12-26)
+Sheets gain hidden rows and columns (`hiddenRows`, `hiddenCols`: indexes in order), so a file's hidden
+lines stay hidden when it is opened and saved instead of coming back: read from and written to XLSX
+(`hidden="1"` on `<row>` and `<col>`, a hidden column keeping its width for when it is shown) and ODS
+(`table:visibility="collapse"` on rows and columns; rows LibreOffice filtered out read as hidden too).
+
+- The editor draws hidden lines with no room (their cells, heads and borders aren't drawn) and puts a
+  mark between the heads of the lines around them; double-clicking it shows them again. A Hide menu
+  hides the selection's rows or columns (up to 10,000 at once), moving the selection to the next line
+  shown, and shows the hidden lines in the selection or all of them.
+- Moving the selection with the keyboard steps over hidden lines, as in Excel; text doesn't spill
+  from hidden cells. Hidden lines move with rows and columns inserted or deleted around them, and
+  deleted ones go; sorting leaves them where they are (they belong to the line, not its cells), and
+  copying includes hidden cells, as Excel does for lines hidden by hand.
+- Lines hidden past the data are kept up to 64 rows or columns beyond it, as row heights and column
+  widths are, so a file that hides every unused column doesn't grow by thousands of entries.

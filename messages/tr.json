@@ -22703,6 +22703,10 @@
         {
           "q": "Kaydırırken başlık satırı görünür kalabilir mi?",
           "a": "Evet. Dondur, ilk satırı, ilk sütunu ya da seçili hücrenin üstündeki satırları ve solundaki sütunları yerinde tutar; sayfanın geri kalanı kayar, tıpkı Excel'in Bölmeleri Dondur özelliği gibi. XLSX veya ODS dosyasındaki dondurulmuş bölmeler dosyayı açınca korunur ve onunla kaydedilir; üstlerine veya sollarına eklenen satır ve sütunlarla birlikte kayarlar."
+        },
+        {
+          "q": "Satır ya da sütun gizleyebilir miyim?",
+          "a": "Evet. Onları seçip Satırları gizle ya da Sütunları gizle'yi seçin. Satır numaraları ya da sütun harfleri arasındaki bir işaret gizli satırların yerini gösterir: yeniden göstermek için ona çift tıklayın ya da onları kapsayan bir alan seçip seçimdeki (ya da tüm) gizli satır veya sütunları göstermeyi seçin. Ok tuşları gizli satır ve sütunların üzerinden atlar. XLSX veya ODS dosyasındaki gizli satır ve sütunlar dosyayı açınca gizli kalır ve gizli olarak kaydedilir; çevrelerine eklenen satır ve sütunlarla birlikte kayarlar."
         }
       ],
       "ui": {
@@ -22822,6 +22826,14 @@
         "freezeRow": "İlk satırı dondur",
         "freezeCol": "İlk sütunu dondur",
         "unfreeze": "Dondurmayı kaldır",
+        "hide": "Gizle",
+        "hideRows": "Satırları gizle",
+        "hideCols": "Sütunları gizle",
+        "showRows": "Seçimdeki gizli satırları göster",
+        "showCols": "Seçimdeki gizli sütunları göster",
+        "showAll": "Tüm gizli satır ve sütunları göster",
+        "hiddenRows": "{lines}. satırlar gizli: göstermek için çift tıklayın",
+        "hiddenCols": "{lines} sütunları gizli: göstermek için çift tıklayın",
         "find": "Bul",
         "findTitle": "Bul ve değiştir",
         "findWhat": "Bul",
@@ -22859,7 +22871,7 @@
         "fmtCsv": "CSV (.csv) — bu sayfanın değerleri",
         "download": "İndir",
         "limitXls": ".xls biçimi sayfa başına en fazla 65.536 satır, 256 sütun ve hücre başına 32.767 karakter tutar: fazlası dışarıda kalır. Her şeyi korumak için .xlsx seçin.",
-        "note": "Açılan dosyalardaki grafikler ve açıklamalar korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, dondurulmuş bölmeleri, birleştirilmiş hücreleri ve yazı tipleri ile boyutları dahil değiştirebildiği biçimlendirmeyi korur.",
+        "note": "Açılan dosyalardaki grafikler ve açıklamalar korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, gizli satır ve sütunları, dondurulmuş bölmeleri, birleştirilmiş hücreleri ve yazı tipleri ile boyutları dahil değiştirebildiği biçimlendirmeyi korur.",
         "functionsTitle": "Kullanabileceğiniz işlevler ({count})",
         "functionsHelp": "Formüller = ile başlar, örneğin =SUM({example}). Bağımsız değişkenler arasında virgül veya noktalı virgül kullanın.",
         "defaultName": "hesap-tablosu"
