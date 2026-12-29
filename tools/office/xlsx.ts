@@ -17,7 +17,7 @@ import { tidyFont } from "./text-font";
 import { tidySize } from "./text-size";
 import { parseRangeRef, rangeRef, tidyMerges, type MergedRange } from "./merges";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
-import { shiftFormula } from "./sheet/formula";
+import { parseFormula, replaceNames, shiftFormula } from "./sheet/formula";
 import { elements, find, localName, parseXml, type XNode } from "./xml";
 
 /** Rows at the top and columns at the left kept in view while the rest scrolls. */
@@ -217,6 +217,65 @@ export interface ReadOptions {
   merges?: boolean;
 }
 
+/** The longest formula Excel takes, and the most text that names may add to a workbook's formulas. */
+const MAX_FORMULA = 8192;
+const MAX_NAMES_TEXT = 20_000_000;
+
+/**
+ * Puts what a workbook's defined names stand for in the place of the names, in a formula of the cell
+ * at (row, col): the editor and the writer have no names. Names for lists of areas, or for something
+ * the editor can't read, stay.
+ */
+function namesOf(wbRoot: XNode): ((formula: string, sheet: number, row: number, col: number) => string) | null {
+  const texts = new Map<string, string>();
+  for (const d of children(first(wbRoot, "definedNames"), "definedName")) {
+    const name = d.attrs.name ?? "";
+    const text = d.children.filter((x) => typeof x === "string").join("").trim();
+    if (name && text && !/^_xlnm\./i.test(name)) texts.set(`${d.attrs.localSheetId ?? ""}|${name.toLowerCase()}`, text);
+  }
+  if (!texts.size) return null;
+  const done = new Map<string, string | null>();
+  let budget = MAX_NAMES_TEXT;
+  /** What a name stands for on a sheet, names inside it worked out too; null when there is none, or it goes round in a circle. */
+  const meaning = (name: string, sheet: number, depth: number): string | null => {
+    const local = `${sheet}|${name.toLowerCase()}`;
+    const key = texts.has(local) ? local : `|${name.toLowerCase()}`;
+    const text = texts.get(key);
+    if (text === undefined || depth > 20) return null;
+    // A name for the whole workbook can use a sheet's own, so what it means depends on the sheet.
+    const memo = `${sheet}:${key}`;
+    if (done.has(memo)) return done.get(memo)!;
+    done.set(memo, null);
+    let size = text.length;
+    const full = replaceNames(text, (inner) => {
+      const m = size > MAX_FORMULA ? null : meaning(inner, sheet, depth + 1);
+      size += m?.length ?? 0;
+      return size > MAX_FORMULA ? null : m;
+    });
+    let out: string | null = null;
+    if (size <= MAX_FORMULA)
+      try {
+        const node = parseFormula(full);
+        out = ["ref", "range", "num", "str", "bool"].includes(node.t) ? full : `(${full})`;
+      } catch {
+        // Something the editor can't read.
+      }
+    done.set(memo, out);
+    return out;
+  };
+  return (formula, sheet, row, col) => {
+    let size = formula.length;
+    return replaceNames(formula, (name) => {
+      const m = meaning(name, sheet, 0);
+      if (m === null || size + m.length > MAX_FORMULA || budget < m.length) return null;
+      size += m.length;
+      budget -= m.length;
+      // References without $ in a name are counted from cell A1.
+      return shiftFormula(m, row, col).slice(1);
+    });
+  };
+}
+
 export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
@@ -340,9 +399,10 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     }
   }
 
+  const inline = o.formulas ? namesOf(wbRoot) : null;
   let cells = 0;
   const sheets: Sheet[] = [];
-  for (const s of children(first(wbRoot, "sheets"), "sheet")) {
+  for (const [sheetIndex, s] of children(first(wbRoot, "sheets"), "sheet").entries()) {
     const rid = s.attrs["r:id"] ?? Object.entries(s.attrs).find(([k]) => k.endsWith(":id"))?.[1] ?? "";
     const path = wbRels.get(rid);
     const doc = path ? xml(path) : null;
@@ -402,6 +462,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
             if (master) formula = shiftFormula(master.text, r - master.row, col - master.col);
           }
         }
+        if (formula && inline) formula = inline(formula, sheetIndex, r, col);
         if (text !== "" || formula) {
           while (out.length < col) out.push("");
           out[col] = text;

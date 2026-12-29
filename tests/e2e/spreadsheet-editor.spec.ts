@@ -114,7 +114,7 @@ test.describe("Spreadsheet editor", () => {
       ["Item", "Qty", "Total", "Check"],
       ["Tea", "2", "=B2*3", "=SORTBY(A2:A3,B2:B3)"],
       ["Coffee", "1", "=B3*3", "=_xlfn.XLOOKUP(2,B2:B3,A2:A3)"],
-      ["", "Sum", "=SUM(C2:C3)", ""],
+      ["", "Sum", "=SUM(C2:C3)", "=Table1[Item]"],
     ];
     const formulaCell = (_s: number, r: number, c: number) => (rows[r]![c]!.startsWith("=") ? { formula: rows[r]![c]!.slice(1), value: c === 3 ? "Coffee" : 0 } : null);
     const xlsx = Buffer.from(writeXlsx([{ name: "Orders", rows }], { numbers: true, header: false, cell: formulaCell }));
@@ -131,6 +131,10 @@ test.describe("Spreadsheet editor", () => {
     await clickCell(page, "D3");
     await expect(cell(page, "D3")).toHaveText("Tea");
     await expect(page.getByTestId("sheet-formula")).toHaveValue("=XLOOKUP(2,B2:B3,A2:A3)");
+    // A formula the editor can't read keeps the file's value.
+    await clickCell(page, "D4");
+    await expect(cell(page, "D4")).toHaveText("Coffee");
+    await expect(page.getByTestId("sheet-status")).toContainText("the editor can't read this formula");
 
     // Insert a row above row 3: the formulas below follow their cells.
     await clickCell(page, "A3");
@@ -158,7 +162,7 @@ test.describe("Spreadsheet editor", () => {
     await page.getByTestId("sheet-format").selectOption("csv");
     const { path, name } = await downloadResult(page, "orders.csv");
     expect(name).toBe("orders.csv");
-    expect(readFileSync(path, "utf8")).toBe("\ufeffItem,Qty,Total,Check\r\nTea,2,6,Coffee\r\n,5,,\r\nCoffee,1,3,Tea\r\n,Sum,9,\r\n");
+    expect(readFileSync(path, "utf8")).toBe("\ufeffItem,Qty,Total,Check\r\nTea,2,6,Coffee\r\n,5,,\r\nCoffee,1,3,Tea\r\n,Sum,9,Coffee\r\n");
   });
 
   test("Turkish page: pasted cells, sheets that rename with their references, and an ODS file", async ({ page }) => {

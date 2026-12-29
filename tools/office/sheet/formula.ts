@@ -35,6 +35,8 @@ export type Node =
   | { t: "bool"; v: boolean }
   | { t: "err"; v: ErrorCode }
   | { t: "missing" }
+  /** A defined name, which the editor doesn't have. */
+  | { t: "name"; v: string }
   | { t: "ref"; ref: CellRef }
   | { t: "range"; from: CellRef; to: CellRef }
   | { t: "neg"; a: Node }
@@ -59,6 +61,24 @@ export const cellName = (row: number, col: number) => `${colName(col)}${row + 1}
 export const MAX_ROWS = 1_048_576;
 export const MAX_COLS = 16_384;
 
+/** Whole columns (A:C) or rows (1:3) at the start of a text, as the range of all their cells. */
+function wholeAt(s: string): { from: CellRef; to: CellRef; whole: "cols" | "rows"; len: number } | null {
+  const c = /^(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![\p{L}\p{N}_(.!$[])/u.exec(s);
+  if (c) {
+    const [a, b] = [colIndex(c[2]!), colIndex(c[4]!)];
+    if (a >= MAX_COLS || b >= MAX_COLS) return null;
+    return { from: { col: a, row: 0, absCol: c[1] === "$", absRow: true }, to: { col: b, row: MAX_ROWS - 1, absCol: c[3] === "$", absRow: true }, whole: "cols", len: c[0].length };
+  }
+  const r = /^(\$?)(\d{1,7}):(\$?)(\d{1,7})(?![\p{L}\p{N}_(.!$:])/u.exec(s);
+  if (!r) return null;
+  const [a, b] = [Number(r[2]) - 1, Number(r[4]) - 1];
+  if (a < 0 || b < 0 || a >= MAX_ROWS || b >= MAX_ROWS) return null;
+  return { from: { col: 0, row: a, absCol: true, absRow: r[1] === "$" }, to: { col: MAX_COLS - 1, row: b, absCol: true, absRow: r[3] === "$" }, whole: "rows", len: r[0].length };
+}
+
+/** A sheet's name before a reference, written without quotes: letters of any language. */
+const SHEET_AT = /^([\p{L}_][\p{L}\p{N}_.]*)!/u;
+
 /* ---------- tokens ---------- */
 
 type Tok =
@@ -66,6 +86,7 @@ type Tok =
   | { k: "str"; v: string }
   | { k: "err"; v: ErrorCode }
   | { k: "ref"; v: CellRef }
+  | { k: "whole"; v: string; from: CellRef; to: CellRef }
   | { k: "name"; v: string }
   | { k: "func"; v: string }
   | { k: "op"; v: string }
@@ -120,6 +141,12 @@ function tokenize(src: string): Tok[] {
       i += e.length;
       continue;
     }
+    const lines = wholeAt(src.slice(i));
+    if (lines) {
+      out.push({ k: "whole", v: src.slice(i, i + lines.len), from: lines.from, to: lines.to });
+      i += lines.len;
+      continue;
+    }
     const num = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i));
     if (num) {
       out.push({ k: "num", v: Number(num[0]) });
@@ -149,7 +176,7 @@ function tokenize(src: string): Tok[] {
       sheet = s;
       j++;
     } else {
-      const m = /^([A-Za-z_][A-Za-z0-9_.]*)!/.exec(src.slice(i));
+      const m = SHEET_AT.exec(src.slice(i));
       if (m) {
         sheet = m[1];
         j = i + m[0].length;
@@ -161,8 +188,14 @@ function tokenize(src: string): Tok[] {
       i = j + r.len;
       continue;
     }
+    const there = sheet === undefined ? null : wholeAt(src.slice(j));
+    if (there) {
+      out.push({ k: "whole", v: src.slice(i, j + there.len), from: { ...there.from, sheet }, to: { ...there.to, sheet } });
+      i = j + there.len;
+      continue;
+    }
     if (sheet !== undefined) throw new FormulaSyntaxError("bad reference after sheet name");
-    const name = /^[A-Za-z_\\][A-Za-z0-9_.]*/.exec(src.slice(i));
+    const name = /^[\p{L}_\\][\p{L}\p{N}_.\\]*/u.exec(src.slice(i));
     if (name) {
       i += name[0].length;
       let k = i;
@@ -231,7 +264,9 @@ export function parseFormula(src: string): Node {
       }
       case "name":
         if (t.v === "TRUE" || t.v === "FALSE") return { t: "bool", v: t.v === "TRUE" };
-        return { t: "err", v: "#NAME?" };
+        return { t: "name", v: t.v };
+      case "whole":
+        return { t: "range", from: t.from, to: t.to };
       case "func": {
         p++; // (
         const args: Node[] = [];
@@ -323,6 +358,8 @@ export interface RefSpan {
   sheet?: string;
   from: CellRef;
   to?: CellRef;
+  /** Whole columns (A:C) or rows (1:3), written without the other half. */
+  whole?: "cols" | "rows";
 }
 
 const BARE_SHEET = /^[A-Za-z_][A-Za-z0-9_.]*$/;
@@ -334,6 +371,10 @@ export function sheetPrefix(name: string): string {
 }
 const refText = (r: CellRef) => `${r.absCol ? "$" : ""}${colName(r.col)}${r.absRow ? "$" : ""}${r.row + 1}`;
 export function spanText(span: RefSpan): string {
+  if (span.whole && span.to) {
+    const part = (r: CellRef) => (span.whole === "cols" ? `${r.absCol ? "$" : ""}${colName(r.col)}` : `${r.absRow ? "$" : ""}${r.row + 1}`);
+    return `${span.sheet !== undefined ? sheetPrefix(span.sheet) : ""}${part(span.from)}:${part(span.to)}`;
+  }
   return (span.sheet !== undefined ? sheetPrefix(span.sheet) : "") + refText(span.from) + (span.to ? ":" + refText(span.to) : "");
 }
 
@@ -367,7 +408,7 @@ export function mapReferences(src: string, f: (span: RefSpan) => string | null):
       continue;
     }
     const prev = i > 0 ? body[i - 1]! : "";
-    if (/[A-Za-z0-9_.$]/.test(prev)) {
+    if (/[\p{L}\p{N}_.$]/u.test(prev)) {
       out += c;
       i++;
       continue;
@@ -387,11 +428,18 @@ export function mapReferences(src: string, f: (span: RefSpan) => string | null):
         j = k + 2;
       }
     } else {
-      const m = /^([A-Za-z_][A-Za-z0-9_.]*)!/.exec(body.slice(i));
+      const m = SHEET_AT.exec(body.slice(i));
       if (m) {
         sheet = m[1];
         j = i + m[0].length;
       }
+    }
+    const lines = wholeAt(body.slice(j));
+    if (lines) {
+      const end = j + lines.len;
+      out += f({ sheet, from: lines.from, to: lines.to, whole: lines.whole }) ?? body.slice(i, end);
+      i = end;
+      continue;
     }
     const first = refAt(j);
     if (first) {
@@ -417,7 +465,7 @@ export function mapReferences(src: string, f: (span: RefSpan) => string | null):
       i = k + 1;
       continue;
     }
-    const word = /^[A-Za-z_][A-Za-z0-9_.]*/.exec(body.slice(i));
+    const word = /^[\p{L}_][\p{L}\p{N}_.]*/u.exec(body.slice(i));
     if (word) {
       out += word[0];
       i += word[0].length;
@@ -438,7 +486,7 @@ export function shiftFormula(src: string, dr: number, dc: number): string {
     const from = move(span.from);
     const to = span.to && move(span.to);
     if (!inSheet(from) || (to && !inSheet(to))) return "#REF!";
-    return spanText({ sheet: span.sheet, from, to });
+    return spanText({ ...span, from, to });
   });
 }
 
@@ -451,6 +499,8 @@ export function moveReferences(src: string, here: string, target: string, axis: 
   const same = (s?: string) => (s ?? here).toLowerCase() === target.toLowerCase();
   return mapReferences(src, (span) => {
     if (!same(span.sheet)) return null;
+    // Whole columns hold every row, whatever is inserted or deleted, and whole rows every column.
+    if (span.whole === (axis === "row" ? "cols" : "rows")) return null;
     const get = (r: CellRef) => (axis === "row" ? r.row : r.col);
     const set = (r: CellRef, v: number): CellRef => (axis === "row" ? { ...r, row: v } : { ...r, col: v });
     const limit = axis === "row" ? MAX_ROWS : MAX_COLS;
@@ -459,7 +509,7 @@ export function moveReferences(src: string, here: string, target: string, axis: 
       const from = move(span.from);
       const to = span.to && move(span.to);
       if (get(from) >= limit || (to && get(to) >= limit)) return "#REF!";
-      return from === span.from && to === span.to ? null : spanText({ sheet: span.sheet, from, to });
+      return from === span.from && to === span.to ? null : spanText({ ...span, from, to });
     }
     const n = -count;
     const end = at + n;
@@ -478,7 +528,7 @@ export function moveReferences(src: string, here: string, target: string, axis: 
     const newHi = hi < at ? hi : hi >= end ? hi - n : at - 1;
     if (newLo === lo && newHi === hi) return null;
     const [loRef, hiRef] = a <= b ? [span.from, span.to] : [span.to, span.from];
-    return spanText({ sheet: span.sheet, from: set(loRef, newLo), to: set(hiRef, newHi) });
+    return spanText({ ...span, from: set(loRef, newLo), to: set(hiRef, newHi) });
   });
 }
 
@@ -619,6 +669,8 @@ function evalNode(n: Node, ctx: EvalContext): Value {
       return err(n.v);
     case "missing":
       return null;
+    case "name":
+      return err("#NAME?");
     case "ref": {
       const sheet = n.ref.sheet ?? ctx.sheet;
       if (!ctx.extent(sheet)) return err("#REF!");
@@ -1247,6 +1299,25 @@ export function evaluate(node: Node, ctx: EvalContext): Scalar {
   const v = evalNode(node, ctx);
   const one = isMatrix(v) ? (node.t === "range" || node.t === "ref" ? scalar(v) : (v[0]?.[0] ?? null)) : v;
   return one ?? 0;
+}
+
+/** Whether a parsed formula uses a defined name. */
+export function usesNames(node: Node): boolean {
+  if (node.t === "name") return true;
+  if (node.t === "call") return node.args.some(usesNames);
+  if (node.t === "neg" || node.t === "pct") return usesNames(node.a);
+  return node.t === "bin" && (usesNames(node.a) || usesNames(node.b));
+}
+
+/** The formula text with defined names replaced: `f` gets each name and returns what stands for it, or null to keep it. */
+export function replaceNames(src: string, f: (name: string) => string | null): string {
+  return src.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|[\p{L}_\\][\p{L}\p{N}_.\\?]*/gu, (word: string, at: number) => {
+    if (word[0] === '"' || word[0] === "'") return word;
+    const [prev, next] = [src[at - 1] ?? "", src[at + word.length] ?? ""];
+    // Not a function, a sheet's name, a name or column of another sheet, a table, a cell or a number's exponent.
+    if (/[!$:.\]\p{N}[]/u.test(prev) || /[(!:[]/.test(next) || /^(TRUE|FALSE|[A-Za-z]{1,3}\d{1,7})$/i.test(word)) return word;
+    return f(word) ?? word;
+  });
 }
 
 /** Whether a parsed formula calls a function this evaluator doesn't know. */

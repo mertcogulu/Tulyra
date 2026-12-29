@@ -3765,3 +3765,16 @@ The spreadsheet editor now calculates 160 functions (it had 66), so fewer opened
   gives #VALUE! for formats the editor doesn't show (fractions). RAND, SUBTOTAL and functions that return lists
   (FILTER, SORT, UNIQUE) are not there; files with them keep their saved results.
 - Checked with unit tests of commonly quoted examples and values worked out by hand; not compared in Excel itself.
+
+## D-197 — Formulas of opened XLSX files are not lost (2026-12-29)
+Before, a formula the editor could not read, `=SUM(A:A)` among them, was saved as its text. Now:
+
+- **Whole columns and rows** (`A:C`, `$2:3`, on other sheets too) are read, calculated over the used cells, and moved
+  with inserted and deleted lines as Excel does.
+- **Sheet names in other alphabets** without quotes (`Лист2!A1`, `Satış!A1`), as Excel writes them, are read.
+- **Defined names** are replaced by what they stand for when the file is opened, because the editor and the writer have
+  none; a sheet's own names come first. What names can add is limited, and names that go round in circles stay.
+- **Anything else** (tables' names, other files, lists of areas, names that stay) keeps the value from the file, which
+  is shown, counts in other formulas and is saved in the formula's place: without its table or name, the formula
+  would give an error in Excel or make the file look damaged. The status line says so. Typing in the cell ends this.
+- Not done: array formulas (`{=…}`) are still read as ordinary ones.

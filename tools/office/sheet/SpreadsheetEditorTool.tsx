@@ -2604,13 +2604,15 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             ? ui.noteSyntax
             : note === "circular"
               ? ui.noteCircular
-              : note
-                ? format(ui.noteUnknown!, { names: note.unknown.join(", ") })
-                : stats
-                  ? stats.count
-                    ? format(ui.stats!, { sum: nf.format(stats.sum), average: nf.format(stats.sum / stats.count), count: nf.format(stats.count) })
-                    : format(ui.countOnly!, { count: nf.format(stats.filled) })
-                  : ""}
+              : note === "kept"
+                ? ui.noteKept
+                : note
+                  ? format(ui.noteUnknown!, { names: note.unknown.join(", ") })
+                  : stats
+                    ? stats.count
+                      ? format(ui.stats!, { sum: nf.format(stats.sum), average: nf.format(stats.sum / stats.count), count: nf.format(stats.count) })
+                      : format(ui.countOnly!, { count: nf.format(stats.filled) })
+                    : ""}
         </p>
         {activeNote && !notePanel && (
           <p className="bg-surface-2 max-h-40 overflow-y-auto rounded-lg p-2 text-sm break-words whitespace-pre-wrap" data-testid="sheet-active-note">
