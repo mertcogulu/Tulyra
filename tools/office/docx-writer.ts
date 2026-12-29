@@ -6,6 +6,7 @@
  * numbered list restarting at 1), tables with column spans and inline PNG,
  * JPEG and GIF images. Own code; fflate builds the ZIP package.
  */
+import { savedSize } from "./picture-size";
 import { zipSync } from "fflate";
 import { imageSize } from "@/tools/audio/tags";
 import type { Block, Paragraph, Run } from "./docx";
@@ -67,7 +68,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
   const rels: string[] = ['<Relationship Id="rId1" Type="' + REL + '/styles" Target="styles.xml"/>', '<Relationship Id="rId2" Type="' + REL + '/numbering" Target="numbering.xml"/>'];
   let relId = 3;
   const linkIds = new Map<string, string>();
-  const imageIds = new Map<string, { id: string; name: string; cx: number; cy: number } | null>();
+  const imageIds = new Map<string, { id: string; name: string; width: number; height: number } | null>();
   const files: Record<string, Uint8Array> = {};
   const usedKinds = new Set<string>();
   let drawingId = 1;
@@ -93,14 +94,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
         files[`word/media/${name}`] = bytes;
         usedKinds.add(info.kind);
         rels.push(`<Relationship Id="${id}" Type="${REL}/image" Target="media/${name}"/>`);
-        // 96 dpi, scaled down to the text width.
-        let cx = info.width * 9525;
-        let cy = info.height * 9525;
-        if (cx > MAX_WIDTH_EMU) {
-          cy = Math.round((cy * MAX_WIDTH_EMU) / cx);
-          cx = MAX_WIDTH_EMU;
-        }
-        imageIds.set(path, { id, name, cx, cy });
+        imageIds.set(path, { id, name, width: info.width, height: info.height });
       }
     }
     return imageIds.get(path)!;
@@ -130,8 +124,10 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
     if (r.image) {
       const img = image(r.image.path);
       if (!img) return "";
+      const size = savedSize(r.image, img, MAX_WIDTH_EMU / 9525);
+      const [cx, cy] = [Math.round(size.width * 9525), Math.max(1, Math.round(size.height * 9525))];
       const id = drawingId++;
-      return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${img.cx}" cy="${img.cy}"/><wp:docPr id="${id}" name="Picture ${id}" descr="${esc(clean(r.image.alt))}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${img.name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${img.id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${img.cx}" cy="${img.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+      return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Picture ${id}" descr="${esc(clean(r.image.alt))}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${img.name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${img.id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
     }
     const content = textRuns(r.text);
     if (!content) return "";

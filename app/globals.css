@@ -231,6 +231,9 @@ body {
     line-height: 1.3;
     margin: 0.8em 0 0.4em;
   }
+  .doc-editor img:not([data-note]) {
+    cursor: pointer;
+  }
   /* The numbers of footnotes and endnotes: pictures drawn by the editor. */
   .doc-editor img[data-note] {
     display: inline;

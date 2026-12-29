@@ -6,6 +6,8 @@
  * (running-text.ts), footnotes and endnotes (notes.ts) are read as text; comments and text boxes are left out; hidden text and deleted tracked
  * changes are dropped, as Word shows them with "No markup". Own code.
  */
+import { imageInfo } from "./docx-writer";
+import { pictureSize } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
 import { readCfb } from "./cfb";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
@@ -336,6 +338,13 @@ function inlinePicture(data: Uint8Array | null, fc: number): { bytes: Uint8Array
   return null;
 }
 
+/** The size an inline picture is shown at, in twips: its size and scale in the PICF header. */
+function inlineSize(data: Uint8Array | null, fc: number): [number, number] | undefined {
+  if (!data || fc < 0 || fc + 36 > data.length || u16(data, fc + 4) < 36) return undefined;
+  const side = (k: number) => (u16(data, fc + 28 + k * 2) * u16(data, fc + 32 + k * 2)) / 1000;
+  return [side(0), side(1)];
+}
+
 /** Floating pictures: shape id → picture, from the drawing data (Office Art) in the table stream. */
 function floatingPictures(t: Uint8Array, fc: number, lcb: number, wd: Uint8Array): Map<number, { bytes: Uint8Array; ext: "png" | "jpeg" } | null> {
   const out = new Map<number, { bytes: Uint8Array; ext: "png" | "jpeg" } | null>();
@@ -594,22 +603,28 @@ export function readDoc(data: Uint8Array): DocDocument {
   const media: DocxMedia[] = [];
   const files = new Map<string, Uint8Array>();
   let skippedImages = 0;
-  const addImage = (img: { bytes: Uint8Array; ext: "png" | "jpeg" }): Run => {
+  const addImage = (img: { bytes: Uint8Array; ext: "png" | "jpeg" }, shown: [number, number] | undefined): Run => {
     const name = `image${media.length + 1}.${img.ext === "jpeg" ? "jpg" : "png"}`;
     const path = `word/media/${name}`;
     media.push({ path, name, size: img.bytes.length, mime: img.ext === "png" ? "image/png" : "image/jpeg" });
     files.set(path, img.bytes);
-    return { text: "", image: { path, alt: "" } };
+    // Sizes in twips, twentieths of a point.
+    return { text: "", image: { path, alt: "", ...(shown && pictureSize(shown[0] / 15, shown[1] / 15, imageInfo(img.bytes))) } };
   };
   let floating: Map<number, { bytes: Uint8Array; ext: "png" | "jpeg" } | null> | null = null;
   let anchors: Map<number, number> | null = null;
+  const boxes = new Map<number, [number, number]>();
   const floatingAt = (cp: number) => {
     if (!anchors) {
       anchors = new Map();
       const [fc, lcb] = pair(40);
       if (lcb >= 4 && fc + lcb <= table.length) {
         const n = Math.floor((lcb - 4) / 30);
-        for (let k = 0; k < n; k++) anchors.set(i32(table, fc + k * 4), i32(table, fc + (n + 1) * 4 + k * 26));
+        for (let k = 0; k < n; k++) {
+          const at = fc + (n + 1) * 4 + k * 26;
+          anchors.set(i32(table, fc + k * 4), i32(table, at));
+          boxes.set(i32(table, fc + k * 4), [i32(table, at + 12) - i32(table, at + 4), i32(table, at + 16) - i32(table, at + 8)]);
+        }
       }
       floating = floatingPictures(table, ...pair(50), wd);
     }
@@ -946,7 +961,8 @@ export function readDoc(data: Uint8Array): DocDocument {
         if (spec && (code === 0x01 || code === 0x08)) {
           flush();
           const img = code === 0x01 ? (pic >= 0 ? inlinePicture(dataStream, pic) : null) : floatingAt(c);
-          if (img) runs.push(href ? { ...addImage(img), href } : addImage(img));
+          const shown = code === 0x01 ? inlineSize(dataStream, pic) : boxes.get(c);
+          if (img) runs.push(href ? { ...addImage(img, shown), href } : addImage(img, shown));
           else if (code === 0x01 || img === null) skippedImages++;
           continue;
         }

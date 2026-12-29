@@ -22522,7 +22522,7 @@
         },
         {
           "q": "What can I do in the editor?",
-          "a": "Headings, normal text, quotes and code blocks; bold, italic, underline, strikethrough, superscript and subscript; text fonts, sizes, colours and highlights; links; bulleted and numbered lists with indented levels; alignment; tables with rows and columns you can add or remove; pictures you insert, paste or drop; footnotes and endnotes; and page breaks."
+          "a": "Headings, normal text, quotes and code blocks; bold, italic, underline, strikethrough, superscript and subscript; text fonts, sizes, colours and highlights; links; bulleted and numbered lists with indented levels; alignment; tables with rows and columns you can add or remove; pictures you insert, paste or drop, and can resize and describe with a click; footnotes and endnotes; and page breaks."
         },
         {
           "q": "Can I find and replace text?",
@@ -22550,7 +22550,7 @@
         },
         {
           "q": "What is kept from the files I open?",
-          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers, the text of footnotes and endnotes, and PNG, JPEG or GIF pictures. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers, footers and notes, comments, tracked changes and text boxes are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
+          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers, the text of footnotes and endnotes, and PNG, JPEG or GIF pictures with their size. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers, footers and notes, comments, tracked changes and text boxes are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
         },
         {
           "q": "Which formats can I save?",
@@ -22660,7 +22660,7 @@
         "tableInsert": "Insert",
         "editor": "Document",
         "stats": "{words} words · {characters} characters",
-        "keys": "Ctrl+B, Ctrl+I and Ctrl+U format text, Ctrl+K adds a link, Ctrl+F finds and Ctrl+H replaces, Ctrl+Enter starts a new page, Ctrl+Alt+F adds a footnote, Ctrl+P prints, Ctrl+Z undoes, and Tab indents a list item. Pictures can be pasted or dropped onto the page.",
+        "keys": "Ctrl+B, Ctrl+I and Ctrl+U format text, Ctrl+K adds a link, Ctrl+F finds and Ctrl+H replaces, Ctrl+Enter starts a new page, Ctrl+Alt+F adds a footnote, Ctrl+P prints, Ctrl+Z undoes, and Tab indents a list item. Pictures can be pasted or dropped onto the page; click one to change its size.",
         "docTitle": "Document title (optional)",
         "saveAs": "Save as",
         "fmtDocx": "Word document (.docx)",
@@ -22702,7 +22702,12 @@
         "addPageNumbers": "Add page numbers",
         "pageNumberText": "{page} / {pages}",
         "skipFirst": "Not on the first page",
-        "runningHelp": "{page} stands for the page's number and {pages} for the number of pages. They are saved in DOCX and ODT files. In print, PDF and saved HTML, Chrome and Edge show them; some other browsers don't."
+        "runningHelp": "{page} stands for the page's number and {pages} for the number of pages. They are saved in DOCX and ODT files. In print, PDF and saved HTML, Chrome and Edge show them; some other browsers don't.",
+        "picture_open": "Picture size and description",
+        "picture_width": "Width (cm)",
+        "picture_alt": "Description for screen readers",
+        "picture_save": "Save picture",
+        "picture_own": "Original size"
       }
     },
     "spreadsheet-editor": {

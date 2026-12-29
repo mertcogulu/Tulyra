@@ -49,8 +49,9 @@ import { recordRecent } from "@/lib/storage/local-prefs";
 import { ToolError } from "@/lib/validation/errors";
 import { sanitizeFileName } from "@/lib/validation/files";
 import type { ToolUiProps } from "@/tools/types";
+import { pictureSize, sizeHtml, sizeOfAttrs } from "./picture-size";
 import { blocksToEditorHtml, cleanHtml, dataUri, documentStats, editorHtmlToModel, imageMime, loadDocument, PAGE_BREAK_HTML } from "./doc-editor";
-import { DEFAULT_PAGE, MARGINS, marginsOf, mm, PAPERS, paperOf, withMargins, withPaper, type MarginName, type PageSetup, type PaperName } from "./page-setup";
+import { DEFAULT_PAGE, MARGINS, marginsOf, mm, PAPERS, paperOf, withMargins, withPaper, type MarginName, type PageSetup, type PaperName, textWidth } from "./page-setup";
 import { findInBlocks, locate } from "./doc-find";
 import { docxToText } from "./docx";
 import { writeDocx } from "./docx-writer";
@@ -98,6 +99,8 @@ interface Formats {
   justifyFull: boolean;
   block: BlockStyle;
   inTable: boolean;
+  /** One picture is selected. */
+  inPicture: boolean;
   /** The size of the text at the caret as the page draws it, in points. */
   size: number | null;
   /** The font the text at the caret asks for. */
@@ -134,10 +137,23 @@ const NO_FORMATS: Formats = {
   justifyFull: false,
   block: "p",
   inTable: false,
+  inPicture: false,
   size: null,
   font: null,
 };
 const STATE_COMMANDS = ["bold", "italic", "underline", "strikeThrough", "superscript", "subscript", "insertUnorderedList", "insertOrderedList", "justifyLeft", "justifyCenter", "justifyRight", "justifyFull"] as const;
+
+/** The one picture that is selected on the page; numbers of notes are pictures too, but not meant here. */
+function selectedPicture(sel: Selection | null): HTMLImageElement | null {
+  if (!sel?.rangeCount || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  if (range.toString()) return null;
+  const pictures = range.cloneContents().querySelectorAll("img");
+  if (pictures.length !== 1 || pictures[0]!.dataset.note !== undefined) return null;
+  const root = range.commonAncestorContainer;
+  const all = root instanceof HTMLImageElement ? [root] : root instanceof Element ? [...root.querySelectorAll("img")] : [];
+  return all.find((img) => range.intersectsNode(img) && img.dataset.note === undefined) ?? null;
+}
 
 /** A picture as PNG, JPEG or GIF bytes (other formats are redrawn as PNG). */
 async function pictureBytes(file: Blob): Promise<{ bytes: Uint8Array; mime: string } | null> {
@@ -237,7 +253,10 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
   const [fileName, setFileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | "link" | "table" | "find" | "color" | "highlight" | "note">(null);
+  const [panel, setPanel] = useState<null | "link" | "table" | "find" | "color" | "highlight" | "note" | "picture">(null);
+  const pictureRef = useRef<HTMLImageElement | null>(null);
+  /** Width in centimetres as typed, height for a width of 1, and the description. */
+  const [picture, setPicture] = useState({ width: "", ratio: 1, alt: "" });
   // The document's notes in order, and the one being written: a mark on the page, or a new one at the caret.
   const [notes, setNotes] = useState<DocNote[]>([]);
   const [noteDraft, setNoteDraft] = useState<DocNote>({ text: "" });
@@ -281,6 +300,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     let n: Node | null = sel.anchorNode;
     while (n && n !== el && !(n instanceof HTMLTableElement)) n = n.parentNode;
     next.inTable = !!n && n !== el;
+    next.inPicture = !!selectedPicture(sel);
     const at = sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement;
     const px = at ? parseFloat(getComputedStyle(at).fontSize) : NaN;
     next.size = Number.isFinite(px) ? Math.round(px * 1.5) / 2 : null;
@@ -487,6 +507,39 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
       run("delete");
     }
     setPanel(null);
+  };
+  /* ----- the size and description of a picture ----- */
+  const textCm = (textWidth(page) / 72) * 2.54;
+  const inCm = (px: number) => String(Math.round(Math.min(textCm, (px * 2.54) / 96) * 100) / 100);
+  const openPicture = (img: HTMLImageElement | null) => {
+    if (!img) return;
+    selectNode(img);
+    rememberSelection();
+    pictureRef.current = img;
+    const size = sizeOfAttrs({ width: img.getAttribute("width") ?? undefined, height: img.getAttribute("height") ?? undefined }, null) ?? { width: img.naturalWidth || 1, height: img.naturalHeight || 1 };
+    setPicture({ width: inCm(size.width), ratio: size.height / size.width, alt: img.alt });
+    setPanel("picture");
+  };
+  const ownPictureSize = () => {
+    const img = pictureRef.current;
+    if (img?.naturalWidth) setPicture({ ...picture, width: inCm(img.naturalWidth), ratio: img.naturalHeight / img.naturalWidth });
+  };
+  const applyPicture = () => {
+    const img = pictureRef.current;
+    const width = (Math.min(textCm, Number(picture.width)) * 96) / 2.54;
+    if (!img || !editorRef.current!.contains(img) || !(width >= 1)) return;
+    const size = pictureSize(width, width * picture.ratio, { width: img.naturalWidth, height: img.naturalHeight });
+    selectNode(img);
+    insertHtml(`<img src="${escapeHtml(img.src)}" alt="${escapeHtml(picture.alt.trim())}"${sizeHtml(size ?? {})}>`);
+    setPanel(null);
+  };
+  /** A click elsewhere on the page closes the panel and leaves the caret where it is. */
+  const leavePicture = () => {
+    if (panel === "picture") setPanel(null);
+  };
+  const closePicture = () => {
+    setPanel(null);
+    restoreSelection();
   };
   const closeNote = () => {
     setPanel(null);
@@ -958,6 +1011,13 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
               ))}
             </div>
           )}
+          {formats.inPicture && panel !== "picture" && (
+            <div className="flex flex-wrap items-center gap-1 text-sm">
+              <button type="button" className="btn btn-ghost min-h-8 px-2 text-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => openPicture(selectedPicture(document.getSelection()))} data-testid="doc-picture-open">
+                {ui.picture_open}
+              </button>
+            </div>
+          )}
           {findOpen && (
             <div
               role="search"
@@ -1170,6 +1230,40 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
               </div>
             </form>
           )}
+          {panel === "picture" && (
+            <form
+              className="bg-surface-2 flex flex-wrap items-end gap-2 rounded-lg p-2 text-sm"
+              onSubmit={(e) => {
+                e.preventDefault();
+                applyPicture();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  closePicture();
+                }
+              }}
+              data-testid="doc-picture-panel"
+            >
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold">{ui.picture_width}</span>
+                <input className="input min-h-9 w-28" type="number" min={0.03} max={Math.ceil(textCm * 100) / 100} step="any" required value={picture.width} onChange={(e) => setPicture({ ...picture, width: e.target.value })} data-testid="doc-picture-width" />
+              </label>
+              <label className="flex min-w-48 flex-1 flex-col gap-1">
+                <span className="font-semibold">{ui.picture_alt}</span>
+                <input className="input min-h-9 w-full" maxLength={1000} value={picture.alt} onChange={(e) => setPicture({ ...picture, alt: e.target.value })} data-testid="doc-picture-alt" />
+              </label>
+              <button type="submit" className="btn btn-primary min-h-9 px-3" data-testid="doc-picture-save">
+                {ui.picture_save}
+              </button>
+              <button type="button" className="btn btn-secondary min-h-9 px-3" onClick={ownPictureSize} data-testid="doc-picture-own">
+                {ui.picture_own}
+              </button>
+              <button type="button" className="btn btn-ghost min-h-9 px-3" onClick={closePicture} data-testid="doc-picture-close">
+                {ui.note_close}
+              </button>
+            </form>
+          )}
           {panel === "table" && (
             <form
               className="flex flex-wrap items-end gap-2"
@@ -1221,6 +1315,8 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
             onClick={(e) => {
               const mark = (e.target as HTMLElement).closest<HTMLElement>("img[data-note]");
               if (mark) openNote(mark);
+              else if (e.target instanceof HTMLImageElement) openPicture(e.target);
+              else leavePicture();
             }}
             onPaste={onPaste}
             onDrop={onDrop}

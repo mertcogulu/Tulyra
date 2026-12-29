@@ -4307,3 +4307,13 @@ and carried over between the two formats (`tools/office/chart-own.ts`). They wer
 - Charts are drawn on white, also where the slide behind them has another colour.
 - The size the file gives for charts and pictures counts against the limits before they are unpacked, also when unpacking fails.
 - **Left out:** the special charts D-244 leaves out, and charts in PPT files, which still come as their saved picture.
+
+## D-246 — Pictures in documents keep their size (2026-12-30)
+Pictures were shown and saved a pixel of theirs for each 1/96 inch, whatever size the file gave them, so a photo made small in Word
+came back as wide as the text. Their size is now read from DOCX, ODT, RTF, DOC and HTML, and written to DOCX, ODT and HTML
+(`tools/office/picture-size.ts`).
+
+- A picture carries a size only when it isn't its own, so that documents without resized pictures stay as they were.
+- Saved pictures are still never wider than the text.
+- In the document editor, a click on a picture (or the button shown while one is selected) opens its width and description.
+- **Left out:** cropping (the whole picture is shown, at the scale it had), and sizes inside drawing groups.

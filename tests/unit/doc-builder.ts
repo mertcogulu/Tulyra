@@ -39,7 +39,7 @@ export interface TDoc {
   data?: Bytes;
   /** Extra bytes at the end of the document stream (for pictures stored there), and its offset. */
   tail?: (at: number) => Bytes;
-  spa?: { cp: number; spid: number }[];
+  spa?: { cp: number; spid: number; box?: [number, number, number, number] }[];
   dgg?: (tailAt: number) => Bytes;
   nFib?: number;
   flags?: number;
@@ -236,7 +236,7 @@ export function buildDoc(d: TDoc): Uint8Array {
     for (const s of d.stories) starts.push(starts[starts.length - 1]! + lengthOf(s));
     put(11, [...starts, starts[starts.length - 1]!].flatMap(le32));
   }
-  if (d.spa) put(40, [...d.spa.map((s) => s.cp).flatMap(le32), ...le32(n + 1), ...d.spa.flatMap((s) => [...le32(s.spid), ...new Array(22).fill(0)])]);
+  if (d.spa) put(40, [...d.spa.map((s) => s.cp).flatMap(le32), ...le32(n + 1), ...d.spa.flatMap((s) => [...le32(s.spid), ...(s.box ?? [0, 0, 0, 0]).flatMap(le32), ...new Array(6).fill(0)])]);
   if (d.dgg) put(50, d.dgg(tailAt));
   if (d.lists) {
     const lst: Bytes = [...le16(d.lists.length)];

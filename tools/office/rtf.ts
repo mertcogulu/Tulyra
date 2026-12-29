@@ -7,6 +7,8 @@
  * Unicode. The first section's header and footer are read as text (running-text.ts);
  * so are footnotes and endnotes (notes.ts). Comments and other destinations are skipped. Own code.
  */
+import { imageInfo } from "./docx-writer";
+import { pictureSize } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
 import { tidyPage, twips } from "./page-setup";
@@ -123,7 +125,8 @@ export function readRtf(data: Uint8Array): DocxDocument {
   let listLevels: boolean[] = [];
   let listId = 0;
   let overrideEntry = { listid: 0, ls: 0 };
-  let pict = { kind: "", hex: [] as number[], bin: null as Uint8Array | null };
+  const noPict = () => ({ kind: "", hex: [] as number[], bin: null as Uint8Array | null, goal: [0, 0], scale: [100, 100] });
+  let pict = noPict();
   let pictNibble = -1;
   let starNext = false;
 
@@ -379,7 +382,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
         return;
       case "pict":
         st.dest = "pict";
-        pict = { kind: "", hex: [], bin: null };
+        pict = noPict();
         return;
       case "shppict":
         return;
@@ -494,6 +497,8 @@ export function readRtf(data: Uint8Array): DocxDocument {
       case "pict":
         if (word === "pngblip") pict.kind = "png";
         else if (word === "jpegblip") pict.kind = "jpeg";
+        else if (word === "picwgoal" || word === "pichgoal") pict.goal[word === "picwgoal" ? 0 : 1] = param ?? 0;
+        else if (word === "picscalex" || word === "picscaley") pict.scale[word === "picscalex" ? 0 : 1] = param ?? 100;
         else if (/blip$|^wmetafile$|^dibitmap$|^wbitmap$|^macpict$/.test(word)) pict.kind = pict.kind || "other";
         return;
       case "listoverride":
@@ -722,7 +727,8 @@ export function readRtf(data: Uint8Array): DocxDocument {
           const path = `rtf/image${media.size + 1}.${pict.kind === "jpeg" ? "jpg" : "png"}`;
           media.set(path, bytes);
           mediaList.push({ path, name: path.split("/")[1]!, size: bytes.length, mime: pict.kind === "jpeg" ? "image/jpeg" : "image/png" });
-          runs.push({ text: "", image: { path, alt: "" } });
+          const [width, height] = pict.goal.map((v, k) => (v * pict.scale[k]!) / 100 / 15);
+          runs.push({ text: "", image: { path, alt: "", ...pictureSize(width, height, imageInfo(bytes)) } });
         }
       } else if (closing.dest === "list" && parent?.dest !== "list") {
         if (listId) listKinds.set(listId, listLevels);

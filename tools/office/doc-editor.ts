@@ -4,6 +4,7 @@
  * and whatever the page holds (typed, formatted or pasted) is read back through the HTML-to-DOCX
  * converter, so the editor only ever shows what the saved file will contain.
  */
+import { sizeHtml } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
 import { renderMarkdown } from "@/tools/dev/markup";
 import { decodeText } from "@/tools/text/read-text-file";
@@ -47,7 +48,7 @@ function inline(runs: Run[], read: (path: string) => Uint8Array | null, mark: (n
     if (r.image) {
       const bytes = read(r.image.path);
       const mime = bytes && imageMime(bytes);
-      if (bytes && mime) html += `<img src="${dataUri(bytes, mime)}" alt="${escapeHtml(r.image.alt)}">`;
+      if (bytes && mime) html += `<img src="${dataUri(bytes, mime)}" alt="${escapeHtml(r.image.alt)}"${sizeHtml(r.image)}>`;
       continue;
     }
     let t = escapeHtml(r.text).replace(/\n/g, "<br>");

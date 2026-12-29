@@ -181,7 +181,7 @@ describe("Word 97–2003 reader", () => {
     };
     const picf = (rec: Bytes) => {
       const total = 68 + 8 + rec.length;
-      const head = [...le32(total), ...le16(0x44), ...le16(0x64), ...new Array(60).fill(0)];
+      const head = [...le32(total), ...le16(0x44), ...le16(0x64), ...new Array(20).fill(0), ...le16(3000), ...le16(1500), ...le16(500), ...le16(1000), ...new Array(32).fill(0)];
       return [...head, ...le16(0x000f), ...le16(0xf004), ...le32(0), ...rec];
     };
     const inlinePng = picf(fbse(6, blip(0xf01e, 0x6e0, png)));
@@ -198,7 +198,7 @@ describe("Word 97–2003 reader", () => {
           0,
           ...rec(0xf, 0, 0xf002, [...rec(0, 1, 0xf008, new Array(8).fill(0)), ...rec(0xf, 0, 0xf003, rec(0xf, 0, 0xf004, [...rec(2, 75, 0xf00a, [...le32(1025), ...le32(0xa00)]), ...rec(3, 1, 0xf00b, [...le16(0x4104), ...le32(1)])]))]),
         ],
-        spa: [{ cp: 23, spid: 1025 }],
+        spa: [{ cp: 23, spid: 1025, box: [100, 200, 1600, 800] }],
         paras: [
           { runs: ["Inline ", ["\u0001", [...sp(0x0855, 1), ...sp(0x6a03, ...le32(16))]], " end"] },
           { runs: [["\u0001", [...sp(0x0855, 1), ...sp(0x6a03, ...le32(16 + inlinePng.length))]], "Floating ", ["\u0008", sp(0x0855, 1)]] },
@@ -212,6 +212,8 @@ describe("Word 97–2003 reader", () => {
     expect([...doc.read("word/media/image2.jpg")!]).toEqual(jpeg);
     expect(doc.media.map((m) => m.mime)).toEqual(["image/png", "image/jpeg"]);
     expect(doc.info.skippedImages).toBe(1);
+    // The inline one 3000 × 1500 twips at 50 and 100 %; the floating one as large as its box.
+    expect([first.runs[1]!.image, second.runs[1]!.image].map((i) => [i!.width, i!.height])).toEqual([[100, 100], [100, 40]]);
   });
 
   it("reads a document written by another program (macOS textutil)", () => {

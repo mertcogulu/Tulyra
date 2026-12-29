@@ -4,6 +4,8 @@
  * code and images given as data: URIs. Nothing is fetched: images from other
  * addresses are counted and left out. Own code on the forgiving XHTML parser.
  */
+import { imageInfo } from "./docx-writer";
+import { sizeOfAttrs } from "./picture-size";
 import { sameFormat, type Block, type Paragraph, type Run, type Table } from "./docx";
 import { noteOfAttrs } from "./notes";
 import { cssColor, styleColors } from "./text-color";
@@ -177,7 +179,7 @@ export function htmlToDocxModel(html: string): HtmlConversion {
           }
           const path = `img${media.size + 1}`;
           media.set(path, bytes);
-          para().runs.push({ text: "", image: { path, alt: n.attrs.alt ?? "" } });
+          para().runs.push({ text: "", image: { path, alt: n.attrs.alt ?? "", ...sizeOfAttrs(n.attrs, imageInfo(bytes)) } });
           return;
         }
         case "ul":

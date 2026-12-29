@@ -22522,7 +22522,7 @@
         },
         {
           "q": "Düzenleyicide neler yapabilirim?",
-          "a": "Başlıklar, normal metin, alıntılar ve kod blokları; kalın, italik, altı çizili, üstü çizili, üst simge ve alt simge; yazı tipleri, boyutları, renkleri ve vurgular; bağlantılar; girintili düzeyleriyle madde işaretli ve numaralı listeler; hizalama; satır ve sütun ekleyip silebileceğiniz tablolar; eklediğiniz, yapıştırdığınız veya sürüklediğiniz resimler; dipnotlar ve sonnotlar; sayfa sonları."
+          "a": "Başlıklar, normal metin, alıntılar ve kod blokları; kalın, italik, altı çizili, üstü çizili, üst simge ve alt simge; yazı tipleri, boyutları, renkleri ve vurgular; bağlantılar; girintili düzeyleriyle madde işaretli ve numaralı listeler; hizalama; satır ve sütun ekleyip silebileceğiniz tablolar; eklediğiniz, yapıştırdığınız veya sürüklediğiniz, tıklayarak boyutlandırıp açıklama yazabildiğiniz resimler; dipnotlar ve sonnotlar; sayfa sonları."
         },
         {
           "q": "Metin bulup değiştirebilir miyim?",
@@ -22550,7 +22550,7 @@
         },
         {
           "q": "Açtığım dosyalardan neler korunur?",
-          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları, dipnot ve sonnotların metni ve PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar, izlenen değişiklikler ve metin kutuları gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır."
+          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları, dipnot ve sonnotların metni ve boyutlarıyla birlikte PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar, izlenen değişiklikler ve metin kutuları gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır."
         },
         {
           "q": "Hangi biçimlerde kaydedebilirim?",
@@ -22660,7 +22660,7 @@
         "tableInsert": "Ekle",
         "editor": "Belge",
         "stats": "{words} kelime · {characters} karakter",
-        "keys": "Ctrl+B, Ctrl+I ve Ctrl+U metni biçimlendirir, Ctrl+K bağlantı ekler, Ctrl+F bulur ve Ctrl+H değiştirir, Ctrl+Enter yeni sayfa başlatır, Ctrl+Alt+F dipnot ekler, Ctrl+P yazdırır, Ctrl+Z geri alır, Tab liste öğesini girintiler. Resimler sayfaya yapıştırılabilir veya sürüklenebilir.",
+        "keys": "Ctrl+B, Ctrl+I ve Ctrl+U metni biçimlendirir, Ctrl+K bağlantı ekler, Ctrl+F bulur ve Ctrl+H değiştirir, Ctrl+Enter yeni sayfa başlatır, Ctrl+Alt+F dipnot ekler, Ctrl+P yazdırır, Ctrl+Z geri alır, Tab liste öğesini girintiler. Resimler sayfaya yapıştırılabilir veya sürüklenebilir; boyutunu değiştirmek için resme tıklayın.",
         "docTitle": "Belge başlığı (isteğe bağlı)",
         "saveAs": "Farklı kaydet",
         "fmtDocx": "Word belgesi (.docx)",
@@ -22702,7 +22702,12 @@
         "addPageNumbers": "Sayfa numarası ekle",
         "pageNumberText": "{page} / {pages}",
         "skipFirst": "İlk sayfada gösterme",
-        "runningHelp": "{page} sayfanın numarası, {pages} toplam sayfa sayısı yerine geçer. DOCX ve ODT dosyalarına kaydedilirler. Yazdırırken, PDF'te ve kaydedilen HTML'de Chrome ve Edge bunları gösterir; bazı başka tarayıcılar göstermez."
+        "runningHelp": "{page} sayfanın numarası, {pages} toplam sayfa sayısı yerine geçer. DOCX ve ODT dosyalarına kaydedilirler. Yazdırırken, PDF'te ve kaydedilen HTML'de Chrome ve Edge bunları gösterir; bazı başka tarayıcılar göstermez.",
+        "picture_open": "Resim boyutu ve açıklaması",
+        "picture_width": "Genişlik (cm)",
+        "picture_alt": "Ekran okuyucular için açıklama",
+        "picture_save": "Resmi kaydet",
+        "picture_own": "Özgün boyut"
       }
     },
     "spreadsheet-editor": {

@@ -5,6 +5,7 @@
  * tables with column spans and embedded images. Own code; fflate and the
  * project's ZIP reader handle the package.
  */
+import { lengthPx, ownSizes, pictureSize, savedSize } from "./picture-size";
 import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
@@ -106,6 +107,9 @@ export function readOdt(data: Uint8Array): DocxDocument {
   // Paragraph/text styles and list styles from styles.xml and content.xml.
   const styles = new Map<string, StyleInfo>();
   const listKinds = new Map<string, Map<number, boolean>>();
+  /** Picture styles that show a part of the picture. */
+  const cropped = new Set<string>();
+  const ownSize = ownSizes(read);
   const collect = (root: XNode | null) => {
     if (!root) return;
     for (const group of ["office:styles", "office:automatic-styles"]) {
@@ -113,6 +117,7 @@ export function readOdt(data: Uint8Array): DocxDocument {
       if (!g) continue;
       for (const s of elements(g)) {
         if (s.name === "style:style") {
+          if (/[1-9]/.test(find(s, "style:graphic-properties")?.attrs["fo:clip"] ?? "")) cropped.add(s.attrs["style:name"] ?? "");
           const breaks = find(s, "style:paragraph-properties") ?? find(s, "style:table-properties");
           styles.set(s.attrs["style:name"] ?? "", {
             parent: s.attrs["style:parent-style-name"],
@@ -229,7 +234,9 @@ export function readOdt(data: Uint8Array): DocxDocument {
                 if (!media.has(path)) media.set(path, { path, name: path.split("/").pop()!, size: bytes.length, mime: mimeOf(path) });
                 const title = elements(x).find((c) => c.name === "svg:title") ?? elements(x).find((c) => c.name === "svg:desc");
                 const alt = title ? textOf(title).trim() : "";
-                p.runs.push({ text: "", image: { path, alt } });
+                const [width, height] = ["svg:width", "svg:height"].map((k) => lengthPx(x.attrs[k]));
+                // Cropped pictures are shown whole here, as wide as the part was.
+                p.runs.push({ text: "", image: { path, alt, ...pictureSize(width, cropped.has(x.attrs["draw:style-name"] ?? "") ? undefined : height, ownSize(path)) } });
               }
               return;
             }
@@ -521,7 +528,7 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
   const textStyles = new Map<string, string>();
   const usedFonts = new Set<string>();
   const paraStyles = new Map<string, string>();
-  const pictures = new Map<string, { name: string; w: number; h: number; mime: string } | null>();
+  const pictures = new Map<string, { name: string; width: number; height: number; mime: string } | null>();
   const files: Record<string, Uint8Array> = {};
   let tableN = 0;
   let frameN = 0;
@@ -566,13 +573,7 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
       else {
         const name = `Pictures/image${pictures.size + 1}.${info.ext}`;
         files[name] = bytes;
-        let w = (info.width * 2.54) / 96;
-        let h = (info.height * 2.54) / 96;
-        if (w > MAX_WIDTH_CM) {
-          h = (h * MAX_WIDTH_CM) / w;
-          w = MAX_WIDTH_CM;
-        }
-        pictures.set(path, { name, w, h, mime: info.mime });
+        pictures.set(path, { name, width: info.width, height: info.height, mime: info.mime });
       }
     }
     return pictures.get(path)!;
@@ -592,8 +593,10 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
         const pic = picture(r.image.path);
         if (!pic) return "";
         frameN++;
+        const shown = savedSize(r.image, pic, (MAX_WIDTH_CM * 96) / 2.54);
+        const inCm = (px: number) => `${((px * 2.54) / 96).toFixed(3)}cm`;
         const alt = clean(r.image.alt).trim();
-        return `<draw:frame draw:style-name="fr1" draw:name="Image${frameN}" text:anchor-type="as-char" svg:width="${pic.w.toFixed(3)}cm" svg:height="${pic.h.toFixed(3)}cm" draw:z-index="0"><draw:image xlink:href="${pic.name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="${pic.mime}"/>${alt ? `<svg:title>${esc(alt)}</svg:title>` : ""}</draw:frame>`;
+        return `<draw:frame draw:style-name="fr1" draw:name="Image${frameN}" text:anchor-type="as-char" svg:width="${inCm(shown.width)}" svg:height="${inCm(shown.height)}" draw:z-index="0"><draw:image xlink:href="${pic.name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="${pic.mime}"/>${alt ? `<svg:title>${esc(alt)}</svg:title>` : ""}</draw:frame>`;
       }
       const t = odfText(r.text);
       if (!t) return "";

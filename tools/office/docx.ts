@@ -7,6 +7,7 @@
  * and endnotes (notes.ts); comments and text boxes are left out. Deleted tracked changes are dropped and
  * insertions kept, as Word shows them with "No markup".
  */
+import { ownSizes, pictureSize, sizeOfAttrs, type PictureSize } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
 import { noteRun, numberNotes, notesOf, type DocNote } from "./notes";
@@ -36,8 +37,8 @@ export interface Run {
   size?: number;
   /** Font family, when it isn't the document's own font (DocxDocument.font, or the font chosen when saving). See text-font.ts. */
   font?: string;
-  /** Embedded image (path in the package) instead of text. */
-  image?: { path: string; alt: string };
+  /** Embedded image (path in the package) instead of text, with the size it is shown at when that isn't its own (see picture-size.ts). */
+  image?: { path: string; alt: string; width?: number; height?: number };
   /** A footnote or endnote whose number stands here, instead of text. See notes.ts. */
   note?: DocNote;
 }
@@ -125,6 +126,21 @@ const utf8 = new TextDecoder();
 /** A page break inside a paragraph while it is read (form feed: XML text can't hold it). */
 const PAGE_MARK = "\f";
 const on = (n: XNode | undefined) => !!n && !["0", "false", "off", "none"].includes(n.attrs["w:val"] ?? "");
+
+/** The size a drawing shows its one picture at; undefined in groups and for shapes filled with a picture. */
+function shownSize(drawing: XNode, own: PictureSize | null): PictureSize | undefined {
+  if (["wpg:wgp", "wpc:wpc", "wps:wsp", "v:group"].some((name) => find(drawing, name))) return undefined;
+  const extent = find(drawing, "wp:extent");
+  if (extent) {
+    // Cropped pictures are shown whole here, at the scale they had.
+    const crop = find(drawing, "a:srcRect")?.attrs ?? {};
+    const left = (a: string, b: string) => Math.max(0.05, 1 - ((Number(crop[a]) || 0) + (Number(crop[b]) || 0)) / 100_000);
+    return pictureSize(Number(extent.attrs.cx) / 9525 / left("l", "r"), Number(extent.attrs.cy) / 9525 / left("t", "b"), own);
+  }
+  const shape = find(drawing, "v:shape") ?? find(drawing, "v:rect");
+  const image = find(drawing, "v:imagedata")?.attrs ?? {};
+  return shape && !Object.keys(image).some((k) => k.startsWith("crop")) ? sizeOfAttrs({ style: shape.attrs.style }, own) : undefined;
+}
 
 /** Resolve a relationship target relative to the part's folder. */
 function resolve(base: string, target: string) {
@@ -263,6 +279,7 @@ export function readDocx(data: Uint8Array): DocxDocument {
   // Footnotes and endnotes by their ids (separators, which have a type of their own, left out).
   const footnotes = new Map<string, string>();
   const endnotes = new Map<string, string>();
+  const ownSize = ownSizes(read);
   const runsOf = (node: XNode, out: Run[], href?: string) => {
     for (const c of elements(node)) {
       switch (c.name) {
@@ -292,7 +309,10 @@ export function readDocx(data: Uint8Array): DocxDocument {
               const blip = find(r, "a:blip");
               const id = blip?.attrs["r:embed"] ?? find(r, "v:imagedata")?.attrs["r:id"];
               const rel = id ? rels.get(id) : undefined;
-              if (rel && !rel.external) out.push({ text: "", image: { path: resolve(main, rel.target), alt: find(r, "wp:docPr")?.attrs.descr ?? find(r, "wp:docPr")?.attrs.title ?? "" } });
+              if (rel && !rel.external) {
+                const path = resolve(main, rel.target);
+                out.push({ text: "", image: { path, alt: find(r, "wp:docPr")?.attrs.descr ?? find(r, "wp:docPr")?.attrs.title ?? "", ...shownSize(r, ownSize(path)) } });
+              }
               continue;
             }
             if (text) out.push({ text, ...fmt, href });
@@ -636,7 +656,7 @@ export function docxToHtml(doc: DocxDocument, o: HtmlOptions): string {
       if (r.note) continue;
       if (r.image) {
         const src = o.images ? imageSrc(r.image.path) : null;
-        if (src) html += `<img src="${src}" alt="${escapeHtml(r.image.alt)}">`;
+        if (src) html += `<img src="${src}" alt="${escapeHtml(r.image.alt)}"${r.image.width && r.image.height ? ` width="${Math.round(r.image.width)}" height="${Math.round(r.image.height)}"` : ""}>`;
         continue;
       }
       let t = escapeHtml(r.text).replace(/\n/g, "<br>").replace(/\t/g, "&emsp;");

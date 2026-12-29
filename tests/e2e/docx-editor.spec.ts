@@ -26,6 +26,35 @@ const runs = (p: Paragraph) => p.runs.map((r) => Object.fromEntries(Object.entri
 const paragraphs = (blocks: (Paragraph | Table)[]) => blocks.filter((b): b is Paragraph => b.type === "p" && b.runs.length > 0);
 
 test.describe("Document editor", () => {
+  test("keeps the size of a picture, and changes it and its description", async ({ page }) => {
+    await page.goto("/en/tools/docx-visual-editor/");
+    const file = writeDocx([{ type: "p", heading: 0, runs: [{ text: "Leaf " }, { text: "", image: { path: "leaf", alt: "Leaf", width: 192, height: 48 } }] }], new Map([["leaf", new Uint8Array(PNG)]]), { font: "Arial", size: 11 });
+    await page.getByTestId("file-input").setInputFiles({ name: "leaf.docx", mimeType: DOCX_MIME, buffer: Buffer.from(file) });
+    const img = page.getByTestId("doc-editor").locator("img");
+    await expect.poll(() => img.evaluate((i) => [i.clientWidth, i.clientHeight])).toEqual([192, 48]);
+    await img.click();
+    await expect(page.getByTestId("doc-picture-width")).toHaveValue("5.08");
+    await page.getByTestId("doc-picture-width").fill("2.54");
+    await page.getByTestId("doc-picture-alt").fill('Green "leaf"');
+    await page.getByTestId("doc-picture-save").click();
+    await expect(page.getByTestId("doc-picture-panel")).toHaveCount(0);
+    await expect.poll(() => img.evaluate((i: HTMLImageElement) => [i.clientWidth, i.clientHeight, i.alt])).toEqual([96, 24, 'Green "leaf"']);
+    const image = async () => {
+      const saved = readDocx(new Uint8Array(readFileSync((await downloadResult(page, "leaf.docx")).path)));
+      return saved.blocks.flatMap((b) => (b.type === "p" ? b.runs : [])).find((r) => r.image)!.image;
+    };
+    expect(await image()).toMatchObject({ width: 96, height: 24, alt: 'Green "leaf"' });
+    // One step of undo; the picture's own size takes the file's away.
+    await page.getByTestId("doc-editor").focus();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => img.evaluate((i) => i.clientWidth)).toBe(192);
+    await img.click();
+    await page.getByTestId("doc-picture-own").click();
+    await page.getByTestId("doc-picture-save").click();
+    await expect.poll(() => img.evaluate((i) => i.clientWidth)).toBe(2);
+    expect(await image()).not.toHaveProperty("width");
+  });
+
   test("typing and formatting a document, then saving a DOCX that keeps it, uploading nothing", async ({ page, baseURL }) => {
     const requests = recordRequests(page);
     await page.goto("/en/tools/docx-visual-editor/");
