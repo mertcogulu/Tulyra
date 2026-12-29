@@ -4213,3 +4213,11 @@ A sheet's page header and footer can be edited in the spreadsheet editor, are pr
   and kept; the editor can only leave out the first page. For all sheets, those of the sheet shown are printed, without its name.
 - In ODS they are master pages with regions, `header-left` and `header-first`; formatting is lost there. They start at the page's
   margin, so the cells stay where they were. XLS files have one for all pages.
+
+## D-237 — Indented cells (2026-12-29)
+Cells keep their indent in XLSX, ODS and XLS files, shown on screen and in print, with two buttons to change it. It was lost before,
+which flattened lists of sub-items.
+
+- An indent counts only with left or right alignment. The button aligns other cells left, as Excel does.
+- A step is 9 pixels on screen and 10 points in ODS, where it is a margin, as LibreOffice's buttons set it; other margins are
+  rounded to steps. XLSX holds up to 250 steps, XLS 15: more are cut there.

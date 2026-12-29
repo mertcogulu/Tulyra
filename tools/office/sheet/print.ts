@@ -7,7 +7,7 @@
  */
 import { iconSvg } from "./icons";
 import { borderCss, parseBorder, type Edge } from "../cell-border";
-import { LINK_COLOR, type CellStyle } from "../cell-style";
+import { indentPx, LINK_COLOR, type CellStyle } from "../cell-style";
 import { widthToPx } from "../col-width";
 import { mergeIndex } from "../merges";
 import { Conditional } from "./conditional";
@@ -80,7 +80,7 @@ export function printArea(book: EditBook, sheet: number, textPx?: (row: number, 
       const align = c < 0 ? undefined : s.styles?.[r]?.[c]?.align;
       if (c < 0 || (align && align !== "left") || s.styles?.[r]?.[c]?.wrap || inMerge(r, c)) return;
       let room = -PAD * 2;
-      const need = textPx(r, c);
+      const need = textPx(r, c) + indentPx(s.styles?.[r]?.[c]);
       for (let k = c; k <= c + SPILL_MAX; k++) {
         if (k > c && inMerge(r, k)) return;
         if (!hidden.has(k)) room += s.widths?.[k] ? Math.max(4, widthToPx(s.widths[k]!)) : COL_W;
@@ -190,7 +190,7 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
       cols.forEach((c, at) => {
         const st = styleOf(r, c);
         if ((s.cells[r]?.[c] ?? "") === "" || st?.wrap || mergeOf(r, c)) return;
-        const over = o.textPx!(r, c) + PAD * 2 - colPx(c);
+        const over = o.textPx!(r, c) + indentPx(st) + PAD * 2 - colPx(c);
         const cross = (step: 1 | -1, need: number) => {
           for (let k = at + step; need > 0 && k >= 0 && k < cols.length && Math.abs(k - at) <= SPILL_MAX; k += step) {
             if ((s.cells[r]?.[cols[k]!] ?? "") !== "" || mergeOf(r, cols[k]!)) return;
@@ -278,6 +278,7 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
       ? `<div style="${
           `text-align:${align};font-size:${px(size)};white-space:${st?.wrap ? "pre-wrap;overflow-wrap:anywhere" : "pre"};overflow:hidden;` +
           (outL || outR ? `margin:0 -${px(outR)} 0 -${px(outL)};` : "") +
+          (st?.indent ? `padding-${align}:${px(indentPx(st))};` : "") +
           (st?.bold ? "font-weight:700;" : "") +
           (st?.italic ? "font-style:italic;" : "") +
           (st?.font ? `font-family:'${st.font.replace(/['"\\;<>]/g, "")}',sans-serif;` : "") +

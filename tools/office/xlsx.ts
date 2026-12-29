@@ -401,6 +401,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
         const al = first(xf, "alignment")?.attrs;
         const h = al?.horizontal;
         const align = h === "left" || h === "right" ? h : h === "center" || h === "centerContinuous" ? "center" : undefined;
+        const indent = Number(al?.indent) || undefined;
         const valign = al?.vertical === "top" ? "top" : al?.vertical === "center" ? "middle" : undefined;
         const wrap = al?.wrapText === "1" || al?.wrapText === "true" ? true : undefined;
         // Number, date and time formats; none for text (@) or for dates shown as their cells are
@@ -408,7 +409,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
         const id = Number(xf.attrs.numFmtId ?? 0);
         const own = custom.get(id) ?? (dateStyle[i] ? BUILTIN_DATE_FORMATS[id] : BUILTIN_FORMATS[id]);
         const code = own && own !== "@" && !(dateStyle[i] && isPlainDateCode(own)) ? own : undefined;
-        xfStyle.push(tidyStyle({ ...fonts[Number(xf.attrs.fontId ?? 0)], ...borders[Number(xf.attrs.borderId ?? 0)], fill: fills[Number(xf.attrs.fillId ?? 0)] ?? undefined, align, valign, wrap, numFmt: code && code !== "@" ? code : undefined }));
+        xfStyle.push(tidyStyle({ ...fonts[Number(xf.attrs.fontId ?? 0)], ...borders[Number(xf.attrs.borderId ?? 0)], fill: fills[Number(xf.attrs.fillId ?? 0)] ?? undefined, align, indent, valign, wrap, numFmt: code && code !== "@" ? code : undefined }));
       });
     }
   }
@@ -823,7 +824,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     const i = 5 + xfXml.length;
     xfIndex.set(key, i);
     const apply = `${numFmt ? ' applyNumberFormat="1"' : ""}${font ? ' applyFont="1"' : ""}${fill ? ' applyFill="1"' : ""}${border ? ' applyBorder="1"' : ""}`;
-    const alignment = `${st.align ? ` horizontal="${st.align}"` : ""}${st.valign ? ` vertical="${st.valign === "middle" ? "center" : "top"}"` : ""}${st.wrap ? ' wrapText="1"' : ""}`;
+    const alignment = `${st.align ? ` horizontal="${st.align}"` : ""}${st.indent ? ` indent="${st.indent}"` : ""}${st.valign ? ` vertical="${st.valign === "middle" ? "center" : "top"}"` : ""}${st.wrap ? ' wrapText="1"' : ""}`;
     xfXml.push(`<xf numFmtId="${numFmt}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0"${apply}${alignment ? ` applyAlignment="1"><alignment${alignment}/></xf>` : "/>"}`);
     return i;
   };

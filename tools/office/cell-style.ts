@@ -1,6 +1,6 @@
 /**
  * Cell formatting kept by the spreadsheet readers, writers and editor (unit-tested): text size and
- * font, bold, italic, underline, strikethrough, text colour, fill, horizontal and vertical alignment, wrapped text,
+ * font, bold, italic, underline, strikethrough, text colour, fill, horizontal and vertical alignment, indent, wrapped text,
  * number format and borders, and the link a cell opens.
  * Colours are six uppercase hex digits ("C00000"); a missing key means the default (automatic
  * colour, no fill, alignment by the value's type, no border).
@@ -12,6 +12,13 @@ import { tidySize } from "./text-size";
 /** The largest text size Excel accepts, in points. */
 export const MAX_TEXT_SIZE = 409;
 
+/** The largest indent Excel accepts, in steps. */
+export const MAX_INDENT = 250;
+/** One step of indent on screen and on paper, in pixels: three spaces of Excel's default font, about. */
+export const INDENT_PX = 9;
+/** The room a cell's indent takes, in pixels. */
+export const indentPx = (st: CellStyle | undefined) => (st?.indent ?? 0) * INDENT_PX;
+
 export interface CellStyle {
   bold?: true;
   italic?: true;
@@ -20,6 +27,8 @@ export interface CellStyle {
   color?: string;
   fill?: string;
   align?: "left" | "center" | "right";
+  /** Steps of space between the text and the edge it is aligned to; only with left and right alignment. */
+  indent?: number;
   /** Vertical alignment; none for the bottom, as in Excel. */
   valign?: "top" | "middle";
   /** Text wrapped onto lines within the cell's width. */
@@ -46,7 +55,7 @@ export interface CellStyle {
 /** Styles of a sheet's cells by row and column; rows may be shorter (or missing) where cells have none. */
 export type StyleGrid = (CellStyle | undefined)[][];
 
-const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font", "link", "note"] as const;
+const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font", "link", "note", "indent"] as const;
 
 /** The colour Excel gives links (its Hyperlink cell style); files are written with it, underlined, for links without a colour. */
 export const LINK_COLOR = "0563C1";
@@ -142,6 +151,8 @@ export function tidyStyle(s: CellStyle | undefined): CellStyle | undefined {
   if (s.color) out.color = s.color;
   if (s.fill) out.fill = s.fill;
   if (s.align) out.align = s.align;
+  const indent = s.align === "left" || s.align === "right" ? Math.min(MAX_INDENT, Math.round(s.indent ?? 0)) : 0;
+  if (indent > 0) out.indent = indent;
   if (s.valign === "top" || s.valign === "middle") out.valign = s.valign;
   if (s.wrap) out.wrap = true;
   if (s.numFmt && !/^general$/i.test(s.numFmt)) out.numFmt = s.numFmt;

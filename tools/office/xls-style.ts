@@ -54,6 +54,7 @@ export function xlsLooks(fonts: Uint8Array[], xfs: Uint8Array[], palette: string
     return tidyStyle({
       ...looks[font > 4 ? font - 1 : font],
       align: across === 1 ? "left" : across === 3 ? "right" : across === 2 || across === 6 ? "center" : undefined,
+      indent: x[8]! & 15,
       valign: down === 0 ? "top" : down === 1 ? "middle" : undefined,
       wrap: (x[6]! & 8) !== 0 || undefined,
       fill: b >>> 26 === 1 ? color(c & 0x7f) : undefined,

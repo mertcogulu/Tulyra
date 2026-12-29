@@ -1299,6 +1299,34 @@ test.describe("Spreadsheet editor", () => {
     expect(await copy.locator("td div").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   });
 
+  test("indents cells and saves them", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const file = writeXlsx([{ name: "S", rows: [["Total"], ["5"], ["Right"]], styles: [[{ align: "left", indent: 1 }], [], [{ align: "right" }]] }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "in.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(file) });
+    const cell = (name: string) => page.locator(`[data-cell="${name}"]`);
+    await expect(cell("A1")).toHaveCSS("padding-left", "15px");
+    const [more, less] = [page.getByTestId("sheet-indent-more"), page.getByTestId("sheet-indent-less")];
+    await clickCell(page, "A1");
+    await more.click();
+    await expect(cell("A1")).toHaveCSS("padding-left", "24px");
+    // A number is aligned left for its indent; without one, going back changes nothing.
+    await clickCell(page, "A2");
+    await less.click();
+    await expect(cell("A2")).toHaveCSS("text-align", "right");
+    await more.click();
+    await more.click();
+    await less.click();
+    await expect(cell("A2")).toHaveCSS("text-align", "left");
+    await expect(cell("A2")).toHaveCSS("padding-left", "15px");
+    await clickCell(page, "A3");
+    await more.click();
+    await expect(cell("A3")).toHaveCSS("padding-right", "15px");
+    const want = [[{ align: "left", indent: 2 }], [{ align: "left", indent: 1 }], [{ align: "right", indent: 1 }]];
+    expect(readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "in.xlsx")).path)), { styles: true }).sheets[0]!.styles).toEqual(want);
+    await page.getByTestId("sheet-align-center").click();
+    await expect(cell("A3")).toHaveCSS("padding-right", "6px");
+  });
+
   test("edits, prints and saves page headers and footers", async ({ page }) => {
     await page.addInitScript(() => {
       window.print = () => {};

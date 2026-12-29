@@ -130,7 +130,8 @@ export function xlsFormats(firstCell: number, firstFont: number, firstCode: numb
             [2, 1],
             [1, across | (look.wrap ? 8 : 0) | (down << 4)],
             [1, 0],
-            [1, 0],
+            // These files hold up to 15 steps.
+            [1, Math.min(15, look.indent ?? 0)],
             // Which parts differ from the Normal style: all of them are given here.
             [1, 0xfc],
             [4, left.line + right.line * 2 ** 4 + top.line * 2 ** 8 + bottom.line * 2 ** 12 + left.color * 2 ** 16 + right.color * 2 ** 23],

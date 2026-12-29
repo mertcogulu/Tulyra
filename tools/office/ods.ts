@@ -29,8 +29,12 @@ import { isDateCode, isPlainDateCode } from "./num-format";
 import { odfText } from "./odt";
 import { tidyFont } from "./text-font";
 import { lengthPt } from "./text-size";
+import { lengthPoints } from "./page-setup";
 import { asNumber, MAX_CELLS, NOTE_COLS, NOTE_ROWS, numberText, sheetName, type Sheet, type XlsxBook, type Freeze, tidyFreeze, tidyHidden } from "./xlsx";
 import { elements, find, parseXml, textOf, type XNode } from "./xml";
+
+/** One step of indent in points, as LibreOffice's buttons change it. */
+const INDENT_PT = 10;
 
 const utf8 = new TextDecoder();
 const ODS_MIME = "application/vnd.oasis.opendocument.spreadsheet";
@@ -160,9 +164,12 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
       if (a["fo:wrap-option"]) out.wrap = a["fo:wrap-option"] === "wrap" || undefined;
       const va = a["style:vertical-align"];
       if (va) out.valign = va === "top" ? "top" : va === "middle" ? "middle" : undefined;
-    } else if (p.name === "style:paragraph-properties" && a["fo:text-align"]) {
+    } else if (p.name === "style:paragraph-properties") {
+      // The indent is a margin, on whichever side the text is aligned to.
+      const margin = lengthPoints(a["fo:margin-left"]);
+      if (margin !== undefined) out.indent = Math.round(margin / INDENT_PT);
       const t = a["fo:text-align"];
-      out.align = t === "start" || t === "left" ? "left" : t === "center" ? "center" : t === "end" || t === "right" ? "right" : undefined;
+      if (t) out.align = t === "start" || t === "left" ? "left" : t === "center" ? "center" : t === "end" || t === "right" ? "right" : undefined;
     }
   }
   // Alignment counts only when it is fixed, not when it follows the value's type.
@@ -643,7 +650,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     return (
       `<style:style style:name="${name}" style:family="table-cell" style:parent-style-name="Default"${data ? ` style:data-style-name="${data}"` : ""}>` +
       (cell ? `<style:table-cell-properties${cell}/>` : "") +
-      (look.align ? `<style:paragraph-properties fo:text-align="${{ left: "start", center: "center", right: "end" }[look.align]}"/>` : "") +
+      (look.align ? `<style:paragraph-properties fo:text-align="${{ left: "start", center: "center", right: "end" }[look.align]}"${look.indent ? ` fo:margin-left="${look.indent * INDENT_PT}pt"` : ""}/>` : "") +
       (text ? `<style:text-properties${text}/>` : "") +
       "</style:style>"
     );

@@ -64,6 +64,8 @@ import {
   Undo2,
   X,
   WrapText,
+  ListIndentDecrease,
+  ListIndentIncrease,
 } from "lucide-react";
 import { cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -83,7 +85,7 @@ import { readOds, writeOds } from "../ods";
 import { readXls, writeXls, xlsLimits } from "../xls";
 import { MAX_CELLS, isoToSerial, readXlsx, writeXlsx, type Sheet } from "../xlsx";
 import { cellName, colName, displayValue, FUNCTIONS, isError, MAX_COLS, MAX_ROWS, parseFormula, shiftFormula, spanText } from "./formula";
-import { linkFromInput, MAX_NOTE, type CellStyle, type StyleGrid } from "../cell-style";
+import { indentPx, linkFromInput, MAX_INDENT, MAX_NOTE, type CellStyle, type StyleGrid } from "../cell-style";
 import { MAX_COL_WIDTH, pxToWidth, widthToPx } from "../col-width";
 import { DEFAULT_ROW_HEIGHT, heightToPx, MAX_ROW_HEIGHT, pxToHeight, wrappedLines } from "../row-height";
 import { borderCss, borderValue, EDGES, parseBorder, type BorderStyle, type Edge } from "../cell-border";
@@ -659,6 +661,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const value = activeStyle?.align === align ? undefined : align;
     formatCells((st) => ({ ...st, align: value }));
   };
+  /** Moves the selection's text a step further from the edge it is aligned to, or back; other cells are aligned left for it, as in Excel. */
+  const indentCells = (step: 1 | -1) =>
+    formatCells((st) => (step < 0 && !st?.indent ? st : { ...st, align: st?.align === "right" ? "right" : "left", indent: Math.min(MAX_INDENT, (st?.indent ?? 0) + step) }));
   /** Places the selection's text at the top, middle or bottom (none) of its cells. */
   const valignCells = (valign: "top" | "middle" | undefined) => formatCells((st) => ({ ...st, valign }));
   /** Shows hidden rows or columns `from` to `to` again. */
@@ -988,7 +993,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       const m = mergeOf(r, c);
       if (!cells[r]?.[c] || (m && m.left !== m.right)) continue;
       measure.font = cellFont(styles?.[r]?.[c], family);
-      for (const line of shownText(r, c).split("\n")) widest = Math.max(widest, measure.measureText(line).width);
+      for (const line of shownText(r, c).split("\n")) widest = Math.max(widest, measure.measureText(line).width + indentPx(styles?.[r]?.[c]));
     }
     // The cell's padding on both sides, and a little room.
     return widest ? pxToWidth(Math.ceil(widest) + 16) : 0;
@@ -1041,7 +1046,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       const size = textPx(st);
       if (st.wrap) {
         ctx.font = cellFont(st, family);
-        const lines = wrappedLines(shownText(r, c), colW(c) - 12, (s) => ctx.measureText(s).width);
+        const lines = wrappedLines(shownText(r, c), colW(c) - 12 - indentPx(st), (s) => ctx.measureText(s).width);
         px = Math.max(px, lines * wrapLine(size) + 2 * WRAP_PAD);
       } else px = Math.max(px, lineFor(size));
     }
@@ -1998,8 +2003,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           width: merged ? lefts[merged.right + 1]! - lefts[c]! : spill ? spill.boxR - spill.boxL : colW(c),
           clipPath: spill && (spill.clipL > spill.boxL || spill.clipR < spill.boxR) ? `inset(0 ${spill.boxR - spill.clipR}px 0 ${spill.clipL - spill.boxL}px)` : undefined,
           height,
-          paddingRight: live && isActive && !editingHere && offered?.length ? 26 : undefined,
-          paddingLeft: icon && align === "text-left" && !inCell ? ICON + 8 : undefined,
+          paddingRight: live && isActive && !editingHere && offered?.length ? 26 : look?.align === "right" && look.indent && !inCell ? 6 + indentPx(look) : undefined,
+          paddingLeft: icon && align === "text-left" && !inCell ? ICON + 8 + indentPx(look) : look?.align === "left" && look.indent && !inCell ? 6 + indentPx(look) : undefined,
           ...(wrapped
             ? { paddingBlock: WRAP_PAD, lineHeight: `${wrapLine(px)}px`, justifyContent: look?.valign === "top" ? "flex-start" : look?.valign === "middle" ? "center" : "flex-end" }
             : { paddingTop: above || undefined, lineHeight: `${lineH}px` }),
@@ -2047,7 +2052,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const look = lookOf(r, c);
     const edited = (k: number) => !!editingCell && editingCell.row === r && editingCell.col === k;
     if ((cells[r]?.[c] ?? "") !== "" && !look?.wrap && !mergeOf(r, c) && !edited(c) && colW(c) > 0 && rowH(r) > 0 && typeof calc.value(sheet, r, c) === "string") {
-      const need = textWidth(calc.display(sheet, r, c), look) + 12;
+      const need = textWidth(calc.display(sheet, r, c), look) + 12 + indentPx(look);
       const own = colW(c);
       if (need > own) {
         const align = look?.align ?? "left";
@@ -2512,6 +2517,16 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               onClick={() => alignCells(key)}
               data-testid={`sheet-align-${key}`}
             >
+              <Icon size={16} aria-hidden="true" />
+            </button>
+          ))}
+          {(
+            [
+              [-1, ui.indentLess, ListIndentDecrease],
+              [1, ui.indentMore, ListIndentIncrease],
+            ] as const
+          ).map(([step, label, Icon]) => (
+            <button key={step} type="button" className="btn btn-ghost min-h-9 min-w-9 px-2" aria-label={label} title={label} onClick={() => indentCells(step)} data-testid={step > 0 ? "sheet-indent-more" : "sheet-indent-less"}>
               <Icon size={16} aria-hidden="true" />
             </button>
           ))}
