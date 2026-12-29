@@ -22703,6 +22703,10 @@
         {
           "q": "Can I keep the header row in view while scrolling?",
           "a": "Yes. Freeze keeps the top row, the first column, or the rows above and columns left of the selected cell in place while the rest of the sheet scrolls, as Excel's Freeze Panes does. Frozen panes in an XLSX or ODS file are kept when you open it and saved with it, and they move with rows and columns inserted above or left of them."
+        },
+        {
+          "q": "Can I hide rows or columns?",
+          "a": "Yes. Select them and choose Hide rows or Hide columns. A mark between the row numbers or column letters shows where lines are hidden: double-click it to show them again, or select across them and choose to show the hidden rows or columns in the selection (or all of them). The arrow keys step over hidden lines. Hidden rows and columns in an XLSX or ODS file stay hidden when you open it and are saved hidden, and they move with rows and columns inserted around them."
         }
       ],
       "ui": {
@@ -22822,6 +22826,14 @@
         "freezeRow": "Freeze top row",
         "freezeCol": "Freeze first column",
         "unfreeze": "Unfreeze",
+        "hide": "Hide",
+        "hideRows": "Hide rows",
+        "hideCols": "Hide columns",
+        "showRows": "Show hidden rows in the selection",
+        "showCols": "Show hidden columns in the selection",
+        "showAll": "Show all hidden rows and columns",
+        "hiddenRows": "Rows {lines} are hidden: double-click to show them",
+        "hiddenCols": "Columns {lines} are hidden: double-click to show them",
         "find": "Find",
         "findTitle": "Find and replace",
         "findWhat": "Find",
@@ -22859,7 +22871,7 @@
         "fmtCsv": "CSV (.csv) — this sheet's values",
         "download": "Download",
         "limitXls": "The .xls format holds at most 65,536 rows, 256 columns and 32,767 characters per cell: anything beyond that is left out. Choose .xlsx to keep everything.",
-        "note": "Charts and comments from opened files are not kept: the editor keeps values, formulas, column widths, row heights, frozen panes, merged cells and the formatting it can change, fonts and text sizes included.",
+        "note": "Charts and comments from opened files are not kept: the editor keeps values, formulas, column widths, row heights, hidden rows and columns, frozen panes, merged cells and the formatting it can change, fonts and text sizes included.",
         "functionsTitle": "Functions you can use ({count})",
         "functionsHelp": "Formulas start with =, for example =SUM({example}). Use commas or semicolons between arguments.",
         "defaultName": "spreadsheet"

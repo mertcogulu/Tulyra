@@ -19,7 +19,7 @@ import { isDateCode, isPlainDateCode } from "./num-format";
 import { odfText } from "./odt";
 import { tidyFont } from "./text-font";
 import { lengthPt } from "./text-size";
-import { asNumber, MAX_CELLS, numberText, sheetName, type Sheet, type XlsxBook, type Freeze, tidyFreeze } from "./xlsx";
+import { asNumber, MAX_CELLS, numberText, sheetName, type Sheet, type XlsxBook, type Freeze, tidyFreeze, tidyHidden } from "./xlsx";
 import { elements, find, parseXml, textOf, type XNode } from "./xml";
 
 const utf8 = new TextDecoder();
@@ -144,7 +144,7 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
   return out;
 }
 
-export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; styles?: boolean; merges?: boolean } = {}): XlsxBook {
+export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean } = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
     entries = listZip(data, { maxEntries: 50_000 }).entries;
@@ -257,6 +257,8 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     const rows: string[][] = [];
     // With o.heights: rows with a height, as [first row, count, height].
     const heightRuns: [number, number, number][] = [];
+    // With o.hidden: hidden rows (collapsed, or filtered out), as [first row, count].
+    const hiddenRuns: [number, number][] = [];
     let emptyRows = 0;
     // With o.styles: the cells that name their style, as [first column, count, style] for rows from `at`.
     const named: { at: number; repeat: number; runs: [number, number, string][] }[] = [];
@@ -267,6 +269,8 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       const at = rows.length + emptyRows;
       const height = rowHeights.get(row.attrs["table:style-name"] ?? "");
       if (height) heightRuns.push([at, repeatRows, height]);
+      const shown = row.attrs["table:visibility"];
+      if (o.hidden && (shown === "collapse" || shown === "filter")) hiddenRuns.push([at, repeatRows]);
       const runs: [number, number, string][] = [];
       let col = 0;
       const values: string[] = [];
@@ -319,6 +323,30 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     if (o.merges) {
       const merges = tidyMerges(mergeList, 1_048_576, 16_384);
       if (merges) sheet.merges = merges;
+    }
+    if (o.hidden) {
+      // Hidden lines are kept a little past the data, as heights and widths are.
+      const rowCap = rows.length + 64;
+      const hiddenRows: number[] = [];
+      for (const [at, repeat] of hiddenRuns) for (let r = at; r < Math.min(at + repeat, rowCap); r++) hiddenRows.push(r);
+      const rowsHidden = tidyHidden(hiddenRows, rowCap);
+      if (rowsHidden) sheet.hiddenRows = rowsHidden;
+      const colCap = Math.max(width, 64);
+      const hiddenCols: number[] = [];
+      let col = 0;
+      const columns = (x: XNode) => {
+        for (const c of elements(x)) {
+          if (c.name === "table:table-column") {
+            const repeat = Math.max(1, Number(c.attrs["table:number-columns-repeated"] ?? "1") || 1);
+            const shown = c.attrs["table:visibility"];
+            if (shown === "collapse" || shown === "filter") for (let k = col; k < Math.min(col + repeat, colCap); k++) hiddenCols.push(k);
+            col += repeat;
+          } else if (c.name === "table:table-column-group" || c.name === "table:table-header-columns" || c.name === "table:table-columns") columns(c);
+        }
+      };
+      columns(table);
+      const colsHidden = tidyHidden(hiddenCols, colCap);
+      if (colsHidden) sheet.hiddenCols = colsHidden;
     }
     if (o.heights) {
       // Repeated rows (often to the sheet's edge) are cut a little past the data.
@@ -498,16 +526,18 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       const width = sheet.rows.reduce((w, r) => Math.max(w, r.length), 0);
       // A width the sheet sets is kept; other columns are fitted to their text.
       const set = sheet.widths ?? [];
-      const widths = Array.from({ length: Math.max(width, set.length) }, (_, c) =>
+      const hiddenCols = new Set(sheet.hiddenCols ?? []);
+      const hiddenRows = new Set(sheet.hiddenRows ?? []);
+      const widths = Array.from({ length: Math.max(width, set.length, (sheet.hiddenCols?.at(-1) ?? -1) + 1) }, (_, c) =>
         set[c] ? widthToLength(set[c]!) : `${(Math.max(8, Math.min(60, sheet.rows.reduce((w, r) => Math.max(w, Math.min(60, [...(r[c] ?? "")].length)), 0) + 2)) * 0.19).toFixed(3)}cm`,
       );
-      const cols = widths.map((w) => `<table:table-column table:style-name="${colStyle(w)}" table:default-cell-style-name="Default"/>`).join("") || '<table:table-column table:default-cell-style-name="Default"/>';
+      const cols = widths.map((w, c) => `<table:table-column table:style-name="${colStyle(w)}"${hiddenCols.has(c) ? ' table:visibility="collapse"' : ""} table:default-cell-style-name="Default"/>`).join("") || '<table:table-column table:default-cell-style-name="Default"/>';
       const styleRows = sheet.styles ?? [];
       // A merged range's top-left cell spans it; the others are covered cells.
       const inRow = rowMerges(sheet.merges);
       const mergeEnd = (sheet.merges ?? []).reduce((end, m) => Math.max(end, m.bottom + 1), 0);
       const heights = sheet.heights ?? [];
-      const rows = Array.from({ length: Math.max(sheet.rows.length, styleRows.length, mergeEnd, heights.length) }, (_, r) => {
+      const rows = Array.from({ length: Math.max(sheet.rows.length, styleRows.length, mergeEnd, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1) }, (_, r) => {
         const row = sheet.rows[r] ?? [];
         const rowStyles = styleRows[r] ?? [];
         const merges = inRow(r);
@@ -543,7 +573,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
           cells += span ? xml.replace(/^<table:table-cell/, `<table:table-cell${span}`) : xml;
         }
         flush();
-        const tall = heights[r] ? ` table:style-name="${rowStyle(heightToLength(heights[r]!))}"` : "";
+        const tall = (heights[r] ? ` table:style-name="${rowStyle(heightToLength(heights[r]!))}"` : "") + (hiddenRows.has(r) ? ' table:visibility="collapse"' : "");
         return `<table:table-row${tall}>${cells || "<table:table-cell/>"}</table:table-row>`;
       }).join("");
       const name = sheetName(sheet.name, used);

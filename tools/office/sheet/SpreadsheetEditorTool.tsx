@@ -76,7 +76,7 @@ import { growToMerges, mergeIndex, overlaps, type MergedRange } from "../merges"
 import { changeDecimals, formatNumber } from "../num-format";
 import { findMatches, replaceIn, stepMatch } from "./find";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
-import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, sheetSize, valueSheets, xlsxSheets } from "./model";
+import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -181,6 +181,18 @@ const cellFont = (st: CellStyle | undefined, family: string) => `${st?.italic ? 
 /** The most columns text spills over, and how far outside the view cells whose text spills into it are looked for. */
 const SPILL_MAX = 30;
 const SPILL_BACK = 8;
+/** The most rows or columns hidden at once. */
+const MAX_HIDE = 10_000;
+/** Runs of hidden lines as [first, last], from indexes in order. */
+function hiddenRuns(list: number[] | undefined): [number, number][] {
+  const out: [number, number][] = [];
+  for (const i of list ?? []) {
+    const last = out[out.length - 1];
+    if (last && last[1] === i - 1) last[1] = i;
+    else out.push([i, i]);
+  }
+  return out;
+}
 /** Where a cell's text is drawn when it spills over its neighbours: its box, the part of it shown, and the part its text covers. */
 interface Spill {
   boxL: number;
@@ -305,11 +317,16 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [resize, setResize] = useState<{ col: number; px: number } | null>(null);
   const resizeStart = useRef<{ col: number; x: number; px: number } | null>(null);
   const widths = book.sheets[sheet]!.widths;
+  // Hidden rows and columns take no room.
+  const hiddenRows = book.sheets[sheet]!.hiddenRows;
+  const hiddenCols = book.sheets[sheet]!.hiddenCols;
+  const hiddenRowSet = useMemo(() => new Set(hiddenRows ?? []), [hiddenRows]);
+  const hiddenColSet = useMemo(() => new Set(hiddenCols ?? []), [hiddenCols]);
   const lefts = useMemo(() => {
     const out = [0];
-    for (let c = 0; c < cols; c++) out.push(out[c]! + (resize?.col === c ? resize.px : widths?.[c] ? Math.max(4, widthToPx(widths[c]!)) : COL_W));
+    for (let c = 0; c < cols; c++) out.push(out[c]! + (hiddenColSet.has(c) ? 0 : resize?.col === c ? resize.px : widths?.[c] ? Math.max(4, widthToPx(widths[c]!)) : COL_W));
     return out;
-  }, [widths, cols, resize]);
+  }, [widths, cols, resize, hiddenColSet]);
   const leftsRef = useRef(lefts);
   useLayoutEffect(() => {
     leftsRef.current = lefts;
@@ -321,9 +338,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const heights = book.sheets[sheet]!.heights;
   const tops = useMemo(() => {
     const out = [0];
-    for (let r = 0; r < rows; r++) out.push(out[r]! + (rowResize?.row === r ? rowResize.px : heights?.[r] ? Math.max(4, heightToPx(heights[r]!)) : ROW_H));
+    for (let r = 0; r < rows; r++) out.push(out[r]! + (hiddenRowSet.has(r) ? 0 : rowResize?.row === r ? rowResize.px : heights?.[r] ? Math.max(4, heightToPx(heights[r]!)) : ROW_H));
     return out;
-  }, [heights, rows, rowResize]);
+  }, [heights, rows, rowResize, hiddenRowSet]);
   const topsRef = useRef(tops);
   useLayoutEffect(() => {
     topsRef.current = tops;
@@ -451,9 +468,17 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const m = mergeOf(row, col);
     return m ? { row: dr > 0 ? m.bottom : dr < 0 ? m.top : row, col: dc > 0 ? m.right : dc < 0 ? m.left : col } : { row, col };
   };
+  /** The nearest line that isn't hidden, on the way the selection moves (back the other way at the sheet's edge). */
+  const shownLine = (i: number, from: number, hidden: Set<number>, max: number) => {
+    if (!hidden.has(i)) return i;
+    const dir = i >= from ? 1 : -1;
+    for (let k = i; k >= 0 && k < max; k += dir) if (!hidden.has(k)) return k;
+    for (let k = i; k >= 0 && k < max; k -= dir) if (!hidden.has(k)) return k;
+    return i;
+  };
   const go = (row: number, col: number, extend = false) => {
-    row = clamp(row, 0, MAX_ROWS - 1);
-    col = clamp(col, 0, MAX_COLS - 1);
+    row = shownLine(clamp(row, 0, MAX_ROWS - 1), extend ? sel.row2 : sel.row, hiddenRowSet, MAX_ROWS);
+    col = shownLine(clamp(col, 0, MAX_COLS - 1), extend ? sel.col2 : sel.col, hiddenColSet, MAX_COLS);
     setSel((s) => (extend ? { ...s, row2: row, col2: col } : pick(row, col)));
   };
   const commit = (move?: [number, number]) => {
@@ -508,6 +533,32 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   };
   /** Places the selection's text at the top, middle or bottom (none) of its cells. */
   const valignCells = (valign: "top" | "middle" | undefined) => formatCells((st) => ({ ...st, valign }));
+  /** Shows hidden rows or columns `from` to `to` again. */
+  const showLines = (axis: "row" | "col", from: number, to: number) => {
+    commit();
+    apply((bk) => setHidden(bk, sheet, axis, from, to, false));
+    focusGrid();
+  };
+  /** Hides the selection's rows or columns, moving the selection off them, or shows the hidden ones in it or all of them. */
+  const hideLines = (kind: string) => {
+    commit();
+    if (kind === "rows" || kind === "cols") {
+      const axis = kind === "rows" ? "row" : "col";
+      const [from, to] = axis === "row" ? [b.top, b.bottom] : [b.left, b.right];
+      const hidden = new Set(axis === "row" ? hiddenRowSet : hiddenColSet);
+      for (let i = from; i <= to; i++) hidden.add(i);
+      apply((bk) => setHidden(bk, sheet, axis, from, to, true));
+      // The selection goes to the next line shown after them, or before them at the sheet's edge.
+      const max = axis === "row" ? MAX_ROWS : MAX_COLS;
+      let next = to + 1;
+      while (next < max && hidden.has(next)) next++;
+      if (next >= max) for (next = from - 1; next >= 0 && hidden.has(next); next--);
+      if (next >= 0) setSel(axis === "row" ? pick(next, sel.col) : pick(sel.row, next));
+    } else if (kind === "show-rows") apply((bk) => setHidden(bk, sheet, "row", b.top, b.bottom, false));
+    else if (kind === "show-cols") apply((bk) => setHidden(bk, sheet, "col", b.left, b.right, false));
+    else if (kind === "show-all") apply((bk) => setHidden(setHidden(bk, sheet, "row", 0, MAX_ROWS - 1, false), sheet, "col", 0, MAX_COLS - 1, false));
+    focusGrid();
+  };
   /** Freezes the rows above and columns left of the active cell, the top row or first column, or none. */
   const freezeAt = (kind: string) => {
     const [r, c] = kind === "panes" ? [sel.row, sel.col] : kind === "row" ? [1, 0] : kind === "col" ? [0, 1] : [0, 0];
@@ -1064,10 +1115,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
           let sheets: Sheet[];
           try {
-            sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, freeze: true, styles: true, merges: true }).sheets;
+            sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true }).sheets;
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
-            sheets = readOds(bytes, { widths: true, heights: true, freeze: true, styles: true, merges: true }).sheets;
+            sheets = readOds(bytes, { widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true }).sheets;
           }
           next = bookFromSheets(sheets);
         } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes).sheets);
@@ -1193,7 +1244,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       if (!line) continue;
       for (let c = ca; c <= Math.min(cb, line.length - 1); c++) {
         const st = line[c];
-        if (!st || !(st.borderTop || st.borderBottom || st.borderLeft || st.borderRight)) continue;
+        if (!st || !(st.borderTop || st.borderBottom || st.borderLeft || st.borderRight) || colW(c) === 0 || rowH(r) === 0) continue;
         const m = mergeOf(r, c);
         for (const edge of EDGES) {
           const v = parseBorder(st[edge]);
@@ -1322,7 +1373,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     let out: Spill | null = null;
     const look = sheetStyles?.[r]?.[c];
     const edited = (k: number) => !!editingCell && editingCell.row === r && editingCell.col === k;
-    if ((cells[r]?.[c] ?? "") !== "" && !look?.wrap && !mergeOf(r, c) && !edited(c) && typeof calc.value(sheet, r, c) === "string") {
+    if ((cells[r]?.[c] ?? "") !== "" && !look?.wrap && !mergeOf(r, c) && !edited(c) && colW(c) > 0 && rowH(r) > 0 && typeof calc.value(sheet, r, c) === "string") {
       const need = textWidth(calc.display(sheet, r, c), look) + 12;
       const own = colW(c);
       if (need > own) {
@@ -1374,7 +1425,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       drawn.get(r)!.set(c, el);
     };
     for (let r = ra; r <= rb; r++) {
-      for (let c = ca; c <= cb; c++) put(r, c);
+      if (hiddenRowSet.has(r)) continue;
+      for (let c = ca; c <= cb; c++) if (!hiddenColSet.has(c)) put(r, c);
       // Cells just out of view whose text spills into it.
       for (let c = Math.max(0, ca - SPILL_BACK); c < ca; c++) if (spillOf(r, c)) put(r, c);
       for (let c = cb + 1; c <= Math.min(cols - 1, cb + SPILL_BACK); c++) if (spillOf(r, c)) put(r, c);
@@ -1454,7 +1506,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   // Column letters and the handles that resize them, the frozen ones apart (they don't scroll).
   const colHeads: React.ReactNode[] = [];
   const frozenColHeads: React.ReactNode[] = [];
-  for (const c of [...Array.from({ length: fc }, (_, i) => i), ...Array.from({ length: c1 - c0 + 1 }, (_, i) => c0 + i)])
+  for (const c of [...Array.from({ length: fc }, (_, i) => i), ...Array.from({ length: c1 - c0 + 1 }, (_, i) => c0 + i)].filter((i) => !hiddenColSet.has(i)))
     (c < fc ? frozenColHeads : colHeads).push(
       <button
         key={c}
@@ -1489,7 +1541,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   // Row numbers and the handles that resize them, the frozen ones apart.
   const rowHeads: React.ReactNode[] = [];
   const frozenRowHeads: React.ReactNode[] = [];
-  for (const r of [...Array.from({ length: fr }, (_, i) => i), ...Array.from({ length: r1 - r0 + 1 }, (_, i) => r0 + i)])
+  for (const r of [...Array.from({ length: fr }, (_, i) => i), ...Array.from({ length: r1 - r0 + 1 }, (_, i) => r0 + i)].filter((i) => !hiddenRowSet.has(i)))
     (r < fr ? frozenRowHeads : rowHeads).push(
       <button
         key={r}
@@ -1519,6 +1571,29 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         }}
         onDoubleClick={() => fitRows(r, r)}
         data-testid={`sheet-row-resize-${r + 1}`}
+      />,
+    );
+  // Marks where lines are hidden, between the heads of the lines around them: a double-click shows them.
+  for (const [start, end] of hiddenRuns(hiddenCols))
+    (start < fc ? frozenColHeads : colHeads).push(
+      <div
+        key={`hidden${start}`}
+        className="absolute top-0 z-20 h-full w-1 cursor-pointer bg-[var(--color-accent)] opacity-60 hover:opacity-100"
+        style={{ left: lefts[start]! - 2 }}
+        title={format(ui.hiddenCols!, { lines: start === end ? colName(start) : `${colName(start)}–${colName(end)}` })}
+        onDoubleClick={() => showLines("col", start, end)}
+        data-testid={`sheet-hidden-cols-${colName(start)}`}
+      />,
+    );
+  for (const [start, end] of hiddenRuns(hiddenRows))
+    (start < fr ? frozenRowHeads : rowHeads).push(
+      <div
+        key={`hidden${start}`}
+        className="absolute left-0 z-20 h-1 w-full cursor-pointer bg-[var(--color-accent)] opacity-60 hover:opacity-100"
+        style={{ top: tops[start]! - 2 }}
+        title={format(ui.hiddenRows!, { lines: start === end ? `${start + 1}` : `${start + 1}–${end + 1}` })}
+        onDoubleClick={() => showLines("row", start, end)}
+        data-testid={`sheet-hidden-rows-${start + 1}`}
       />,
     );
 
@@ -1736,6 +1811,26 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <option value="col">{ui.freezeCol}</option>
             <option value="none" disabled={!freeze}>
               {ui.unfreeze}
+            </option>
+          </select>
+          <select className="input min-h-9 w-auto max-w-[11rem] py-1 text-sm" aria-label={ui.hide} title={ui.hide} value="" onChange={(e) => hideLines(e.target.value)} data-testid="sheet-hide">
+            <option value="" disabled hidden>
+              {ui.hide}
+            </option>
+            <option value="rows" disabled={b.bottom - b.top >= MAX_HIDE}>
+              {`${ui.hideRows} (${b.top === b.bottom ? b.top + 1 : `${b.top + 1}–${b.bottom + 1}`})`}
+            </option>
+            <option value="cols" disabled={b.right - b.left >= MAX_HIDE}>
+              {`${ui.hideCols} (${b.left === b.right ? colName(b.left) : `${colName(b.left)}–${colName(b.right)}`})`}
+            </option>
+            <option value="show-rows" disabled={!hiddenRows?.some((i) => i >= b.top && i <= b.bottom)}>
+              {ui.showRows}
+            </option>
+            <option value="show-cols" disabled={!hiddenCols?.some((i) => i >= b.left && i <= b.right)}>
+              {ui.showCols}
+            </option>
+            <option value="show-all" disabled={!hiddenRows && !hiddenCols}>
+              {ui.showAll}
             </option>
           </select>
           <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={() => openFind(true)} title={ui.find} aria-expanded={finding !== null} data-testid="sheet-find-open">
