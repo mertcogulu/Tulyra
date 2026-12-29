@@ -87,14 +87,14 @@ export class XlsFilter {
   }
 }
 
-/** A column's record; null when the format can't hold it: more than two values, dates by their parts, or long text. */
+/** A column's record; null when the format can't hold it: more than two values, dates by their parts, colours, or long text. */
 function record(c: FilterColumn, first: number): Uint8Array | null {
   if (c.top) {
     const flags = TOP | (c.top.bottom ? 0 : HIGHEST) | (c.top.percent ? PERCENT : 0) | (c.top.count << 7);
     // The value the last of them has is worked out again.
     return pack([2, c.col - first], [2, flags], [1, 0x04], [1, c.top.bottom ? 3 : 6], new Uint8Array(18));
   }
-  if (c.dates?.length) return null;
+  if (c.dates?.length || c.color) return null;
   const list = c.tests ?? [...(c.values ?? []).map((value): FilterTest => ({ operator: "equal", value })), ...(c.blanks ? [{ operator: "equal", value: "" } as const] : [])];
   if (!list.length || list.length > 2) return null;
   if (!c.tests && list.some((t) => WILD.test(t.value))) return null;

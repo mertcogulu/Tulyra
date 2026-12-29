@@ -22741,7 +22741,7 @@
         },
         {
           "q": "Satırları süzebilir miyim?",
-          "a": "Evet. Başlık satırı olan bir tablodan hücre seçip Süz'e basın: bir sütunda gösterilecek değerleri işaretleyin içerir, büyüktür gibi bir veya iki koşul koyun ya da en yüksek veya en düşük on taneyi, ortalamanın üstündekileri ya da geçen ay gibi bir dönemin tarihlerini gösterin. Birden çok sütun birlikte süzebilir. Satırlar süzülüyken silme, kopyalama, biçimlendirme ve doldurma, Excel'deki gibi gizli satırlara dokunmaz; bir hücre bloğu yapıştırmak ise onların üzerine de yazar. Hücreleri değiştirdikten sonra Yeniden uygula'yı kullanın. XLSX, ODS ve XLS dosyalarındaki değer, koşul, en yüksek ya da en düşük sayı, ortalama ve dönem süzgeçleri okunur ve kaydedilir. ODS ve XLS dosyalarında dönemler ve ortalamalar o gün karşılık geldikleri tarih ve sayılara dönüşür. Renge göre süzgeçler korunmaz: gizledikleri satırlar gizli kalır. XLS dosyaları bir sütun için en çok iki değer ya da karşılaştırma tutar; CSV dosyaları süzgeç olmadan kaydedilir."
+          "a": "Evet. Başlık satırı olan bir tablodan hücre seçip Süz'e basın: bir sütunda gösterilecek değerleri işaretleyin içerir, büyüktür gibi bir veya iki koşul koyun ya da en yüksek veya en düşük on taneyi, ortalamanın üstündekileri, geçen ay gibi bir dönemin tarihlerini ya da tek renkteki hücreleri gösterin. Birden çok sütun birlikte süzebilir. Satırlar süzülüyken silme, kopyalama, biçimlendirme ve doldurma, Excel'deki gibi gizli satırlara dokunmaz; bir hücre bloğu yapıştırmak ise onların üzerine de yazar. Hücreleri değiştirdikten sonra Yeniden uygula'yı kullanın. XLSX, ODS ve XLS dosyalarındaki değer, koşul, en yüksek ya da en düşük sayı, ortalama, dönem ve renk süzgeçleri okunur ve kaydedilir. ODS ve XLS dosyalarında dönemler ve ortalamalar o gün karşılık geldikleri tarih ve sayılara dönüşür. Simgeye göre süzgeçler korunmaz: gizledikleri satırlar gizli kalır. XLS dosyaları bir sütun için en çok iki değer ya da karşılaştırma tutar, renk tutmaz; CSV dosyaları süzgeç olmadan kaydedilir."
         },
         {
           "q": "Hücrelere ad verebilir miyim?",
@@ -23206,7 +23206,7 @@
         "printSizeFile": "Dosyadaki gibi sığdır",
         "xlsLeft": ".xls biçimine sığmadığı için (örneğin daha yeni işlevler) değeriyle kaydedilen formüller: {count}.",
         "dvNoteXls": ".xls biçimine sığmadığı için (örneğin başka sayfadaki adsız bir liste) dışarıda kalan liste ve giriş kuralları: {count}.",
-        "filterNoteXls": ".xls biçimi sütun başına iki değer ya da karşılaştırma tuttuğu için koşulu dışarıda kalan süzülmüş sütunlar: {count}. Gizledikleri satırlar gizli kalır.",
+        "filterNoteXls": ".xls biçimi sütun başına iki değer ya da karşılaştırma tuttuğu, renk tutmadığı için koşulu dışarıda kalan süzülmüş sütunlar: {count}. Gizledikleri satırlar gizli kalır.",
         "nameNoteXls": ".xls biçimi karşılığını tutamadığı için dışarıda kalan adlar: {count}. Formüllere adın yerine karşılığı yazılır.",
         "fl_topValues": "en yüksekler arasında",
         "fl_bottomValues": "en düşükler arasında",
@@ -23239,7 +23239,13 @@
         "filterPeriod": "Dönem",
         "filterPeriodHint": "Süzgeç uygulandığı günün tarihine göre çalışır. Haftalar Excel’deki gibi pazar günü başlar. Adıyla seçilen ay veya çeyrek her yıl için geçerlidir.",
         "filterAverageHint": "Diğer sütunların gizlediklerine bakmadan sütundaki tüm sayıların ortalamasıyla karşılaştırır.",
-        "filterNotePeriod": "Dönem ve ortalama süzgeçleri bu biçimde bugün karşılık geldikleri tarih ve sayılarla kaydedilir."
+        "filterNotePeriod": "Dönem ve ortalama süzgeçleri bu biçimde bugün karşılık geldikleri tarih ve sayılarla kaydedilir.",
+        "fl_fill": "şu dolgu renginde",
+        "fl_font": "şu yazı renginde",
+        "filterColor": "Renk",
+        "filterNoFill": "Dolgu yok",
+        "filterAutoColor": "Otomatik (siyah)",
+        "filterColorHint": "Renkler, koşullu biçimlendirmeyle birlikte göründükleri gibi karşılaştırılır."
       }
     },
     "presentation-editor": {

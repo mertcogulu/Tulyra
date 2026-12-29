@@ -4168,7 +4168,7 @@ opened and its rows stayed hidden.
 
 - It looks at all numbers of the column in the table, whatever other columns hide. Cells equal to the last one shown are shown
   too. A percentage is rounded down, to at least one.
-- Filters by periods followed in D-232; filters by colour still aren't read.
+- Filters by periods followed in D-232; filters by colour in D-233.
 
 ## D-232 — Filters by periods and averages (2026-12-29)
 A column can be filtered to the dates of a period (today, last week, this quarter, the year until today, or a month or quarter of
@@ -4178,3 +4178,14 @@ any year) or to the numbers above or below its average: Excel's dynamic filters,
   in Excel. Only cells shown as dates count.
 - ODS has no such conditions, and XLS files get none either: both are given the dates and numbers that the period or average
   stands for on that day, and the editor says so. XLS files can't hold a month or quarter of any year, which is left out and counted.
+
+## D-233 — Filters by colour (2026-12-29)
+A column can be filtered to the cells with one fill or text colour, or without a fill. The filter is read from and saved in XLSX
+and ODS files.
+
+- Colours are compared as shown, with conditional formatting, as in Excel. Text without a colour counts as black; links have
+  the colour links are drawn with. The panel offers up to 60 colours of the column.
+- In XLSX files the colour is the fill of a format of its own, also for text colours: LibreOffice's source reads and writes it so.
+  The foreground colour is read first, since the background may be black; both are written.
+- ODS has no colours in the standard, so they are written as LibreOffice does (`loext:data-type`). XLS files leave them out and
+  the editor counts them. Filters by icon still aren't read.

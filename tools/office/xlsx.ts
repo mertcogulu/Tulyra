@@ -311,6 +311,8 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
   const xfStyle: (CellStyle | undefined)[] = [];
   // With o.conditional: the formats conditional formatting uses.
   const dxfs: (CellStyle | undefined)[] = [];
+  /** The colours of the same formats for filters. */
+  const filterColors: (string | null)[] = [];
   let readColor = (attrs: Record<string, string> | undefined) => ooxmlColor(attrs, []);
   const stylesPath = [...wbRels.entries()].find(([, t]) => /styles\.xml$/i.test(t))?.[1] ?? "xl/styles.xml";
   const styles = xml(stylesPath);
@@ -371,6 +373,13 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
         return { borderTop: edge("top"), borderBottom: edge("bottom"), borderLeft: edge("left", "start"), borderRight: edge("right", "end") };
       };
       const borders = children(first(root, "borders"), "border").map(readBorder);
+      if (o.filter)
+        for (const d of children(first(root, "dxfs"), "dxf")) {
+          // For filters the colour is a cell's fill, also for text colours; the background is often black.
+          const p = first(first(d, "fill"), "patternFill");
+          const solid = p && (p.attrs.patternType ?? "solid") === "solid";
+          filterColors.push((solid && (readColor(first(p, "fgColor")?.attrs) ?? readColor(first(p, "bgColor")?.attrs))) || readColor(first(first(d, "font"), "color")?.attrs) || null);
+        }
       if (o.conditional)
         for (const d of children(first(root, "dxfs"), "dxf")) {
           const f = first(d, "font");
@@ -648,7 +657,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     }
     if (o.filter) {
       const root = find(doc, "worksheet") ?? find(doc, "x:worksheet");
-      const filter = root && readFilter(root);
+      const filter = root && readFilter(root, filterColors);
       if (filter) sheet.filter = filter;
     }
     sheets.push(sheet);
@@ -833,6 +842,17 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     }
     return i;
   };
+  /** The number of a format whose fill is a filter's colour, "" for none. */
+  const colorDxf = (hex: string) => {
+    const key = `filter ${hex}`;
+    let i = dxfIndex.get(key);
+    if (i === undefined) {
+      i = dxfXml.length;
+      dxfIndex.set(key, i);
+      dxfXml.push(`<dxf><fill><patternFill patternType="${hex ? `solid"><fgColor rgb="FF${hex}"/><bgColor rgb="FF${hex}"/>` : 'none"><fgColor indexed="64"/><bgColor indexed="65"/>'}</patternFill></fill></dxf>`);
+    }
+    return i;
+  };
   const sAttr = (base: number, style: CellStyle | undefined) => {
     const i = xfFor(base, style);
     return i ? ` s="${i}"` : "";
@@ -945,7 +965,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     sheetRels.push(relXml.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml.join("")}</Relationships>` : null);
     const hyperlinks = linkXml.length ? `<hyperlinks>${linkXml.join("")}</hyperlinks>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length || sheet.tabColor || sheet.page?.fit ? `<sheetPr${sheet.filter?.columns.length ? ' filterMode="1"' : ""}${sheet.tabColor || sheet.page?.fit ? `>${sheet.tabColor ? `<tabColor rgb="FF${sheet.tabColor}"/>` : ""}${sheet.page?.fit ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : "/>"}` : ""}${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s))) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${sheet.page ? sheetPageXml(sheet.page, (s) => esc(clean(s))) : ""}${legacyDrawing}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length || sheet.tabColor || sheet.page?.fit ? `<sheetPr${sheet.filter?.columns.length ? ' filterMode="1"' : ""}${sheet.tabColor || sheet.page?.fit ? `>${sheet.tabColor ? `<tabColor rgb="FF${sheet.tabColor}"/>` : ""}${sheet.page?.fit ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : "/>"}` : ""}${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s)), colorDxf) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${sheet.page ? sheetPageXml(sheet.page, (s) => esc(clean(s))) : ""}${legacyDrawing}</worksheet>`;
   });
   // Excel also names each filter's table, and what is printed.
   const definedXml = (o.names ?? []).map((x) => `<definedName name="${esc(x.name)}">${esc(clean(x.formula.slice(1)))}</definedName>`).join("");

@@ -96,7 +96,7 @@ import { fitsXls } from "../xls-conditional-write";
 import { CondIcon } from "./CondIcon";
 import { clearLook, pasteLook, type CopiedLook } from "./copy";
 import { filteredRows, type SheetFilter } from "../filter";
-import { filterItems, filterRange, refilter, setFilter, shownRuns, withColumn, withoutFiltered } from "./filter";
+import { filterColors, filterItems, filterRange, refilter, setFilter, shownRuns, withColumn, withoutFiltered } from "./filter";
 import { FilterPanel } from "./FilterPanel";
 import { goodName, nameFormula, removeName, setName, type DefinedName } from "./names";
 import { NamesPanel } from "./NamesPanel";
@@ -1828,6 +1828,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     };
     return filterItems(book, calc, sheet, filterCol, shown, locale);
   }, [filter, filterCol, book, calc, sheet, locale]);
+  const filterHues = useMemo(() => (filter && filterCol !== null && filterCol >= filter.range.left && filterCol <= filter.range.right ? filterColors(book, calc, sheet, filterCol) : { fill: [], font: [] }), [filter, filterCol, book, calc, sheet]);
   const listArrow = (items: string[], right: number, raw: string) => (
     <span className="bg-surface-2 absolute bottom-0.5 z-[3] flex h-6 max-h-full w-5 items-center justify-center rounded border border-[var(--color-border-strong)]" style={{ left: right - 24 }}>
       <ChevronDown size={12} aria-hidden="true" />
@@ -2991,6 +2992,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
                 col={filterCol}
                 column={filter.columns.find((x) => x.col === filterCol)}
                 items={filterValues}
+                colors={filterHues}
                 locale={locale}
                 onColumn={setFilterCol}
                 onApply={(column) => {

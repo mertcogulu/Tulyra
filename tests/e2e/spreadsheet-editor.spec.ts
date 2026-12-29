@@ -1697,6 +1697,18 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.getByTestId("sheet-filter-status")).toContainText("0 of 4");
     await page.getByTestId("sheet-filter-button-B").click();
     await expect(page.getByTestId("sheet-filter-period")).toHaveValue("M3");
+    // By colour: no cell has a fill here.
+    await page.getByTestId("sheet-filter-kind").selectOption("font");
+    await expect(page.getByTestId("sheet-filter-colors").getByRole("radio")).toHaveCount(1);
+    await expect(page.getByLabel("Automatic (black)")).toBeChecked();
+    await page.getByTestId("sheet-filter-kind").selectOption("fill");
+    await expect(page.getByLabel("No fill")).toBeChecked();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByTestId("sheet-filter-apply").click();
+    await expect(page.getByTestId("sheet-filter-status")).toContainText("4 of 4");
+    await page.getByTestId("sheet-filter-button-B").click();
+    await expect(page.getByLabel("No fill")).toBeChecked();
     await page.getByTestId("sheet-filter-kind").selectOption("greaterThan");
     await expect(page.getByTestId("sheet-filter-a")).toHaveValue("");
     await page.getByTestId("sheet-filter-a").fill("6");

@@ -1,6 +1,8 @@
 /** Filtering rows in the spreadsheet editor (unit-tested), as Excel's AutoFilter does; the filter itself is in ../filter.ts. */
+import { LINK_COLOR } from "../cell-style";
+import { Conditional } from "./conditional";
 import { average, periodDays, periodMonths, today } from "../filter-period";
-import { DATE_PERIODS, MAX_TOP, topFilter, type DatePeriod, filteredRows, showFiltered, withHidden, type FilterColumn, type FilterTest, type SheetFilter } from "../filter";
+import { AUTO_TEXT, colorFilter, DATE_PERIODS, MAX_TOP, topFilter, type DatePeriod, filteredRows, showFiltered, withHidden, type FilterColumn, type FilterTest, type SheetFilter } from "../filter";
 import { mapRule, anchorOf } from "../conditional";
 import type { MergedRange } from "../merges";
 import { formatNumber, isDateCode } from "../num-format";
@@ -98,6 +100,42 @@ function passing(book: EditBook, calc: Calculator, sheet: number, range: MergedR
   return (c) => typeof c.value === "number" && last !== undefined && (bottom ? c.value <= last : c.value >= last);
 }
 
+/** The fill or text colour a cell is shown with, conditional formatting included, as in ColorFilter. */
+function cellColors(book: EditBook, calc: Calculator, sheet: number): (row: number, col: number, font: boolean) => string {
+  const rules = new Conditional(book, calc, sheet);
+  const { styles } = book.sheets[sheet]!;
+  return (row, col, font) => {
+    const st = rules.over(styles?.[row]?.[col], row, col);
+    return font ? (st?.color ?? (st?.link ? LINK_COLOR : AUTO_TEXT)) : (st?.fill ?? "");
+  };
+}
+
+/** For each column that filters, whether it lets a row be shown. */
+function columnTests(book: EditBook, calc: Calculator, sheet: number, range: MergedRange, columns: FilterColumn[]): ((row: number) => boolean)[] {
+  const colors = columns.some((c) => c.color) ? cellColors(book, calc, sheet) : null;
+  return columns.map((c) => {
+    const { col, color } = c;
+    if (color) return (row) => colors!(row, col, !!color.font) === color.hex;
+    const passes = passing(book, calc, sheet, range, c);
+    return (row) => passes(filterCell(book, calc, sheet, row, col));
+  });
+}
+
+/** Most colours offered for one column. */
+export const MAX_COLORS = 60;
+/** The fill and text colours of a column's cells, in the order they come. */
+export function filterColors(book: EditBook, calc: Calculator, sheet: number, col: number): { fill: string[]; font: string[] } {
+  const s = book.sheets[sheet]!;
+  const { range } = s.filter!;
+  const color = cellColors(book, calc, sheet);
+  const [fill, font] = [new Set<string>(), new Set<string>()];
+  for (let r = range.top + 1; r <= Math.min(range.bottom, s.cells.length - 1); r++) {
+    if (fill.size < MAX_COLORS) fill.add(color(r, col, false));
+    if (font.size < MAX_COLORS) font.add(color(r, col, true));
+  }
+  return { fill: [...fill], font: [...font] };
+}
+
 const replaced = (book: EditBook, sheet: number, next: EditSheet): EditBook => ({ ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) });
 
 /** The table a filter is for: the selection, or the block of data around one cell; null when it has no rows below a header. */
@@ -118,9 +156,9 @@ export function refilter(book: EditBook, sheet: number, calc: Calculator): EditB
     return false;
   };
   while (range.bottom < s.cells.length - 1 && filled(range.bottom + 1)) range.bottom++;
-  const tests = s.filter.columns.map((c) => ({ col: c.col, passes: passing(book, calc, sheet, range, c) }));
+  const tests = columnTests(book, calc, sheet, range, s.filter.columns);
   const hidden = (s.hiddenRows ?? []).filter((r) => r <= range.top || r > range.bottom);
-  for (let r = range.top + 1; r <= Math.min(range.bottom, s.cells.length - 1); r++) if (!tests.every((t) => t.passes(filterCell(book, calc, sheet, r, t.col)))) hidden.push(r);
+  for (let r = range.top + 1; r <= Math.min(range.bottom, s.cells.length - 1); r++) if (!tests.every((t) => t(r))) hidden.push(r);
   return replaced(book, sheet, withHidden({ ...s, filter: { ...s.filter, range } }, tidyHidden(hidden, MAX_ROWS) ?? []));
 }
 
@@ -212,10 +250,10 @@ export const MAX_ITEMS = 100_000;
 export function filterItems(book: EditBook, calc: Calculator, sheet: number, col: number, shown: (row: number, col: number) => string, locale?: string): FilterItem[] {
   const s = book.sheets[sheet]!;
   const f = s.filter!;
-  const others = f.columns.filter((c) => c.col !== col).map((c) => ({ col: c.col, passes: passing(book, calc, sheet, f.range, c) }));
+  const others = columnTests(book, calc, sheet, f.range, f.columns.filter((c) => c.col !== col));
   const found = new Map<string, FilterItem>();
   for (let r = f.range.top + 1; r <= Math.min(f.range.bottom, s.cells.length - 1); r++) {
-    if (!others.every((t) => t.passes(filterCell(book, calc, sheet, r, t.col)))) continue;
+    if (!others.every((t) => t(r))) continue;
     const c = filterCell(book, calc, sheet, r, col);
     const key = c.date ?? c.text;
     const id = `${c.date ? "d" : "t"}${key.toLowerCase()}`;
@@ -228,20 +266,21 @@ export function filterItems(book: EditBook, calc: Calculator, sheet: number, col
   return [...found.values()].sort((a, b) => rank(a.value) - rank(b.value) || (typeof a.value === "number" && typeof b.value === "number" ? a.value - b.value : order.compare(a.label, b.label)));
 }
 
-export const FILTER_KINDS = ["values", "equal", "notEqual", "contains", "notContains", "beginsWith", "endsWith", "greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual", "topValues", "bottomValues", "topPercent", "bottomPercent", "aboveAverage", "belowAverage", "period"] as const;
+export const FILTER_KINDS = ["values", "equal", "notEqual", "contains", "notContains", "beginsWith", "endsWith", "greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual", "topValues", "bottomValues", "topPercent", "bottomPercent", "aboveAverage", "belowAverage", "period", "fill", "font"] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];
 export type TopKind = "topValues" | "bottomValues" | "topPercent" | "bottomPercent";
-export type TestKind = Exclude<FilterKind, "values" | "period" | "aboveAverage" | "belowAverage" | TopKind>;
+export type TestKind = Exclude<FilterKind, "values" | "period" | "fill" | "font" | "aboveAverage" | "belowAverage" | TopKind>;
 export const isTop = (k: FilterKind): k is TopKind => /^(top|bottom)/.test(k);
+export const isColor = (k: FilterKind): k is "fill" | "font" => k === "fill" || k === "font";
 const isAverage = (k: FilterKind) => k === "aboveAverage" || k === "belowAverage";
 /** The comparisons, which can also be the second condition. */
-export const TEST_KINDS = FILTER_KINDS.filter((k): k is TestKind => k !== "values" && k !== "period" && !isAverage(k) && !isTop(k));
+export const TEST_KINDS = FILTER_KINDS.filter((k): k is TestKind => k !== "values" && k !== "period" && !isColor(k) && !isAverage(k) && !isTop(k));
 export const isTest = (k: FilterKind): k is TestKind => (TEST_KINDS as FilterKind[]).includes(k);
 
 /** The panel's fields. */
 export interface FilterDraft {
   kind: FilterKind;
-  /** A value, a count, or the name of a period. */
+  /** A value, a count, the name of a period, or a colour. */
   a: string;
   /** How a second comparison goes with the first; "": there is none. */
   join: "" | "and" | "or";
@@ -266,6 +305,7 @@ export function filterDraft(column: FilterColumn | undefined, items: FilterItem[
   const dates = items.some((x) => x.date);
   const none: FilterDraft = { kind: "values", a: "", join: "", kind2: "equal", b: "", off: new Set() };
   if (!column) return none;
+  if (column.color) return { ...none, kind: column.color.font ? "font" : "fill", a: column.color.hex };
   if (column.period) return { ...none, ...(column.period === "aboveAverage" || column.period === "belowAverage" ? { kind: column.period } : { kind: "period", a: column.period }) };
   if (column.top) return { ...none, kind: `${column.top.bottom ? "bottom" : "top"}${column.top.percent ? "Percent" : "Values"}`, a: String(column.top.count) };
   if (column.tests) {
@@ -291,6 +331,7 @@ function fileTest(kind: TestKind, typed: string): FilterTest {
 
 /** A column's filter from the panel's fields: null for one that shows everything, or what is missing. */
 export function draftColumn(d: FilterDraft, col: number, items: FilterItem[]): FilterColumn | null | "value" | "tick" | "count" {
+  if (isColor(d.kind)) return { col, color: colorFilter(d.a || null, d.kind === "font") };
   if (d.kind === "aboveAverage" || d.kind === "belowAverage") return { col, period: d.kind };
   if (d.kind === "period") return { col, period: DATE_PERIODS.find((p): p is DatePeriod => p === d.a) ?? "today" };
   if (isTop(d.kind)) {

@@ -22741,7 +22741,7 @@
         },
         {
           "q": "Can I filter rows?",
-          "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, set one or two conditions such as contains or greater than, or show the highest or lowest ten, numbers above average, or dates of a period such as last month. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values, conditions, highest or lowest numbers, averages and periods in XLSX, ODS and XLS files are read and saved. In ODS and XLS files, periods and averages become the dates and numbers they stand for that day. Filters by colour are not kept: the rows they hid stay hidden. XLS files hold up to two values or comparisons for a column; CSV files are saved without the filter."
+          "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, set one or two conditions such as contains or greater than, or show the highest or lowest ten, numbers above average, dates of a period such as last month, or cells of one colour. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values, conditions, highest or lowest numbers, averages, periods and colours in XLSX, ODS and XLS files are read and saved. In ODS and XLS files, periods and averages become the dates and numbers they stand for that day. Filters by icon are not kept: the rows they hid stay hidden. XLS files hold up to two values or comparisons for a column and no colours; CSV files are saved without the filter."
         },
         {
           "q": "Can I give cells a name?",
@@ -23206,7 +23206,7 @@
         "printSizeFile": "Fit as set in the file",
         "xlsLeft": "Formulas saved as their values, because the .xls format can’t hold them (newer functions, for example): {count}.",
         "dvNoteXls": "Lists and rules for entries left out, because the .xls format can’t hold them (a list on another sheet without a name, for example): {count}.",
-        "filterNoteXls": "Filtered columns whose conditions are left out, because the .xls format holds two values or comparisons for each: {count}. The rows they hide stay hidden.",
+        "filterNoteXls": "Filtered columns whose conditions are left out, because the .xls format holds two values or comparisons for each and no colours: {count}. The rows they hide stay hidden.",
         "nameNoteXls": "Names left out, because the .xls format can’t hold what they stand for: {count}. Formulas get it in their place.",
         "fl_topValues": "is among the highest",
         "fl_bottomValues": "is among the lowest",
@@ -23239,7 +23239,13 @@
         "filterPeriod": "Period",
         "filterPeriodHint": "Goes by today’s date when the filter is applied. Weeks start on Sunday, as in Excel. A month or quarter by its name counts in every year.",
         "filterAverageHint": "Compares with the average of all numbers of the column, whatever other columns hide.",
-        "filterNotePeriod": "Filters by periods and averages are saved in this format as the dates and numbers they stand for today."
+        "filterNotePeriod": "Filters by periods and averages are saved in this format as the dates and numbers they stand for today.",
+        "fl_fill": "has the fill colour",
+        "fl_font": "has the text colour",
+        "filterColor": "Colour",
+        "filterNoFill": "No fill",
+        "filterAutoColor": "Automatic (black)",
+        "filterColorHint": "Colours are compared as shown, with conditional formatting."
       }
     },
     "presentation-editor": {

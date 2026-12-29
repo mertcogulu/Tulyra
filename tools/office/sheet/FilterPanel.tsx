@@ -1,10 +1,10 @@
 "use client";
 
-/** The spreadsheet editor's panel for one column of a filter: values to tick, one or two comparisons, the highest and lowest, averages or a period. */
+/** The spreadsheet editor's panel for one column of a filter: values to tick, one or two comparisons, the highest and lowest, averages, a period or a colour. */
 import { X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { DATE_PERIODS, type FilterColumn } from "../filter";
-import { draftColumn, FILTER_KINDS, filterDraft, isTest, isTop, MAX_ITEMS, TEST_KINDS, type FilterDraft, type FilterItem, type FilterKind } from "./filter";
+import { AUTO_TEXT, DATE_PERIODS, type FilterColumn } from "../filter";
+import { draftColumn, FILTER_KINDS, filterDraft, isColor, isTest, isTop, MAX_ITEMS, TEST_KINDS, type FilterDraft, type FilterItem, type FilterKind } from "./filter";
 
 /** Most values listed at once; searching finds the others. */
 const LISTED = 300;
@@ -16,6 +16,8 @@ export interface FilterPanelProps {
   col: number;
   column: FilterColumn | undefined;
   items: FilterItem[];
+  /** The colours its cells have. */
+  colors: { fill: string[]; font: string[] };
   locale: string;
   onColumn: (col: number) => void;
   onApply: (column: FilterColumn | null) => void;
@@ -23,7 +25,7 @@ export interface FilterPanelProps {
   onClose: () => void;
 }
 
-export function FilterPanel({ ui, columns, col, column, items, locale, onColumn, onApply, onRemove, onClose }: FilterPanelProps) {
+export function FilterPanel({ ui, columns, col, column, items, colors, locale, onColumn, onApply, onRemove, onClose }: FilterPanelProps) {
   const [draft, setDraft] = useState<FilterDraft>(() => filterDraft(column, items));
   const [search, setSearch] = useState("");
   const [problem, setProblem] = useState<"value" | "tick" | "count" | null>(null);
@@ -52,6 +54,9 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
     }
     onApply(next);
   };
+  const plain = (kind: "fill" | "font") => (kind === "font" ? AUTO_TEXT : "");
+  const firstColor = (kind: "fill" | "font") => colors[kind].find((x) => x !== plain(kind)) ?? plain(kind);
+  const offered = isColor(draft.kind) ? [...new Set([...colors[draft.kind], draft.a])] : [];
   const monthName = (n: number) => new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(Date.UTC(2026, n - 1, 1));
   const bad = problem ? { "aria-invalid": true as const, "aria-describedby": "sheet-filter-error" } : {};
   const kinds = (list: readonly FilterKind[]) =>
@@ -84,9 +89,9 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
             <span>{ui.filterShow}</span>
             <select className="input min-h-9 max-w-full" value={draft.kind} onChange={(e) => {
                 const kind = e.target.value as FilterKind;
-                // A count, a period and a value to compare with aren't the same thing.
+                // A count, a period, a colour and a value to compare with aren't the same thing.
                 const same = isTop(kind) ? isTop(draft.kind) : isTest(kind) && isTest(draft.kind);
-                change({ kind, ...(same ? {} : { a: isTop(kind) ? "10" : kind === "period" ? "thisMonth" : "", join: "" }) });
+                change({ kind, ...(same ? {} : { a: isTop(kind) ? "10" : kind === "period" ? "thisMonth" : isColor(kind) ? firstColor(kind) : "", join: "" }) });
               }} data-testid="sheet-filter-kind">
               {kinds(FILTER_KINDS)}
             </select>
@@ -161,7 +166,21 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
             {items.length >= MAX_ITEMS && <p className="text-danger text-xs">{ui.filterTooMany!.replace("{count}", nf.format(MAX_ITEMS))}</p>}
           </div>
         )}
-        {draft.kind !== "values" && <p className="text-muted text-xs">{isTest(draft.kind) ? ui.filterHint : draft.kind === "period" ? ui.filterPeriodHint : isTop(draft.kind) ? ui.filterTopHint : ui.filterAverageHint}</p>}
+        {isColor(draft.kind) && (
+          <fieldset data-testid="sheet-filter-colors">
+            <legend className="mb-1">{ui.filterColor}</legend>
+            <div className="flex max-h-52 flex-wrap gap-x-4 gap-y-1 overflow-auto">
+              {offered.map((x) => (
+                <label key={x} className="flex min-h-8 items-center gap-2">
+                  <input type="radio" name="sheet-filter-color" className="size-4 shrink-0 accent-[var(--color-accent)]" checked={draft.a === x} onChange={() => change({ a: x })} />
+                  {x && <span aria-hidden="true" className="size-5 shrink-0 rounded border border-[var(--color-border-strong)]" style={{ backgroundColor: `#${x}` }} />}
+                  <span>{x === "" ? ui.filterNoFill : draft.kind === "font" && x === AUTO_TEXT ? ui.filterAutoColor : `#${x}`}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {draft.kind !== "values" && <p className="text-muted text-xs">{isTest(draft.kind) ? ui.filterHint : isColor(draft.kind) ? ui.filterColorHint : draft.kind === "period" ? ui.filterPeriodHint : isTop(draft.kind) ? ui.filterTopHint : ui.filterAverageHint}</p>}
         {problem && (
           <p id="sheet-filter-error" role="alert" className="text-danger" data-testid="sheet-filter-error">
             {problem === "value" ? ui.filterNeedValue : problem === "count" ? ui.filterNeedCount : ui.filterNeedTick}
