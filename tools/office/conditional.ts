@@ -49,13 +49,16 @@ export function anchorOf(ranges: MergedRange[]): { row: number; col: number } {
   return { row, col };
 }
 
+/** What rules of any kind have: the cells they are for, and formulas for the first of them. */
+type CellRule = Pick<CondRule, "ranges" | "formulas" | "steps">;
+
 /** The rule with every formula in it changed by `f`. */
-export function mapRule(rule: CondRule, f: (src: string) => string): CondRule {
+export function mapRule<T extends Omit<CellRule, "ranges">>(rule: T, f: (src: string) => string): T {
   return { ...rule, formulas: rule.formulas.map(f), ...(rule.steps ? { steps: rule.steps.map((s) => (s.val?.startsWith("=") ? { ...s, val: f(s.val) } : s)) } : {}) };
 }
 
 /** Rules after rows or columns are inserted (count above 0) or deleted: `move` changes a formula for them, `shift` moves it to another cell. */
-export function shiftRules(rules: CondRule[] | undefined, axis: "row" | "col", at: number, count: number, max: number, move: (src: string) => string, shift: (src: string, dr: number, dc: number) => string): CondRule[] | undefined {
+export function shiftRules<T extends CellRule>(rules: T[] | undefined, axis: "row" | "col", at: number, count: number, max: number, move: (src: string) => string, shift: (src: string, dr: number, dc: number) => string): T[] | undefined {
   const out = (rules ?? []).flatMap((rule) => {
     const ranges = rule.ranges.flatMap((m) => {
       const s = shiftBox(m, axis, at, count);

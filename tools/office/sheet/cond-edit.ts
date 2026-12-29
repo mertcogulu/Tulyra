@@ -91,7 +91,7 @@ export function valueFormula(text: string): string | null {
   if (/^(true|false)$/i.test(t)) return `=${t.toUpperCase()}`;
   return t.length > 255 ? null : `=${quote(t)}`;
 }
-function valueText(f: string): string {
+export function valueText(f: string): string {
   const t = /^="((?:[^"]|"")*)"$/.exec(f);
   if (t) return t[1]!.replace(/""/g, '"');
   return asNumber(f.slice(1)) !== null || /^=(TRUE|FALSE)$/.test(f) ? f.slice(1) : f;
