@@ -58,7 +58,10 @@ describe("encrypted ZIP", () => {
         expect(r.ok).toBe(true);
         if (r.ok) expect(toHex(r.data)).toBe(toHex(files[i]!.data));
         const bad = await decryptEntry(zip, e, "wrong");
-        expect(bad).toEqual({ ok: false, reason: "wrong_password" });
+        // ZipCrypto checks a password with one byte, so one wrong password in 256 passes it; the CRC
+        // then catches it, except for an empty file, whose CRC matches whatever comes out.
+        if (encryption === "zipcrypto" && files[i]!.data.length === 0 && bad.ok) expect(bad.data.length).toBe(0);
+        else expect(bad).toEqual({ ok: false, reason: "wrong_password" });
       }
       if (encryption === "aes256") {
         const big = entries[0]!;
