@@ -4028,3 +4028,13 @@ own code, after the format's published schema and what LibreOffice's source says
 - **Left out:** filters by colour or top values, and patterns other than plain wildcards.
 - Checked by reading written files back; not opened in LibreOffice. The spelling of "begins-with" and its like was taken
   from a summary of its source, not from the text itself.
+
+## D-218 — OFFSET, INDIRECT, ADDRESS and HYPERLINK (2026-12-29)
+The spreadsheet editor calculates these four, 168 functions in all.
+
+- OFFSET and INDIRECT give cells, so ROW, SUBTOTAL, COUNTIF and others that need a reference take them. Lists of
+  entries can use them too, as in lists that depend on another cell.
+- INDIRECT reads A1 and R1C1 texts, and the Sheet2.A1 of ODS files. Defined names aren't kept here, so a file's formula
+  that looks one up in text keeps its saved value, with the note that says so.
+- HYPERLINK shows its text; it can't be clicked.
+- **Left out:** ranges put together with a function, such as A1:INDEX(A:A,5).

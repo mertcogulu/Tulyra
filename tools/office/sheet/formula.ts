@@ -669,6 +669,8 @@ export interface EvalContext {
   now?: () => number;
   /** The cell being worked out (for ROW and COLUMN without a reference). */
   at?: { row: number; col: number };
+  /** Called when INDIRECT is given what may be a defined name, which isn't known here. */
+  named?: () => void;
   /** What calculating with arrays may still cost, in cells and characters, for all formulas together. */
   budget?: { left: number };
 }
@@ -704,6 +706,9 @@ const MAX_ARRAY = 5_000_000;
 const MAX_WORK = 100_000_000;
 const MAX_ARRAY_TEXT = 20_000_000;
 
+/** The error of a calculation that is too large, told from one a cell has: functions such as IFERROR and ISNUMBER don't hide it. */
+const TOO_LARGE = err("#NUM!");
+
 /** Takes the cost of a step from the budget of the whole calculation; false when it is used up. */
 function spend(ctx: EvalContext, cost: number): boolean {
   if (!ctx.budget) return true;
@@ -728,7 +733,7 @@ function overlay(ctx: EvalContext, values: Value[], f: (xs: Scalar[]) => Scalar)
     toRow = Math.max(...parts.map((p) => (p.rows === 1 ? 1 : p.m.length)));
     toCol = Math.max(...parts.map((p) => (p.cols === 1 ? 1 : (p.m[0]?.length ?? 0))));
   }
-  if (toRow * toCol > MAX_ARRAY || !spend(ctx, toRow * toCol)) return err("#NUM!");
+  if (toRow * toCol > MAX_ARRAY || !spend(ctx, toRow * toCol)) return TOO_LARGE;
   const out: Matrix = [];
   let chars = 0;
   for (let r = 0; r < toRow; r++) {
@@ -740,7 +745,7 @@ function overlay(ctx: EvalContext, values: Value[], f: (xs: Scalar[]) => Scalar)
           return y >= p.rows || x >= p.cols ? err("#N/A") : (p.m[y]?.[x] ?? null);
         }),
       );
-      if ((chars += textLength(v)) > MAX_ARRAY_TEXT) return err("#NUM!");
+      if ((chars += textLength(v)) > MAX_ARRAY_TEXT) return TOO_LARGE;
       line.push(v);
     }
     out.push(line);
@@ -757,7 +762,7 @@ const at =
     places.includes(i);
 /** Functions that take one value in some places, and are worked out for each value of an array given there. */
 const EACH = new Map<string, (i: number) => boolean>([
-  ..."ABS INT SIGN SQRT POWER MOD ROUND ROUNDUP ROUNDDOWN CEILING FLOOR TRUNC EVEN ODD EXP LN LOG LOG10 SIN COS TAN ASIN ACOS ATAN ATAN2 RADIANS DEGREES FACT COMBIN PERMUT NOT IF IFERROR IFNA ISBLANK ISERROR ISERR ISNA ISNUMBER ISTEXT ISNONTEXT ISLOGICAL LEN UPPER LOWER PROPER TRIM CLEAN LEFT RIGHT MID REPT EXACT FIND SEARCH SUBSTITUTE REPLACE VALUE TEXT CHAR CODE UNICHAR UNICODE TEXTBEFORE TEXTAFTER DATE YEAR MONTH DAY TIME HOUR MINUTE SECOND WEEKDAY ISOWEEKNUM DAYS DATEDIF"
+  ..."ABS INT SIGN SQRT POWER MOD ROUND ROUNDUP ROUNDDOWN CEILING FLOOR TRUNC EVEN ODD EXP LN LOG LOG10 SIN COS TAN ASIN ACOS ATAN ATAN2 RADIANS DEGREES FACT COMBIN PERMUT NOT IF IFERROR IFNA ISBLANK ISERROR ISERR ISNA ISNUMBER ISTEXT ISNONTEXT ISLOGICAL LEN UPPER LOWER PROPER TRIM CLEAN LEFT RIGHT MID REPT EXACT FIND SEARCH SUBSTITUTE REPLACE VALUE TEXT CHAR CODE UNICHAR UNICODE TEXTBEFORE TEXTAFTER DATE YEAR MONTH DAY TIME HOUR MINUTE SECOND WEEKDAY ISOWEEKNUM DAYS DATEDIF ADDRESS"
     .split(" ")
     .map((name): [string, (i: number) => boolean] => [name, all]),
   ["COUNTIF", at(1)],
@@ -778,9 +783,13 @@ const EACH = new Map<string, (i: number) => boolean>([
   ["RANK", at(0)],
 ]);
 
+/** Functions whose result is a reference, which others can use as one. */
+const MOVED = new Set(["OFFSET", "INDIRECT"]);
+/** Functions that may not need all their arguments, so they work them out themselves. */
+const CHOOSY = new Set(["IF", "IFERROR", "IFNA", "IFS", "SWITCH", "CHOOSE"]);
 const spanOf = (n: Node & { t: "range" }) => ({ rows: Math.abs(n.to.row - n.from.row) + 1, cols: Math.abs(n.to.col - n.from.col) + 1 });
-/** Whether a part of a formula gives several values; with `cells`, only when they come from a range of cells. */
-function several(n: Node | undefined, cells = false): boolean {
+/** Whether a part of a formula gives several values; with `cells`, only when they come from a range of cells, and with `sure`, not when only working it out can tell. */
+function several(n: Node | undefined, cells = false, sure = false): boolean {
   if (!n) return false;
   switch (n.t) {
     case "range":
@@ -789,13 +798,17 @@ function several(n: Node | undefined, cells = false): boolean {
       return !cells && Array.isArray(n.v) && (n.v.length > 1 || n.v[0]!.length > 1);
     case "neg":
     case "pct":
-      return several(n.a, cells);
+      return several(n.a, cells, sure);
     case "bin":
-      return several(n.a, cells) || several(n.b, cells);
+      return several(n.a, cells, sure) || several(n.b, cells, sure);
     case "call": {
       const each = EACH.get(n.name);
-      if (each) return n.args.some((a, i) => each(i) && several(a, cells));
+      if (each) return n.args.some((a, i) => each(i) && several(a, cells, sure));
       const a = n.args[0];
+      if (sure && MOVED.has(n.name)) return false;
+      if (n.name === "INDIRECT") return true;
+      if (n.name === "OFFSET") return n.args.length > 3 || several(a, cells, sure);
+      if (a?.t === "call" && MOVED.has(a.name) && (n.name === "ROW" || n.name === "COLUMN")) return several(a, cells, sure);
       return a?.t === "range" && ((n.name === "ROW" && spanOf(a).rows > 1) || (n.name === "COLUMN" && spanOf(a).cols > 1));
     }
     default:
@@ -823,6 +836,71 @@ export function needsArray(node: Node): boolean {
 /** Functions that use a reference itself, or only the arguments they need: their references aren't worked out ahead. */
 const LAZY = new Set(["ROW", "COLUMN", "ROWS", "COLUMNS", "AREAS", "OFFSET", "INDIRECT", "ISREF", "CELL", "IF", "IFERROR", "IFNA", "IFS", "SWITCH", "CHOOSE"]);
 
+const cellsNode = (sheet: string | undefined, r0: number, c0: number, r1: number, c1: number): Node => {
+  if (Math.min(r0, r1, c0, c1) < 0 || Math.max(r0, r1) >= MAX_ROWS || Math.max(c0, c1) >= MAX_COLS) return { t: "err", v: "#REF!" };
+  const at = (row: number, col: number): CellRef => ({ ...(sheet === undefined ? {} : { sheet }), row, col, absRow: true, absCol: true });
+  return r0 === r1 && c0 === c1 ? { t: "ref", ref: at(r0, c0) } : { t: "range", from: at(r0, c0), to: at(r1, c1) };
+};
+
+const SHEET_PART = "(?:('(?:[^']|'')+'|[^'!:]+)!)?";
+const R1C1 = new RegExp(`^${SHEET_PART}R(\\d+|\\[-?\\d+\\])?C(\\d+|\\[-?\\d+\\])?(?::R(\\d+|\\[-?\\d+\\])?C(\\d+|\\[-?\\d+\\])?)?$`, "i");
+/** A sheet's cell as OpenDocument files write it in text: Sheet2.A1, $'My sheet'.A1:B2. */
+const DOTTED = /^\$?('(?:[^']|'')+'|[^'!.:]+)\.(\$?[A-Z]{1,3}\$?\d{1,7}(?::\$?[A-Z]{1,3}\$?\d{1,7})?)$/i;
+
+/** The cells a text names, as INDIRECT reads it. */
+function namedCells(src: string, a1: boolean, ctx: EvalContext): Node {
+  const none: Node = { t: "err", v: "#REF!" };
+  if (!src || src.length > 500) return none;
+  if (!a1) {
+    const m = R1C1.exec(src);
+    if (!m) return none;
+    // [2] counts from the formula's cell, and nothing is its own row or column.
+    const place = (s: string | undefined, own: number) => (!s ? own : s.startsWith("[") ? own + Number(s.slice(1, -1)) : Number(s) - 1);
+    const own = ctx.at ?? { row: 0, col: 0 };
+    const [r0, c0] = [place(m[2], own.row), place(m[3], own.col)];
+    const two = src.slice(m[1]?.length ?? 0).includes(":");
+    return cellsNode(m[1]?.replace(/^'([\s\S]*)'$/, "$1").replace(/''/g, "'"), r0, c0, two ? place(m[4], own.row) : r0, two ? place(m[5], own.col) : c0);
+  }
+  const dotted = DOTTED.exec(src);
+  try {
+    const node = parseFormula(`=${dotted ? `${dotted[1]!.startsWith("'") ? dotted[1]! : sheetPrefix(dotted[1]!).slice(0, -1)}!${dotted[2]!}` : src}`);
+    if (node.t === "ref" || node.t === "range") return node;
+    if (node.t === "name") ctx.named?.();
+  } catch {
+    // Not a reference.
+  }
+  return none;
+}
+
+/** OFFSET and INDIRECT as the cells they stand for; other parts of a formula as they are. */
+export function resolveCells(n: Node, ctx: EvalContext): Node {
+  if (n.t !== "call" || !MOVED.has(n.name)) return n;
+  const bad = (e: FormulaError): Node => ({ t: "err", v: e.error });
+  if (n.name === "INDIRECT") {
+    const src = text(n.args, 0, ctx);
+    if (isError(src)) return bad(src);
+    const a1 = n.args.length > 1 && n.args[1]!.t !== "missing" ? num(n.args, 1, ctx) : 1;
+    return isError(a1) ? bad(a1) : namedCells(src.trim(), a1 !== 0, ctx);
+  }
+  const base = n.args[0] && resolveCells(n.args[0], ctx);
+  if (base?.t === "err") return base;
+  if (base?.t !== "ref" && base?.t !== "range") return bad(err("#VALUE!"));
+  const [from, to] = base.t === "ref" ? [base.ref, base.ref] : [base.from, base.to];
+  const size = base.t === "ref" ? { rows: 1, cols: 1 } : spanOf(base);
+  const parts: number[] = [];
+  for (const [i, fallback] of [[1, 0], [2, 0], [3, size.rows], [4, size.cols]] as const) {
+    const x = num(n.args, i, ctx, fallback);
+    if (isError(x)) return bad(x);
+    parts.push(Math.trunc(x));
+  }
+  const [down, right, rows, cols] = parts as [number, number, number, number];
+  if (!rows || !cols) return bad(err("#REF!"));
+  const [r, c] = [Math.min(from.row, to.row) + down, Math.min(from.col, to.col) + right];
+  // A negative height or width counts up or to the left.
+  const [r1, c1] = [r + rows - Math.sign(rows), c + cols - Math.sign(cols)];
+  return cellsNode(from.sheet, Math.min(r, r1), Math.min(c, c1), Math.max(r, r1), Math.max(c, c1));
+}
+
 /** A function called for each value of the arrays among its arguments. */
 function forEach(name: string, each: (i: number) => boolean, args: Node[], ctx: EvalContext): Value {
   const places: number[] = [];
@@ -849,6 +927,8 @@ function forEach(name: string, each: (i: number) => boolean, args: Node[], ctx: 
     }
     return { t: "val", v };
   });
+  // What could have been several values was one, or an error.
+  if (!arrays.length) return fixed.some((a) => a.t === "val" && a.v === TOO_LARGE) ? TOO_LARGE : call(name, fixed, ctx);
   const known = places.length === 1 && size > 1 ? new Map<string, Scalar>() : null;
   let work = 0;
   let over = false;
@@ -870,7 +950,7 @@ function forEach(name: string, each: (i: number) => boolean, args: Node[], ctx: 
     if (key) known.set(key, v);
     return v;
   });
-  return over ? err("#NUM!") : out;
+  return over ? TOO_LARGE : out;
 }
 
 function evalNode(n: Node, ctx: EvalContext): Value {
@@ -1204,12 +1284,12 @@ export function serialDate(serial: number): Date {
 }
 
 export const FUNCTIONS = [
-  "ABS", "ACOS", "AGGREGATE", "AND", "ASIN", "ATAN", "ATAN2", "AVERAGE", "AVERAGEIF", "AVERAGEIFS", "CEILING", "CHAR", "CHOOSE", "CLEAN", "CODE", "COLUMN",
+  "ABS", "ACOS", "ADDRESS", "AGGREGATE", "AND", "ASIN", "ATAN", "ATAN2", "AVERAGE", "AVERAGEIF", "AVERAGEIFS", "CEILING", "CHAR", "CHOOSE", "CLEAN", "CODE", "COLUMN",
   "COLUMNS", "COMBIN", "CONCAT", "CONCATENATE", "COS", "COUNT", "COUNTA", "COUNTBLANK", "COUNTIF", "COUNTIFS", "DATE", "DATEDIF", "DAY", "DAYS",
-  "DEGREES", "EDATE", "EOMONTH", "EVEN", "EXACT", "EXP", "FACT", "FALSE", "FIND", "FLOOR", "FV", "GCD", "GEOMEAN", "HLOOKUP", "HOUR", "IF", "IFERROR",
-  "IFNA", "IFS", "INDEX", "INT", "IRR", "ISBLANK", "ISERR", "ISERROR", "ISEVEN", "ISLOGICAL", "ISNA", "ISNONTEXT", "ISNUMBER", "ISODD", "ISOWEEKNUM",
+  "DEGREES", "EDATE", "EOMONTH", "EVEN", "EXACT", "EXP", "FACT", "FALSE", "FIND", "FLOOR", "FV", "GCD", "GEOMEAN", "HLOOKUP", "HOUR", "HYPERLINK", "IF", "IFERROR",
+  "IFNA", "IFS", "INDEX", "INDIRECT", "INT", "IRR", "ISBLANK", "ISERR", "ISERROR", "ISEVEN", "ISLOGICAL", "ISNA", "ISNONTEXT", "ISNUMBER", "ISODD", "ISOWEEKNUM",
   "ISTEXT", "LARGE", "LCM", "LEFT", "LEN", "LN", "LOG", "LOG10", "LOOKUP", "LOWER", "MATCH", "MAX", "MAXIFS", "MEDIAN", "MID", "MIN", "MINIFS",
-  "MINUTE", "MOD", "MODE", "MODE.SNGL", "MONTH", "MROUND", "NA", "NETWORKDAYS", "NOT", "NOW", "NPER", "NPV", "ODD", "OR", "PERCENTILE",
+  "MINUTE", "MOD", "MODE", "MODE.SNGL", "MONTH", "MROUND", "NA", "NETWORKDAYS", "NOT", "NOW", "NPER", "NPV", "ODD", "OFFSET", "OR", "PERCENTILE",
   "PERCENTILE.EXC", "PERCENTILE.INC", "PERMUT", "PI", "PMT", "POWER", "PRODUCT", "PROPER", "PV", "QUARTILE", "QUARTILE.EXC", "QUARTILE.INC", "QUOTIENT", "RADIANS", "RANK", "RANK.AVG",
   "RANK.EQ", "RATE", "REPLACE", "REPT", "RIGHT", "ROUND", "ROUNDDOWN", "ROUNDUP", "ROW", "ROWS", "SEARCH", "SECOND", "SIGN", "SIN", "SMALL", "SQRT",
   "STDEV", "STDEV.P", "STDEV.S", "STDEVP", "SUBSTITUTE", "SUBTOTAL", "SUM", "SUMIF", "SUMIFS", "SUMPRODUCT", "SUMSQ", "SWITCH", "TAN", "TEXT", "TEXTAFTER",
@@ -1218,7 +1298,10 @@ export const FUNCTIONS = [
 ] as const;
 const KNOWN = new Set<string>(FUNCTIONS);
 
-function call(name: string, args: Args, ctx: EvalContext): Value {
+function call(name: string, given: Args, ctx: EvalContext): Value {
+  if (MOVED.has(name)) return evalNode(resolveCells({ t: "call", name, args: given }, ctx), ctx);
+  const choosy = CHOOSY.has(name);
+  const args = given.some((a) => a.t === "call" && MOVED.has(a.name)) ? given.map((a, i) => (choosy && i ? a : resolveCells(a, ctx))) : given;
   const unary = (f: (x: number) => number | FormulaError): Scalar => {
     const x = num(args, 0, ctx);
     if (isError(x)) return x;
@@ -1234,7 +1317,8 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
     return isError(ns) ? ns : f(ns);
   };
   const each = EACH.get(name);
-  if (each && args.some((a, i) => each(i) && several(a))) return forEach(name, each, args, ctx);
+  // A branch of IF that may give several cells is only worked out when it is the one taken.
+  if (each && args.some((a, i) => each(i) && several(a, false, i > 0 && choosy))) return forEach(name, each, args, ctx);
   switch (name) {
     case "SUM":
       return agg((ns) => ns.reduce((a, b) => a + b, 0));
@@ -1353,8 +1437,8 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
     case "IF": {
       const c = toBool(arg(args, 0, ctx));
       if (isError(c)) return c;
-      if (c) return args.length > 1 ? scalarOr(evalNode(args[1]!, ctx)) : true;
-      return args.length > 2 ? scalarOr(evalNode(args[2]!, ctx)) : false;
+      if (c) return args.length > 1 ? evalNode(args[1]!, ctx) : true;
+      return args.length > 2 ? evalNode(args[2]!, ctx) : false;
     }
     case "IFERROR": {
       const v = scalarOr(evalNode(args[0] ?? { t: "missing" }, ctx));
@@ -1365,7 +1449,7 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
       if (isError(i)) return i;
       const k = Math.trunc(i);
       if (k < 1 || k >= args.length) return err("#VALUE!");
-      return scalarOr(evalNode(args[k]!, ctx));
+      return evalNode(args[k]!, ctx);
     }
     case "AND":
     case "OR":

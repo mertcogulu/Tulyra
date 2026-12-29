@@ -60,9 +60,12 @@ describe("what rules allow", () => {
     expect(listItems(cells, new Calculator(cells), 0, 0, 0)).toEqual(["Red", "green", "2"]);
     expect([ok(cells, "RED"), ok(cells, "2"), ok(cells, "blue")]).toEqual([true, true, false]);
     // Worked out by a function: not known here, so nothing is refused.
-    const other = book({ formulas: ['=INDIRECT("L!A1")'] });
+    const other = book({ formulas: ["=UNIQUE(L!A1:A3)"] });
     expect(listItems(other, new Calculator(other), 0, 0, 0)).toBeNull();
     expect(ok(other, "x")).toBe(true);
+    const found = book({ formulas: ['=OFFSET(INDIRECT("L!A1"),0,0,COUNTA(L!$A:$A)-1)'] });
+    expect(listItems(found, new Calculator(found), 0, 0, 0)).toEqual(["Red", "green"]);
+    expect(ok(found, "2")).toBe(false);
   });
 
   it("limits, dates, lengths and formulas", () => {
