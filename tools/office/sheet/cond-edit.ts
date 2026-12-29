@@ -4,9 +4,10 @@ import type { CellStyle } from "../cell-style";
 import type { MergedRange } from "../merges";
 import { isoToSerial, asNumber } from "../xlsx";
 import { cellName, parseFormula, usesNames } from "./formula";
+import { DEFAULT_ICONS, ICON_SETS, knownIcons } from "./icons";
 import type { EditBook, EditSheet } from "./model";
 
-export const CONDITIONS = ["greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual", "equal", "notEqual", "between", "notBetween", "contains", "notContains", "duplicate", "unique", "top", "bottom", "above", "below", "blank", "notBlank", "formula", "scale", "bar"] as const;
+export const CONDITIONS = ["greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual", "equal", "notEqual", "between", "notBetween", "contains", "notContains", "duplicate", "unique", "top", "bottom", "above", "below", "blank", "notBlank", "formula", "scale", "bar", "icons"] as const;
 export type Condition = (typeof CONDITIONS)[number];
 
 /** Looks offered for cells a rule applies to, as Excel offers them. */
@@ -26,20 +27,23 @@ export const COND_SCALES: Record<string, string[]> = {
   whiteBlue: ["FFFFFF", "5A8AC6"],
 };
 export const COND_BARS: Record<string, string> = { blue: "638EC6", green: "63C384", red: "FF555A", orange: "FFB628", purple: "D6007B" };
+/** Icon sets offered; others are kept as they came. */
+export const COND_ICONS: Record<string, string> = Object.fromEntries(["3Arrows", "3TrafficLights1", "3Signs", "3Symbols", "3Flags", "5Arrows", "5Rating", "5Quarters"].map((k) => [k, k]));
+const ICON_STEPS: Record<number, number[]> = { 3: [0, 33, 67], 4: [0, 25, 50, 75], 5: [0, 20, 40, 60, 80] };
 
 export interface CondDraft {
   range: string;
   condition: Condition;
   a: string;
   b: string;
-  /** A key of the looks, scales or bars above, or "own" for the one the rule came with. */
+  /** A key of the looks, scales, bars or icons above, or "own" for the one the rule came with. */
   look: string;
 }
 export type CondProblem = "range" | "value" | "formula" | "rank";
 
-export const wantsLook = (c: Condition) => (c === "scale" ? COND_SCALES : c === "bar" ? COND_BARS : COND_LOOKS);
+export const wantsLook = (c: Condition) => (c === "scale" ? COND_SCALES : c === "bar" ? COND_BARS : c === "icons" ? COND_ICONS : COND_LOOKS);
 /** How many values a condition takes. */
-export const valuesOf = (c: Condition) => (c === "between" || c === "notBetween" ? 2 : ["duplicate", "unique", "above", "below", "blank", "notBlank", "scale", "bar"].includes(c) ? 0 : 1);
+export const valuesOf = (c: Condition) => (c === "between" || c === "notBetween" ? 2 : ["duplicate", "unique", "above", "below", "blank", "notBlank", "scale", "bar", "icons"].includes(c) ? 0 : 1);
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
@@ -102,6 +106,11 @@ export function ruleOf(d: CondDraft, from?: CondRule): CondRule | CondProblem {
     const steps: CondStep[] = colors.length === 3 ? [{ type: "min" }, { type: "percentile", val: "50" }, { type: "max" }] : [{ type: "min" }, { type: "max" }];
     return { ...base, type: "colorScale", ...(own ?? { steps, colors }) };
   }
+  if (c === "icons") {
+    if (d.look === "own" && from?.type === "iconSet") return { ...from, ranges };
+    const set = COND_ICONS[d.look] ?? DEFAULT_ICONS;
+    return { ...base, type: "iconSet", attrs: { iconSet: set }, steps: ICON_STEPS[ICON_SETS[set]!]!.map((n) => ({ type: "percent", val: String(n) })), colors: [] };
+  }
   const look = d.look === "own" ? from?.look : (COND_LOOKS[d.look] ?? COND_LOOKS.red);
   const styled = { ...base, ...(look ? { look } : {}) };
   const { row, col } = anchorOf(ranges);
@@ -149,15 +158,15 @@ export function ruleOf(d: CondDraft, from?: CondRule): CondRule | CondProblem {
 export function draftOf(rule: CondRule): CondDraft | null {
   const { attrs, type } = rule;
   const yes = (a: string | undefined) => a === "1" || a === "true";
-  const looks = type === "colorScale" ? COND_SCALES : type === "dataBar" ? COND_BARS : COND_LOOKS;
-  const mine = type === "colorScale" ? rule.colors : type === "dataBar" ? rule.colors?.[0] : rule.look;
+  const looks = type === "colorScale" ? COND_SCALES : type === "dataBar" ? COND_BARS : type === "iconSet" ? COND_ICONS : COND_LOOKS;
+  const mine = type === "colorScale" ? rule.colors : type === "dataBar" ? rule.colors?.[0] : type === "iconSet" ? (rule.attrs.iconSet ?? DEFAULT_ICONS) : rule.look;
   const make = (condition: Condition, a = "", b = ""): CondDraft => {
     const d = { range: rangesText(rule.ranges), condition, a, b, look: "own" };
     const key = Object.keys(looks).find((k) => same(looks[k], mine));
     // The rule has a look of the list only when it would come out the same with it.
     if (!key) return d;
     const again = ruleOf({ ...d, look: key }, rule);
-    return typeof again !== "string" && same(again.steps, rule.steps) && !rule.hideValue ? { ...d, look: key } : d;
+    return typeof again !== "string" && same(again.steps, rule.steps) && !rule.hideValue && !yes(attrs.reverse) ? { ...d, look: key } : d;
   };
   switch (type) {
     case "cellIs": {
@@ -185,6 +194,8 @@ export function draftOf(rule: CondRule): CondDraft | null {
       return make("scale");
     case "dataBar":
       return make("bar");
+    case "iconSet":
+      return knownIcons(attrs.iconSet, rule.steps?.length ?? 0) ? make("icons") : null;
     default:
       return null;
   }
