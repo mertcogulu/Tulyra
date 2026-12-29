@@ -8,6 +8,7 @@ import { borderCss, parseBorder, type Edge } from "../cell-border";
 import { LINK_COLOR, type CellStyle } from "../cell-style";
 import { widthToPx } from "../col-width";
 import { mergeIndex } from "../merges";
+import { Conditional } from "./conditional";
 import { formatNumber } from "../num-format";
 import { textWidth, type PageSetup } from "../page-setup";
 import { heightToPx } from "../row-height";
@@ -133,7 +134,8 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
   const { scale, pages } = columnPages(cols.map(colPx), room);
   const px = (n: number) => `${Math.round(n * scale * 100) / 100}px`;
   const mergeOf = mergeIndex(s.merges);
-  const styleOf = (r: number, c: number): CellStyle | undefined => s.styles?.[r]?.[c];
+  const cond = new Conditional(book, calc, sheet);
+  const styleOf = (r: number, c: number): CellStyle | undefined => cond.over(s.styles?.[r]?.[c], r, c);
 
   // Grid lines crossed by spilled text, as "row,column" of the cell to the left of each.
   const crossed = new Set<string>();
@@ -199,6 +201,9 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
       else spills = !st?.wrap && !m;
     }
     if (st?.align) align = st.align;
+    const rule = cond.at(vr, vc);
+    if (rule?.hideValue) text = "";
+    const bar = rule?.bar && `background-image:linear-gradient(#${rule.bar.color},#${rule.bar.color});background-repeat:no-repeat;background-size:${Math.round(rule.bar.share * 1000) / 10}% 100%;`;
     color ??= st?.color ?? (st?.link ? LINK_COLOR : undefined);
     // Unwrapped text goes on over the empty cells beside it, as on screen.
     const at = part.indexOf(c);
@@ -217,6 +222,7 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
     const lines = [(st?.underline || st?.link) && "underline", st?.strike && "line-through"].filter(Boolean).join(" ");
     const css =
       (st?.fill ? `background:#${st.fill};` : "") +
+      (bar ?? "") +
       edgeCss(r, c, "borderTop") +
       edgeCss(lastR, c, "borderBottom") +
       edgeCss(r, c, "borderLeft") +

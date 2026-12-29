@@ -107,22 +107,26 @@ export function growToMerges<T extends MergedRange>(box: T, merges: MergedRange[
  */
 export function shiftMerges(merges: MergedRange[] | undefined, axis: "row" | "col", at: number, count: number): MergedRange[] | undefined {
   if (!merges?.length || count === 0) return merges;
-  const out: MergedRange[] = [];
-  for (const m of merges) {
-    const [start, end] = axis === "row" ? [m.top, m.bottom] : [m.left, m.right];
-    let s = start;
-    let e = end;
-    if (count > 0) {
-      if (start >= at) [s, e] = [start + count, end + count];
-      else if (end >= at) e = end + count;
-    } else {
-      const gone = -count;
-      s = start < at ? start : start >= at + gone ? start - gone : at;
-      e = end < at ? end : end >= at + gone ? end - gone : at - 1;
-      if (e < s) continue;
-    }
-    const next = axis === "row" ? ordered(s, m.left, e, m.right) : ordered(m.top, s, m.bottom, e);
-    if (next) out.push(next);
-  }
+  const out = merges.flatMap((m) => {
+    const s = shiftBox(m, axis, at, count);
+    return (s && ordered(s.top, s.left, s.bottom, s.right)) ?? [];
+  });
   return out.length ? out : undefined;
+}
+
+/** One range, of one cell too, after the same change; null when all of it is deleted. */
+export function shiftBox(m: MergedRange, axis: "row" | "col", at: number, count: number): MergedRange | null {
+  const [start, end] = axis === "row" ? [m.top, m.bottom] : [m.left, m.right];
+  let s = start;
+  let e = end;
+  if (count > 0) {
+    if (start >= at) [s, e] = [start + count, end + count];
+    else if (end >= at) e = end + count;
+  } else {
+    const gone = -count;
+    s = start < at ? start : start >= at + gone ? start - gone : at;
+    e = end < at ? end : end >= at + gone ? end - gone : at - 1;
+    if (e < s) return null;
+  }
+  return axis === "row" ? { ...m, top: s, bottom: e } : { ...m, left: s, right: e };
 }

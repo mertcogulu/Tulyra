@@ -1278,4 +1278,40 @@ test.describe("Spreadsheet editor", () => {
     expect(await copy.locator("td div").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   });
 
+  test("shows, follows and saves conditional formatting", async ({ page }) => {
+    const box = (top: number, left: number, bottom: number, right: number) => ({ top, left, bottom, right });
+    const file = writeXlsx(
+      [
+        {
+          name: "Marks",
+          rows: [["Score", "Done"], ["3", "10"], ["8", "20"], ["", ""]],
+          conditional: [
+            { type: "cellIs", attrs: { operator: "greaterThan" }, ranges: [box(1, 0, 3, 0)], formulas: ["=5"], look: { fill: "FFC7CE", color: "9C0006", bold: true } },
+            { type: "dataBar", attrs: {}, ranges: [box(1, 1, 3, 1)], formulas: [], steps: [{ type: "min" }, { type: "max" }], colors: ["638EC6"] },
+          ],
+        },
+      ],
+      { numbers: true, header: false },
+    );
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await page.getByTestId("file-input").setInputFiles({ name: "marks.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(file) });
+    const grid = page.getByTestId("sheet-grid");
+    await expect(grid.locator("[data-fill]")).toHaveCount(1);
+    await expect(grid.locator('[data-fill="A3"]')).toHaveCSS("background-color", "rgb(255, 199, 206)");
+    await expect(grid.locator('[data-cell="A3"]')).toHaveCSS("color", "rgb(156, 0, 6)");
+    const width = async (cell: string) => (await grid.locator(`[data-bar="${cell}"]`).boundingBox())!.width;
+    expect((await width("B3")) / (await width("B2"))).toBeCloseTo(9, 0);
+
+    // The rules follow what is typed.
+    await clickCell(page, "A4");
+    await page.keyboard.type("6");
+    await page.keyboard.press("Enter");
+    await expect(grid.locator("[data-fill]")).toHaveCount(2);
+    await expect(page.getByTestId("sheet-conditional-note")).toHaveCount(0);
+    const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "marks.xlsx")).path)), { styles: true, conditional: true }).sheets[0]!;
+    expect(saved.rows[3]![0]).toBe("6");
+    expect(saved.conditional).toMatchObject([{ type: "cellIs", formulas: ["=5"], look: { fill: "FFC7CE", color: "9C0006", bold: true } }, { type: "dataBar", colors: ["638EC6"] }]);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    await expect(page.getByTestId("sheet-conditional-note")).toBeVisible();
+  });
 });
