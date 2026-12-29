@@ -22797,7 +22797,7 @@
         },
         {
           "q": "Can I print a sheet or save it as a PDF?",
-          "a": "Yes. Choose this sheet, the selected cells or all sheets, the paper and its orientation, and Print or save as PDF (or press Ctrl+P in the editor); for a PDF, choose “Save as PDF” as the printer. Wide sheets are made smaller to fit the paper, frozen rows repeat on every page, and hidden rows and columns are left out. Nothing is uploaded. Paper, orientation, margins, size, grid lines, the print area and the rows and columns repeated on each page are read from XLSX, ODS and XLS files and saved in them. Page headers and footers aren’t printed here; XLSX and XLS files keep them, ODS files don’t."
+          "a": "Yes. Choose this sheet, the selected cells or all sheets, the paper and its orientation, and Print or save as PDF (or press Ctrl+P in the editor); for a PDF, choose “Save as PDF” as the printer. Wide sheets are made smaller to fit the paper, frozen rows repeat on every page, and hidden rows and columns are left out. Nothing is uploaded. Paper, orientation, margins, size, grid lines, the print area and the rows and columns repeated on each page are read from XLSX, ODS and XLS files and saved in them. So are page headers and footers, with page numbers, the date and the names of the file and sheet; Chrome and Edge print them, while some other browsers don’t."
         },
         {
           "q": "Can a cell have a drop-down list?",
@@ -23199,8 +23199,7 @@
         "printTitles": "Rows to repeat",
         "printTitlesBad": "Enter row numbers such as 1 or 1:2.",
         "pageNote": "Print settings aren’t kept in .csv files.",
-        "pageNoteOds": "Page headers and footers aren’t kept in .ods files; .xlsx keeps them.",
-        "pageNoteXls": "Separate headers and footers for the first or even pages are kept only in .xlsx files.",
+        "pageNoteXls": "Headers and footers for the first or even pages can’t be saved in .xls files: every page gets the same ones.",
         "printTitleCols": "Columns to repeat",
         "printTitleColsBad": "Enter columns such as A or A:B.",
         "printSize": "Size",
@@ -23261,7 +23260,18 @@
         "dupFound": "Rows that repeat one above them: {count} of {total}",
         "dupNone": "No rows repeat another.",
         "dupNoColumn": "Tick at least one column.",
-        "dupRemove": "Remove duplicates"
+        "dupRemove": "Remove duplicates",
+        "running": "Header, footer and page numbers",
+        "skipFirst": "Not on the first page",
+        "addPageNumbers": "Add page numbers",
+        "header_left": "Header, left",
+        "header_center": "Header, centre",
+        "header_right": "Header, right",
+        "footer_left": "Footer, left",
+        "footer_center": "Footer, centre",
+        "footer_right": "Footer, right",
+        "runningOwnFirst": "The first page has its own text",
+        "runningHelp": "{page} stands for the page’s number, {pages} for the number of pages, {date} and {time} for when it is printed, {file} for the file’s name and {sheet} for the sheet’s. Saved in XLSX, ODS and XLS files. Chrome and Edge print them; some other browsers don’t. When all sheets are printed, those of the sheet you are on are used."
       }
     },
     "presentation-editor": {

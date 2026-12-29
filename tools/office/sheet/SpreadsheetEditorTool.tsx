@@ -103,6 +103,8 @@ import { FilterPanel } from "./FilterPanel";
 import { goodName, nameFormula, removeName, setName, type DefinedName } from "./names";
 import { NamesPanel } from "./NamesPanel";
 import { PrintArea } from "./PrintArea";
+import { RunningFields } from "./RunningFields";
+import { ownFirst, sheetRunningCss } from "../sheet-running";
 import type { SheetPage } from "../sheet-page";
 import { continueSeries } from "./series";
 import { ICON_SETS } from "./icons";
@@ -316,6 +318,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [printNote, setPrintNote] = useState<string | null>(null);
   // The tables to print, attached to <body> as the only thing printed until printing ends.
   const [printHtml, setPrintHtml] = useState<string | null>(null);
+  const [printRunning, setPrintRunning] = useState({ boxes: "", rules: "" });
   const printRef = useRef<() => void>(() => undefined);
   const [sorting, setSorting] = useState<{ range: Range; header: boolean; keys: SortKey[] } | null>(null);
   /** The range whose repeated rows are looked for. */
@@ -1723,10 +1726,23 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       if (e instanceof PrintTooLarge) return tooLarge();
       throw e;
     }
+    // The sheet shown gives the header and footer of the whole job, as it does the paper.
+    const now = new Date();
+    const running = sheetRunningCss(
+      sheetPage?.running,
+      {
+        date: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(now),
+        time: new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(now),
+        file: fileName || ui.defaultName!,
+        sheet: areas.every((a) => a.sheet === sheet) ? book.sheets[sheet]!.name : "",
+      },
+      "9pt sans-serif",
+    );
     // The copy is in the page before the print dialog opens, and goes when printing ends.
     flushSync(() => {
       setPrintNote(null);
       setPrintHtml(html);
+      setPrintRunning(running);
     });
     window.addEventListener("afterprint", () => setPrintHtml(null), { once: true });
     window.print();
@@ -3621,9 +3637,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             onRows={(rows) => changePage({ titleRows: rows ?? undefined })}
             onCols={(cols) => changePage({ titleCols: cols ?? undefined })}
           />
-          {book.sheets.some((s) => (saveFormat === "csv" ? s.page : saveFormat === "ods" ? s.page?.running : saveFormat === "xls" && s.page?.running?.parts.some(([k]) => !k.startsWith("odd")))) && (
+          <RunningFields key={`running${sheet}`} ui={ui} running={sheetPage?.running} onChange={(running) => changePage({ running })} />
+          {book.sheets.some((s) => (saveFormat === "csv" ? s.page : saveFormat === "xls" && (ownFirst(s.page?.running) || s.page?.running?.parts.some(([k]) => !k.startsWith("odd"))))) && (
             <p className="text-muted text-xs" data-testid="sheet-page-note">
-              {saveFormat === "ods" ? ui.pageNoteOds : saveFormat === "xls" ? ui.pageNoteXls : ui.pageNote}
+              {saveFormat === "xls" ? ui.pageNoteXls : ui.pageNote}
             </p>
           )}
           <p className="text-danger text-sm empty:hidden" role="status" data-testid="sheet-print-note">
@@ -3634,7 +3651,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         {printHtml !== null &&
           createPortal(
             <div data-print-root="" data-testid="sheet-print-copy">
-              <style>{`@page{size:${mm(printPage.width)}mm ${mm(printPage.height)}mm;margin:${mm(printPage.top)}mm ${mm(printPage.right)}mm ${mm(printPage.bottom)}mm ${mm(printPage.left)}mm}`}</style>
+              <style>{`@page{size:${mm(printPage.width)}mm ${mm(printPage.height)}mm;margin:${mm(printPage.top)}mm ${mm(printPage.right)}mm ${mm(printPage.bottom)}mm ${mm(printPage.left)}mm${printRunning.boxes && `;${printRunning.boxes}`}}${printRunning.rules}`}</style>
               <div className="sheet-paper sheet-print" dangerouslySetInnerHTML={{ __html: printHtml }} />
             </div>,
             document.body,

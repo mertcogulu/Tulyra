@@ -1,6 +1,6 @@
 /**
  * How a sheet is printed, as spreadsheets store it: paper, direction, the cells to print, rows repeated on each
- * page. What isn't used here (scale, headers and footers) is kept for the file. XLSX parts, own code.
+ * page, headers and footers (sheet-running.ts). XLSX parts, own code.
  */
 import { rangeRef, shiftBox, type MergedRange } from "./merges";
 import type { PaperName } from "./page-setup";
@@ -21,7 +21,7 @@ export interface SheetPage {
   /** Percent, or pages across and down to fit on (0: as many as needed). */
   scale?: number;
   fit?: { wide: number; tall: number };
-  /** Headers and footers as the file has them. */
+  /** Headers and footers with their codes, as Excel has them. */
   running?: { attrs: Record<string, string>; parts: [string, string][] };
 }
 

@@ -4074,7 +4074,7 @@ files (`tools/office/sheet-page.ts`) and used when printing.
 The settings of D-221 are also read from and saved in ODS files (`tools/office/odf-page.ts`), and kept when converting
 between XLSX and ODS: page styles for paper, orientation, margins, grid lines and scale; print ranges; header rows and columns.
 
-- Room that a shown page header or footer takes counts as margin. Their texts are not read or written; XLSX keeps its own.
+- Room that a shown page header or footer takes counts as margin. Their texts followed in D-236.
 - Repeated lines more than 100 past the data are left out, since ODS needs every line before them written.
 - LibreOffice's source confirms the attributes for scale, grid, orientation and, for D-220, `table:tab-color`. The spelling
   of `scale-to-X`/`scale-to-Y` and the form of print ranges were not seen in it. Files were not opened in LibreOffice.
@@ -4202,3 +4202,14 @@ first stays, the rows below move up within the range, and cells beside it stay. 
 - Calculated values are compared, texts without regard to case. A number and the same digits as text differ; empty cells are equal.
 - Rows move as in sorting: with their formatting, and formulas as if copied. Merged cells in the range prevent it.
 - This panel and the one for sorting close when another sheet or file is shown: before, sorting went on with the same cells there.
+
+## D-236 — Page headers and footers of sheets (2026-12-29)
+A sheet's page header and footer can be edited in the spreadsheet editor, are printed, and are read from and saved in ODS files too
+(`tools/office/sheet-running.ts`). Before, XLSX and XLS files only kept theirs unseen.
+
+- Each has three parts, as in documents (D-191), with `{page}`, `{pages}`, `{date}`, `{time}`, `{file}` and `{sheet}` for Excel's
+  codes. Formatting and pictures stay in the file until the text of their part is changed. Texts are cut at Excel's 255 characters.
+- Printed as CSS margin boxes, which Chrome and Edge draw, without the formatting. First and even pages of their own are printed
+  and kept; the editor can only leave out the first page. For all sheets, those of the sheet shown are printed, without its name.
+- In ODS they are master pages with regions, `header-left` and `header-first`; formatting is lost there. They start at the page's
+  margin, so the cells stay where they were. XLS files have one for all pages.

@@ -1299,6 +1299,44 @@ test.describe("Spreadsheet editor", () => {
     expect(await copy.locator("td div").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   });
 
+  test("edits, prints and saves page headers and footers", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.print = () => {};
+    });
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const running = { attrs: {}, parts: [["oddHeader", '&L&"Arial,Bold"Tom && Co&R&D']] as [string, string][] };
+    const file = writeXlsx([{ name: "S", rows: [["a"], ["b"]], page: { running } }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "run.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(file) });
+    await page.getByTestId("sheet-running").locator("summary").click();
+    await expect(page.getByTestId("sheet-header-left")).toHaveValue("Tom & Co");
+    await expect(page.getByTestId("sheet-header-right")).toHaveValue("{date}");
+    await page.getByTestId("sheet-header-center").fill("{sheet} of {file}");
+    await page.getByTestId("sheet-header-center").press("Enter");
+    await expect(page.getByTestId("sheet-header-center")).toBeFocused();
+    await page.getByTestId("sheet-page-numbers").click();
+    await expect(page.getByTestId("sheet-footer-center")).toHaveValue("{page} / {pages}");
+    await page.getByTestId("sheet-skip-first").check();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByTestId("sheet-print").click();
+    const css = await page.getByTestId("sheet-print-copy").locator("style").textContent();
+    expect(css).toContain('@top-center{content:"S of run.xlsx"');
+    expect(css).toContain('@bottom-center{content:counter(page) " / " counter(pages)');
+    expect(css).toContain("@page:first{@top-left{content:none}");
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    // The part that wasn't changed keeps its formatting.
+    const want = { attrs: { differentFirst: "1" }, parts: [["oddHeader", '&L&"Arial,Bold"Tom && Co&C&A of &F&R&D'], ["oddFooter", "&C&P / &N"]] };
+    expect(readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "run.xlsx")).path)), { page: true }).sheets[0]!.page!.running).toEqual(want);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    const ods = readOds(new Uint8Array(readFileSync((await downloadResult(page, "run.ods")).path)), { page: true }).sheets[0]!.page!.running;
+    expect(ods).toEqual({ ...want, parts: [["oddHeader", "&LTom && Co&C&A of &F&R&D"], want.parts[1]] });
+    await page.getByTestId("sheet-format").selectOption("xls");
+    await expect(page.getByTestId("sheet-page-note")).toContainText(".xls");
+    await page.getByTestId("sheet-undo").click();
+    await expect(page.getByTestId("sheet-skip-first")).not.toBeChecked();
+    await expect(page.getByTestId("sheet-page-note")).toHaveCount(0);
+  });
+
   test("prints with a file's settings and saves changed ones", async ({ page }) => {
     await page.addInitScript(() => {
       window.print = () => {};

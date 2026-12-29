@@ -5,7 +5,7 @@
  * "14:30:00", booleans as TRUE/FALSE and text as is. Formulas are read as
  * their last calculated values. Own code.
  */
-import { odfPages, pageLayoutXml, printRangesXml, readOdfPage, withHeaderLines } from "./odf-page";
+import { odfPages, pageLayoutXml, printRangesXml, readOdfPage, runningXml, withHeaderLines } from "./odf-page";
 import type { SheetPage } from "./sheet-page";
 import { firstShown, tidyStates } from "./tabs";
 import { inlineNames, keptNames, type DefinedName } from "./sheet/names";
@@ -576,14 +576,16 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const colStyles = new Map<string, string>();
   const hides = sheets.some((s) => !s.state);
   const tabStyles = new Map<string, string>();
-  /** Page layouts by their properties, with their numbers. */
-  const layouts = new Map<string, number>();
+  /** Page styles by what they say, with their numbers. */
+  const layouts = new Map<string, { n: number; props: string; styles: string; texts: string }>();
   const tabStyle = (s: Sheet) => {
     const hidden = hides && !!s.state;
     const layout = s.page ? pageLayoutXml(s.page) : "";
     if (!hidden && !s.tabColor && !layout) return "";
-    if (layout && !layouts.has(layout)) layouts.set(layout, layouts.size + 1);
-    const props = `${layout ? ` style:master-page-name="Page${layouts.get(layout)!}"` : ""}><style:table-properties table:display="${!hidden}"${s.tabColor ? ` table:tab-color="#${s.tabColor.toLowerCase()}"` : ""}`;
+    const running = layout ? runningXml(s.page!, esc) : { styles: "", texts: "" };
+    const key = layout + running.styles + running.texts;
+    if (layout && !layouts.has(key)) layouts.set(key, { n: layouts.size + 1, props: layout, ...running });
+    const props = `${layout ? ` style:master-page-name="Page${layouts.get(key)!.n}"` : ""}><style:table-properties table:display="${!hidden}"${s.tabColor ? ` table:tab-color="#${s.tabColor.toLowerCase()}"` : ""}`;
     if (!tabStyles.has(props)) tabStyles.set(props, `ta${tabStyles.size + 1}`);
     return ` table:style-name="${tabStyles.get(props)!}"`;
   };
@@ -839,7 +841,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const content = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content ${NS}>${faceDecls}<office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${entryRules.length ? `<table:content-validations>${entryRules.join("")}</table:content-validations>` : ""}${tables}${o.names?.length ? `<table:named-expressions>${o.names.map((x) => odfNameXml(x, sheets[0]!.name, esc)).join("")}</table:named-expressions>` : ""}${filterRanges.length ? `<table:database-ranges>${filterRanges.join("")}</table:database-ranges>` : ""}</office:spreadsheet></office:body></office:document-content>`;
   const pageStyles = layouts.size
-    ? `<office:automatic-styles>${[...layouts].map(([props, n]) => `<style:page-layout style:name="pm${n}"><style:page-layout-properties${props}/></style:page-layout>`).join("")}</office:automatic-styles><office:master-styles>${[...layouts.values()].map((n) => `<style:master-page style:name="Page${n}" style:page-layout-name="pm${n}"><style:header style:display="false"/><style:footer style:display="false"/></style:master-page>`).join("")}</office:master-styles>`
+    ? `<office:automatic-styles>${[...layouts.values()].map((l) => `<style:page-layout style:name="pm${l.n}"><style:page-layout-properties${l.props}/>${l.styles}</style:page-layout>`).join("")}</office:automatic-styles><office:master-styles>${[...layouts.values()].map((l) => `<style:master-page style:name="Page${l.n}" style:page-layout-name="pm${l.n}">${l.texts}</style:master-page>`).join("")}</office:master-styles>`
     : "";
   const styles = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles ${NS}><office:styles><style:default-style style:family="table-cell"><style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/></style:default-style><style:style style:name="Default" style:family="table-cell"/>${[...ruleLooks.values()].map((r) => r.xml).join("")}</office:styles>${pageStyles}</office:document-styles>`;
