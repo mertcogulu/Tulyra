@@ -109,7 +109,7 @@ import { EntryPanel } from "./EntryPanel";
 import type { Validation } from "../validation";
 import { allows, entryDraft, listItems, MAX_OFFERED, setValidation, takesTwo, validationAt } from "./validate";
 import { rangesText, setRules } from "./cond-edit";
-import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
+import { MAX_PRINT_CELLS, printArea, printedCells, PrintTooLarge, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
 import { firstShown } from "../tabs";
 import { addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, ruledSheets, valueSheets, xlsxSheets } from "./model";
@@ -1642,11 +1642,20 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       }
     }
     const count = areas.reduce((n, a) => n + printedCells(book, a.sheet, a.range), 0);
-    if (!count || count > MAX_PRINT_CELLS) {
-      setPrintNote(count ? format(ui.printTooLarge!, { max: nf.format(MAX_PRINT_CELLS) }) : ui.printEmpty!);
+    const tooLarge = () => setPrintNote(format(ui.printTooLarge!, { max: nf.format(MAX_PRINT_CELLS) }));
+    if (count > MAX_PRINT_CELLS) return tooLarge();
+    if (!count) {
+      setPrintNote(ui.printEmpty!);
       return;
     }
-    const html = areas.flatMap((a) => sheetToPrintHtml(book, calc, a.sheet, a.range, { page: printPage, locale, gridLines: !!sheetPage?.gridLines, textPx: spillPx(a.sheet) })).join("");
+    const budget = { cells: MAX_PRINT_CELLS };
+    let html: string;
+    try {
+      html = areas.flatMap((a) => sheetToPrintHtml(book, calc, a.sheet, a.range, { page: printPage, locale, gridLines: !!sheetPage?.gridLines, textPx: spillPx(a.sheet), budget })).join("");
+    } catch (e) {
+      if (e instanceof PrintTooLarge) return tooLarge();
+      throw e;
+    }
     // The copy is in the page before the print dialog opens, and goes when printing ends.
     flushSync(() => {
       setPrintNote(null);

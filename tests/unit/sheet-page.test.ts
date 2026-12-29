@@ -2,7 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { parseCols, parseRows, type SheetPage } from "../../tools/office/sheet-page";
 import { bookFromSheets, Calculator, insertDelete, setSheetPage, xlsxSheets, type EditBook } from "../../tools/office/sheet/model";
-import { columnPages, fitScale, sheetToPrintHtml } from "../../tools/office/sheet/print";
+import { columnPages, fitScale, PrintTooLarge, sheetToPrintHtml } from "../../tools/office/sheet/print";
 import { DEFAULT_PAGE } from "../../tools/office/page-setup";
 import { readXlsx, writeXlsx } from "../../tools/office/xlsx";
 
@@ -99,5 +99,19 @@ describe("print settings of sheets", () => {
     expect(all.length).toBeGreaterThan(1);
     expect(all.every((t) => t[0] === "c0")).toBe(true);
     expect(["c0", ...all.flatMap((t) => t.slice(1))]).toEqual(cells[0]);
+  });
+
+  it("count repeated cells before laying them out", () => {
+    // Narrow columns repeated on the page of each of many wide ones.
+    const cols = 2000;
+    const book: EditBook = { sheets: [{ name: "S", cells: [Array(cols).fill("x")], widths: Array.from({ length: cols }, (_, c) => (c < 60 ? 0.1 : 200)), page: { titleCols: [0, 59] } }] };
+    const print = (budget?: { cells: number }) => sheetToPrintHtml(book, new Calculator(book), 0, box(0, 0, 0, cols - 1), { page: DEFAULT_PAGE, locale: "en", gridLines: false, ...(budget ? { budget } : {}) });
+    expect(() => print()).toThrow(PrintTooLarge);
+    // What one sheet takes is gone for the next.
+    const small: EditBook = { sheets: [{ name: "S", cells: [["a", "b"], ["c", "d"]] }] };
+    const budget = { cells: 7 };
+    const two = () => sheetToPrintHtml(small, new Calculator(small), 0, box(0, 0, 1, 1), { page: DEFAULT_PAGE, locale: "en", gridLines: false, budget });
+    expect([two().length, budget.cells]).toEqual([1, 3]);
+    expect(two).toThrow(PrintTooLarge);
   });
 });

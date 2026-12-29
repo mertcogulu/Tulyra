@@ -35,7 +35,12 @@ export interface PrintRange {
   bottom: number;
   right: number;
 }
+/** More cells than can be laid out at once, with those repeated on each page. */
+export class PrintTooLarge extends Error {}
+
 export interface PrintOptions {
+  /** How many cells may still be laid out, taken from as sheets are (MAX_PRINT_CELLS for one alone). */
+  budget?: { cells: number };
   page: PageSetup;
   locale: string;
   /** Lines around every cell; without them only the cells' own borders are printed. */
@@ -284,8 +289,14 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
     return `<td${span} style="${css}">${icon}${inner}</td>`;
   };
 
+  // Repeated columns count on every page they are on, and all of it before anything is laid out.
+  const again = repeats(sideW, scale, room) ? side.length : 0;
+  const budget = o.budget ?? { cells: MAX_PRINT_CELLS };
+  budget.cells -= (cols.length + (pages.length - 1) * again) * rows.length;
+  if (budget.cells < 0) throw new PrintTooLarge();
+
   return pages.map(([a, z]) => {
-    const part = a > 0 && repeats(sideW, scale, room) ? [...side.filter((c) => c < cols[a]!), ...cols.slice(a, z + 1)] : cols.slice(a, z + 1);
+    const part = a > 0 && again ? [...side.filter((c) => c < cols[a]!), ...cols.slice(a, z + 1)] : cols.slice(a, z + 1);
     const width = part.reduce((w, c) => w + colPx(c), 0);
     const lines = (list: number[]) => list.map((r) => `<tr style="height:${px(rowPx(r))}">${part.map((c) => cell(r, c, part, list)).join("")}</tr>`).join("");
     return (

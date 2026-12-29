@@ -4097,4 +4097,5 @@ can be set: automatic, all columns on a page, one page, or a percent.
   tell it apart from 100%, so a file set to 100% prints this way too.
 - Fitting looks for the largest whole percent from 10 to 100 at which the lines take the pages asked for. The browser breaks
   the rows itself, so a sheet with rows taller than set may still go over.
-- Rows or columns that would fill over a third of the page aren't repeated.
+- Rows or columns that would fill over a third of the page aren't repeated. Those that are count towards the limit of
+  100,000 printed cells on every page, before anything is laid out: a file could otherwise ask for millions.
