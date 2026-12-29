@@ -10,7 +10,7 @@ const u32 = (d: Uint8Array, o: number) => (u16(d, o) | (u16(d, o + 2) << 16)) >>
 export const XLS_ERRORS: Record<number, string> = { 0x00: "#NULL!", 0x07: "#DIV/0!", 0x0f: "#VALUE!", 0x17: "#REF!", 0x1d: "#NAME?", 0x24: "#NUM!", 0x2a: "#N/A" };
 
 /** Functions by number; a digit after the name is how many arguments the short token (tFunc) takes. */
-const FUNCTIONS: Record<number, string> = Object.fromEntries(
+export const FUNCTIONS: Record<number, string> = Object.fromEntries(
   `0 COUNT,1 IF,2 ISNA 1,3 ISERROR 1,4 SUM,5 AVERAGE,6 MIN,7 MAX,8 ROW,9 COLUMN,10 NA 0,11 NPV,12 STDEV,13 DOLLAR,14 FIXED,15 SIN 1,16 COS 1,17 TAN 1,18 ATAN 1,19 PI 0,
 20 SQRT 1,21 EXP 1,22 LN 1,23 LOG10 1,24 ABS 1,25 INT 1,26 SIGN 1,27 ROUND 2,28 LOOKUP,29 INDEX,30 REPT 2,31 MID 3,32 LEN 1,33 VALUE 1,34 TRUE 0,35 FALSE 0,36 AND,37 OR,38 NOT 1,39 MOD 2,
 40 DCOUNT 3,41 DSUM 3,42 DAVERAGE 3,43 DMIN 3,44 DMAX 3,45 DSTDEV 3,46 VAR,47 DVAR 3,48 TEXT 2,49 LINEST,50 TREND,51 LOGEST,52 GROWTH,56 PV,57 FV,58 NPER,59 PMT,60 RATE,61 MIRR 3,62 IRR,63 RAND 0,

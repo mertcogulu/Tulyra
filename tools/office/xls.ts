@@ -7,7 +7,9 @@
  * written. Formulas give their last calculated values (the stored result), and with `formulas` their text too.
  */
 import type { SheetPage } from "./sheet-page";
-import { pageRecords, printNameRecords, readPrintName, XlsPage } from "./xls-page";
+import { xlsErrorCode, xlsTokens } from "./xls-formula-write";
+import type { Node } from "./sheet/formula";
+import { linkRecords, pageRecords, printNameRecords, readPrintName, XlsPage } from "./xls-page";
 import { firstShown, tidyStates } from "./tabs";
 import { INDEXED_COLORS, linkLook, tidyLink, tidyStyle, tidyStyles, withLink, withNotes, type StyleGrid } from "./cell-style";
 import { roundWidth, tidyWidths } from "./col-width";
@@ -526,6 +528,8 @@ export interface WriteXlsOptions {
   header: boolean;
   /** Also write the sheets' formatting: looks, number formats, links, merged cells, sizes, hidden lines, frozen panes and the conditional formatting that fits (not notes). */
   styles?: boolean;
+  /** The formula of a cell whose value the sheet holds, and whether it is an array formula. Ones the format can't hold leave their value. */
+  formula?: (sheet: number, row: number, col: number) => { node: Node; array?: boolean } | null;
 }
 
 export interface XlsLimits {
@@ -652,6 +656,15 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     }
     return i;
   };
+  // The sheets that formulas and names refer to, in the order of their numbers in the file.
+  const linked: number[] = [];
+  const place = (sheet: number) => (linked.includes(sheet) ? linked.indexOf(sheet) : linked.push(sheet) - 1);
+  const byName = new Map(sheets.map((s, i) => [s.name.toLowerCase(), i]));
+  sheets.forEach((s, i) => byName.has(s.from.name.toLowerCase()) || byName.set(s.from.name.toLowerCase(), i));
+  const placeOf = (name: string) => {
+    const i = byName.get(name.toLowerCase());
+    return i === undefined ? null : place(i);
+  };
   // Sheet substreams first, to collect the shared strings.
   const drafts = sheets.map((sheet, si) => {
     const b = new Out();
@@ -681,14 +694,34 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
         /** The cell format for the look, or the plain one. */
         const xf = (plain: number, format = 0) => (look ? (formats.add(look, format) ?? plain) : plain);
         const value = raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, MAX_TEXT);
+        const head = o.header && r === 0;
+        const typed = o.types && !head;
+        const f = typed ? o.formula?.(si, r, c) : null;
+        const tokens = f ? xlsTokens(f.node, placeOf, f.array) : null;
+        const n = typed ? asNumber(value) : null;
+        const date = n === null && typed ? isoToSerial(value) : null;
+        if (tokens) {
+          const code = xlsErrorCode(value);
+          const bool = value === "TRUE" || value === "FALSE";
+          const number = n ?? date?.serial;
+          const special = (kind: number, v = 0) => Uint8Array.from([kind, 0, v, 0, 0, 0, 0xff, 0xff]);
+          // Errors only this editor has are kept as #VALUE! until the formula is worked out again.
+          const own = value === "#CIRC!" || value === "#ERROR!";
+          const text = number === undefined && !bool && code === undefined && !own && value !== "" ? value.slice(0, 4000) : null;
+          const result = number !== undefined ? fields([["f64", number]]) : bool ? special(1, value === "TRUE" ? 1 : 0) : code !== undefined || own ? special(2, code ?? 0x0f) : special(text === null ? 3 : 0);
+          const format = date ? xf(XF_DATE[date.style], { 2: 164, 3: 165, 4: 46 }[date.style]) : xf(15);
+          // Worked out again when the file is opened; an array formula stands in a record of its own.
+          const exp = Uint8Array.from([0x01, r & 0xff, r >> 8, c, 0]);
+          const body = f!.array ? [["u16", exp.length] as ["u16", number], exp] : [["u16", tokens.rgce.length] as ["u16", number], tokens.rgce, tokens.extra];
+          b.record(0x0006, fields([["u16", r], ["u16", c], ["u16", format], result, ["u16", 0x02], ["u32", 0], ...body]));
+          if (f!.array) b.record(0x0221, fields([["u16", r], ["u16", r], ["u8", c], ["u8", c], ["u16", 0x02], ["u32", 0], ["u16", tokens.rgce.length], tokens.rgce, tokens.extra]));
+          if (text !== null) b.record(0x0207, xlString(text, 2));
+          continue;
+        }
         if (value === "") {
           if (look) b.record(0x0201, fields([["u16", r], ["u16", c], ["u16", xf(15)]]));
           continue;
         }
-        const head = o.header && r === 0;
-        const typed = o.types && !head;
-        const n = typed ? asNumber(value) : null;
-        const date = n === null && typed ? isoToSerial(value) : null;
         if (n !== null) b.record(0x0203, fields([["u16", r], ["u16", c], ["u16", xf(15)], ["f64", n]]));
         else if (date) b.record(0x0203, fields([["u16", r], ["u16", c], ["u16", xf(XF_DATE[date.style], { 2: 164, 3: 165, 4: 46 }[date.style])], ["f64", date.serial]]));
         else if (typed && (value === "TRUE" || value === "FALSE")) b.record(0x0205, fields([["u16", r], ["u16", c], ["u16", xf(15)], ["u8", value === "TRUE" ? 1 : 0], ["u8", 0]]));
@@ -746,7 +779,8 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     boundAt.push(g.length + 4);
     g.record(0x0085, fields([["u32", 0], ["u8", hides && s.from.state ? (s.from.state === "hidden" ? 1 : 2) : 0], ["u8", 0], xlString(s.name, 1)]));
   }
-  if (o.styles) for (const [type, body] of printNameRecords(sheets.map((s) => s.from.page))) g.record(type, body);
+  const printNames = o.styles ? printNameRecords(sheets.map((s) => s.from.page), place) : [];
+  for (const [type, body] of [...linkRecords(sheets.length, linked), ...printNames]) g.record(type, body);
   writeSst(g, strings, total);
   g.record(0x000a, new Uint8Array(0));
   const globals = g.bytes();

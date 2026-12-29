@@ -4099,3 +4099,15 @@ can be set: automatic, all columns on a page, one page, or a percent.
   the rows itself, so a sheet with rows taller than set may still go over.
 - Rows or columns that would fill over a third of the page aren't repeated. Those that are count towards the limit of
   100,000 printed cells on every page, before anything is laid out: a file could otherwise ask for millions.
+
+## D-225 — Formulas saved in XLS files (2026-12-29)
+The spreadsheet editor and the XLSX to XLS converter write formulas into XLS files (`tools/office/xls-formula-write.ts`) with
+their results, which programs work out again when they open the file. Before, formulas became values.
+
+- A formula stays a value when the format can't hold it: functions newer than Excel 2003 (IFERROR, SUMIFS, XLOOKUP …),
+  cells past row 65,536 or column 256, text over 255 characters, or more tokens than such Excels take. The page says how many.
+  Such functions, and those of the Analysis ToolPak, could be written by name; that waits until a file can be tried in Excel.
+- Names are written as what they stand for.
+- Each reference says whether a reference, a value or an array is wanted. The kinds, argument counts and rules were compared
+  with Apache POI's list and transformer, whose differences from the first version were taken over.
+- Checked by reading written files back with this site's own reader; not opened in Excel or LibreOffice.

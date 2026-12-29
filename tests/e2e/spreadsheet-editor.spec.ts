@@ -1569,6 +1569,14 @@ test.describe("Spreadsheet editor", () => {
     expect([saved.names, saved.sheets[0]!.formulas![0]![2]]).toEqual([[{ name: "Rate", formula: "=0.5" }, { name: "Sales", formula: "=S!$A$1:$A$3" }], "=SUM(Sales)*Rate"]);
     await page.getByTestId("sheet-format").selectOption("xls");
     await expect(page.getByTestId("sheet-names-note")).toBeVisible();
+    // Formulas are kept in XLS, with what names stand for.
+    await expect(page.getByTestId("sheet-xls-left")).toHaveCount(0);
+    const old = readXls(new Uint8Array(readFileSync((await downloadResult(page, "names.xls")).path)), { formulas: true }).sheets[0]!;
+    expect(old.formulas![0]![2]).toBe("=SUM(S!$A$1:$A$3)*0.5");
+    await clickCell(page, "D1");
+    await page.keyboard.type("=IFERROR(A1,0)");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("sheet-xls-left")).toContainText(": 1.");
     await page.getByTestId("sheet-names-open").click();
     await page.getByRole("button", { name: "Remove the name Rate" }).click();
     await expect(cell(page, "C1")).toHaveText("#NAME?");

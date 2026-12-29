@@ -126,9 +126,8 @@ export function pageRecords(p: SheetPage, text: (s: string) => Uint8Array): [num
   return out;
 }
 
-/** The records naming what sheets print: this workbook, its sheets, and the names. */
-export function printNameRecords(pages: (SheetPage | undefined)[]): [number, Uint8Array][] {
-  const used: number[] = [];
+/** The records naming what sheets print; `place` gives the number by which the file refers to a sheet. */
+export function printNameRecords(pages: (SheetPage | undefined)[], place: (sheet: number) => number): [number, Uint8Array][] {
   const names: [number, Uint8Array][] = [];
   pages.forEach((p, sheet) => {
     const inside = (p?.areas ?? []).filter((m) => m.top < ROWS && m.left < COLS).map((m) => ({ ...m, bottom: Math.min(m.bottom, ROWS - 1), right: Math.min(m.right, COLS - 1) }));
@@ -138,14 +137,14 @@ export function printNameRecords(pages: (SheetPage | undefined)[]): [number, Uin
     ];
     for (const [key, areas] of [[AREA_NAME, inside], [TITLES_NAME, titles]] as const) {
       if (!areas.length) continue;
-      if (used.at(-1) !== sheet) used.push(sheet);
-      const place = used.length - 1;
-      const list = areas.flatMap((m, i) => [0x3b, ...words(place, m.top, m.bottom, m.left, m.right), ...(i ? [0x10] : [])]);
+      const list = areas.flatMap((m, i) => [0x3b, ...words(place(sheet), m.top, m.bottom, m.left, m.right), ...(i ? [0x10] : [])]);
       // Several ranges stand behind a token giving their length.
       const tokens = areas.length > 1 ? [0x29, ...words(list.length), ...list] : list;
       names.push([0x18, Uint8Array.from([...words(0x20), 0, 1, ...words(tokens.length, 0, sheet + 1), 0, 0, 0, 0, 0, key, ...tokens])]);
     }
   });
-  if (!names.length) return [];
-  return [[0x01ae, words(pages.length, 0x0401)], [0x17, words(used.length, ...used.flatMap((s) => [0, s, s]))], ...names];
+  return names;
 }
+
+/** The records that let formulas refer to sheets: this workbook, then its sheets in the order of their numbers. */
+export const linkRecords = (sheets: number, used: number[]): [number, Uint8Array][] => (used.length ? [[0x01ae, words(sheets, 0x0401)], [0x17, words(used.length, ...used.flatMap((s) => [0, s, s]))]] : []);

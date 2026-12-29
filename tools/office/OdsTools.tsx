@@ -89,7 +89,7 @@ export function SheetConvertTool({ slug, input, messages }: ToolUiProps<FileInpu
       to === "ods"
         ? writeOds(out.sheets, { types, header: false, formula: out.formula })
         : to === "xls"
-          ? writeXls(out.sheets, { types, header: false, styles: true })
+          ? writeXls(out.sheets, { types, header: false, styles: true, formula: out.tokens })
           : writeXlsx(out.sheets, { numbers: types, dates: types, booleans: types, header: false, cell: out.cell });
     const ext = dir.ext;
     const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: dir.mime }));
@@ -129,7 +129,7 @@ export function SheetConvertTool({ slug, input, messages }: ToolUiProps<FileInpu
               <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={formatting} onChange={(e) => setFormatting(e.target.checked)} data-testid="ss-formatting" />
               <span>{ui.keepFormatting}</span>
             </label>
-            {to !== "xls" && (
+            {ui.keepFormulas && (
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={formulas && types} disabled={!types} onChange={(e) => setFormulas(e.target.checked)} data-testid="ss-formulas" />
                 <span>{ui.keepFormulas}</span>
