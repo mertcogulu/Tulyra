@@ -4194,3 +4194,11 @@ and ODS files.
 The editor's sort can go by up to 8 columns, each ascending or descending: the next one decides between rows equal in those before.
 With one column the two buttons sort at once, as before; with more there is one Sort button. Empty cells go last in every column.
 Sorting no longer drops the workbook's defined names, which it did by mistake.
+
+## D-235 — Removing duplicate rows in the editor (2026-12-29)
+The spreadsheet editor removes the rows of a range that hold the same as one above them in the chosen columns, as Excel does: the
+first stays, the rows below move up within the range, and cells beside it stay. The panel counts them first.
+
+- Calculated values are compared, texts without regard to case. A number and the same digits as text differ; empty cells are equal.
+- Rows move as in sorting: with their formatting, and formulas as if copied. Merged cells in the range prevent it.
+- This panel and the one for sorting close when another sheet or file is shown: before, sorting went on with the same cells there.

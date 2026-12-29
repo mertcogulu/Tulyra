@@ -22806,6 +22806,10 @@
         {
           "q": "Are notes and comments on cells kept?",
           "a": "Yes. Notes and comments from XLSX files and comments from ODS files are kept as text, without their authors and dates, and saved in both formats and in XLS. A red corner marks a cell with a note; select the cell to read it, and use Note or Shift+F2 to write, change or remove one. Notes move with their cells when you sort or insert rows and columns. Notes in old XLS files (Excel 97–2003) are read too."
+        },
+        {
+          "q": "Can I remove duplicate rows?",
+          "a": "Yes. Select the rows, or one cell of a table, and choose Duplicates. Tick the columns to compare: rows that hold the same in all of them as a row above are removed, and the first one stays. The panel says how many there are before you remove them. Values are compared, so a formula counts as its result, and upper and lower case are the same. The rows below move up within the table, cells beside it stay where they are, and Undo brings everything back."
         }
       ],
       "ui": {
@@ -23249,7 +23253,15 @@
         "sortThen": "then by",
         "sortAdd": "Add a column",
         "sortOrder": "Order of column {n}",
-        "sortRemove": "Remove column {n} from the sort"
+        "sortRemove": "Remove column {n} from the sort",
+        "dup": "Duplicates",
+        "dupTitle": "Remove duplicate rows",
+        "dupRange": "Duplicate rows of {range}",
+        "dupColumns": "Rows are the same when these columns are",
+        "dupFound": "Rows that repeat one above them: {count} of {total}",
+        "dupNone": "No rows repeat another.",
+        "dupNoColumn": "Tick at least one column.",
+        "dupRemove": "Remove duplicates"
       }
     },
     "presentation-editor": {

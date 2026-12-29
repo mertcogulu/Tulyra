@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Calculator, type EditBook } from "@/tools/office/sheet/model";
-import { currentRegion, looksLikeHeader, sortRange } from "@/tools/office/sheet/sort";
+import { currentRegion, duplicateRows, looksLikeHeader, removeRows, sortRange } from "@/tools/office/sheet/sort";
 
 const bookOf = (cells: string[][], cached?: string[][]): EditBook => ({ sheets: [{ name: "Sheet1", cells, ...(cached ? { cached } : {}) }] });
 const sorted = (cells: string[][], range: { top: number; bottom: number; left: number; right: number }, key: number, descending = false) => {
@@ -15,6 +15,22 @@ describe("sorting ranges", () => {
     const range = { top: 0, bottom: 8, left: 0, right: 0 };
     expect(sorted(col, range, 0).map((r) => r[0])).toEqual(["2", "10", "Apple", "apple", "banana", "pear", "FALSE", "TRUE", ""]);
     expect(sorted(col, range, 0, true).map((r) => r[0])).toEqual(["TRUE", "FALSE", "pear", "banana", "Apple", "apple", "10", "2", ""]);
+  });
+
+  it("finds rows that repeat others and moves the rest up within the range", () => {
+    const cells = [["Ann", "1", "=B1*2", "a"], ["ann", "=1", "=B2*2", "b"], ["Bob", "'1", "=B3*2", "c"], ["Ann", "2", "=B4*2", "d"], ["Bob", "1", "", "e"], ["", "", "", "f"], ["", "", "", "g"], ["x", "", "", "h"]];
+    const styles = [[], [], [], [{ bold: true as const }, undefined, undefined, { italic: true as const }], [{ fill: "FF0000" }]];
+    const book: EditBook = { sheets: [{ name: "S", cells, styles }], names: [{ name: "Rate", formula: "=0.5" }] };
+    const calc = new Calculator(book);
+    const range = { top: 0, bottom: 6, left: 0, right: 2 };
+    const rows = (...cols: number[]) => duplicateRows(range, cols, (r, c) => calc.value(0, r, c));
+    // Text that looks like a number isn't one; empty rows are the same.
+    expect([rows(0, 1), rows(0), rows(1), rows(2), rows()]).toEqual([[1, 6], [1, 3, 4, 6], [1, 4, 6], [1, 2, 5, 6], []]);
+    const out = removeRows(book, 0, range, [1, 4, 6]);
+    expect(out.sheets[0]!.cells).toEqual([["Ann", "1", "=B1*2", "a"], ["Bob", "'1", "=B2*2", "b"], ["Ann", "2", "=B3*2", "c"], ["", "", "", "d"], ["", "", "", "e"], ["", "", "", "f"], ["", "", "", "g"], ["x", "", "", "h"]]);
+    expect(out.sheets[0]!.styles!.map((r) => r.map((x) => x ?? null))).toEqual([[], [], [{ bold: true }], [null, null, null, { italic: true }]]);
+    expect(out.names).toEqual(book.names);
+    expect(removeRows(book, 0, range, [])).toBe(book);
   });
 
   it("goes by several columns, each in its order, and keeps the workbook's names", () => {

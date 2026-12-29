@@ -1,5 +1,5 @@
 /**
- * Sorting rows of a range in the spreadsheet editor (unit-tested), as Excel and LibreOffice do:
+ * Sorting rows of a range, and removing repeated ones, in the spreadsheet editor (unit-tested), as Excel and LibreOffice do:
  * by the calculated values of one or more columns, numbers before text before TRUE/FALSE before errors,
  * text compared without regard to case, equal rows kept in their order, and empty cells last
  * whichever way the sort goes. Formulas in moved cells are moved as if copied there, so a formula
@@ -102,20 +102,50 @@ export function sortRange(book: EditBook, sheet: number, range: Range, key: numb
     }
     return 0;
   });
-  if (order.every((x, i) => x.src === rows[i]!.src)) return book;
+  return arrange(book, sheet, range, order.map((x) => x.src));
+}
+
+/** The rows of a range that hold the same in the given columns as one above them. Texts are the same whatever their case, as in Excel. */
+export function duplicateRows(range: Range, cols: number[], value: (row: number, col: number) => Scalar): number[] {
+  const seen = new Set<string>();
+  const out: number[] = [];
+  if (!cols.length) return out;
+  for (let r = range.top; r <= range.bottom; r++) {
+    const key = JSON.stringify(
+      cols.map((c) => {
+        const v = value(r, c);
+        return typeof v === "string" ? v.toLowerCase() : v === null ? "" : [v];
+      }),
+    );
+    if (seen.has(key)) out.push(r);
+    else seen.add(key);
+  }
+  return out;
+}
+
+/** The book without some rows of a range: the ones below them in it move up, and cells outside it stay, as in Excel. */
+export function removeRows(book: EditBook, sheet: number, range: Range, rows: number[]): EditBook {
+  const gone = new Set(rows);
+  const kept = Array.from({ length: range.bottom - range.top + 1 }, (_, i) => range.top + i).filter((r) => !gone.has(r));
+  return arrange(book, sheet, range, [...kept, ...rows.map(() => null)]);
+}
+
+/** The book with a range's rows taken from others of it, from the top; null: an empty one. The same book when nothing moves. */
+function arrange(book: EditBook, sheet: number, range: Range, order: (number | null)[]): EditBook {
+  if (order.every((src, i) => src === range.top + i)) return book;
 
   const s = book.sheets[sheet]!;
   const cells = s.cells.slice();
   const cached = s.cached?.slice();
   const width = range.right - range.left + 1;
-  const take = (grid: string[][] | undefined, r: number) => Array.from({ length: width }, (_, i) => grid?.[r]?.[range.left + i] ?? "");
-  const oldCells = order.map((x) => take(s.cells, x.src));
-  const oldCached = order.map((x) => take(s.cached, x.src));
-  order.forEach((x, i) => {
+  const take = (grid: string[][] | undefined, r: number | null) => Array.from({ length: width }, (_, i) => (r === null ? "" : (grid?.[r]?.[range.left + i] ?? "")));
+  const oldCells = order.map((src) => take(s.cells, src));
+  const oldCached = order.map((src) => take(s.cached, src));
+  order.forEach((src, i) => {
     const r = range.top + i;
     const line = (cells[r] ?? []).slice();
     while (line.length < range.right + 1) line.push("");
-    oldCells[i]!.forEach((raw, k) => (line[range.left + k] = isFormula(raw) ? shiftFormula(raw, r - x.src, 0) : raw));
+    oldCells[i]!.forEach((raw, k) => (line[range.left + k] = isFormula(raw) ? shiftFormula(raw, r - src!, 0) : raw));
     cells[r] = line;
     if (cached && oldCached[i]!.some((v) => v !== "")) {
       const c = (cached[r] ?? []).slice();
@@ -132,7 +162,7 @@ export function sortRange(book: EditBook, sheet: number, range: Range, key: numb
   // Formatting moves with its rows, as in Excel.
   let styles = s.styles;
   if (s.styles) {
-    const old = order.map((x) => Array.from({ length: width }, (_, i) => s.styles![x.src]?.[range.left + i]));
+    const old = order.map((src) => Array.from({ length: width }, (_, i) => (src === null ? undefined : s.styles![src]?.[range.left + i])));
     const grid = s.styles.slice();
     old.forEach((line, i) => {
       const r = range.top + i;

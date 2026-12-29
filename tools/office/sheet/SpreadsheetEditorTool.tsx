@@ -32,6 +32,7 @@ import {
   Eraser,
   EyeOff,
   Grid2x2,
+  CopyMinus,
   Funnel,
   Highlighter,
   Italic,
@@ -97,6 +98,7 @@ import { CondIcon } from "./CondIcon";
 import { clearLook, pasteLook, type CopiedLook } from "./copy";
 import { filteredRows, type SheetFilter } from "../filter";
 import { filterColors, filterItems, filterRange, refilter, setFilter, shownRuns, withColumn, withoutFiltered } from "./filter";
+import { DuplicatesPanel } from "./DuplicatesPanel";
 import { FilterPanel } from "./FilterPanel";
 import { goodName, nameFormula, removeName, setName, type DefinedName } from "./names";
 import { NamesPanel } from "./NamesPanel";
@@ -111,7 +113,7 @@ import { xlsFilterLeft } from "../xls-filter";
 import { allows, entryDraft, listItems, MAX_OFFERED, setValidation, takesTwo, validationAt } from "./validate";
 import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, PrintTooLarge, sheetToPrintHtml, type PrintRange } from "./print";
-import { currentRegion, looksLikeHeader, MAX_SORT_KEYS, sortRange, type Range, type SortKey } from "./sort";
+import { currentRegion, looksLikeHeader, MAX_SORT_KEYS, removeRows, sortRange, type Range, type SortKey } from "./sort";
 import { firstShown } from "../tabs";
 import { xlsSave, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
 
@@ -316,6 +318,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [printHtml, setPrintHtml] = useState<string | null>(null);
   const printRef = useRef<() => void>(() => undefined);
   const [sorting, setSorting] = useState<{ range: Range; header: boolean; keys: SortKey[] } | null>(null);
+  /** The range whose repeated rows are looked for. */
+  const [dupes, setDupes] = useState<Range | null>(null);
   const sortFirstRef = useRef<HTMLSelectElement>(null);
   // The column width panel, or with axis "row" the row height panel.
   const [widthPanel, setWidthPanel] = useState<{ axis?: "row"; from: number; to: number; draft: string; invalid: boolean } | null>(null);
@@ -359,6 +363,13 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const calc = useMemo(() => new Calculator(book), [book]);
   const knownNames = useMemo(() => nameSet(book.names), [book.names]);
   const cond = useMemo(() => new Conditional(book, calc, sheet), [book, calc, sheet]);
+  // Their range is one of the sheet they were opened on.
+  const [panelSheet, setPanelSheet] = useState(sheet);
+  if (panelSheet !== sheet) {
+    setPanelSheet(sheet);
+    setSorting(null);
+    setDupes(null);
+  }
   const sortOpen = sorting !== null;
   useEffect(() => {
     if (sortOpen) sortFirstRef.current?.focus();
@@ -735,6 +746,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     });
   const openColor = (kind: "color" | "fill" | "border") => {
     setSorting(null);
+    setDupes(null);
     setFinding(null);
     setWidthPanel(null);
     setLinkPanel(null);
@@ -840,9 +852,29 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       if (end > b.bottom) return fillFrom(b, { ...b, top: b.bottom + 1, bottom: end });
     }
   };
+  /** Opens the panel for removing repeated rows, for the same range as sorting. */
+  const openDupes = () => {
+    openSort();
+    setSorting(null);
+    const range: Range = b.top === b.bottom && b.left === b.right ? currentRegion(cells, sel.row, sel.col) : { ...b };
+    setDupes({ ...range, bottom: Math.max(range.top, Math.min(range.bottom, cells.length - 1)), right: Math.max(range.left, Math.min(range.right, sheetSize(book.sheets[sheet]!).cols - 1)) });
+  };
+  const closeDupes = () => {
+    setDupes(null);
+    focusGrid();
+  };
+  const removeDupes = (rows: Range, gone: number[]) => {
+    apply((bk) => {
+      const next = removeRows(bk, sheet, rows, gone);
+      return next.sheets[sheet]!.filter?.columns.length ? refilter(next, sheet, new Calculator(next)) : next;
+    });
+    closeDupes();
+  };
+  const cellValue = useCallback((r: number, c: number) => calc.value(sheet, r, c), [calc, sheet]);
   /** Opens the sort panel for the selection, or for the block of data around a single selected cell. */
   const openSort = () => {
     commit();
+    setDupes(null);
     setFinding(null);
     setWidthPanel(null);
     setColorPanel(null);
@@ -858,6 +890,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   };
   const closeSort = () => {
     setSorting(null);
+    setDupes(null);
     focusGrid();
   };
   // Rows with merged cells can't be sorted, as in Excel.
@@ -894,6 +927,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     commit();
     setFinding(null);
     setSorting(null);
+    setDupes(null);
     setWidthPanel(null);
     setColorPanel(null);
     setLinkPanel(null);
@@ -915,6 +949,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     commit();
     setFinding(null);
     setSorting(null);
+    setDupes(null);
     setWidthPanel(null);
     setColorPanel(null);
     setLinkPanel(null);
@@ -1047,6 +1082,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     commit();
     setFinding(null);
     setSorting(null);
+    setDupes(null);
     setColorPanel(null);
     setLinkPanel(null);
     setNotePanel(null);
@@ -1062,6 +1098,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     commit();
     setFinding(null);
     setSorting(null);
+    setDupes(null);
     setColorPanel(null);
     setLinkPanel(null);
     setNotePanel(null);
@@ -1108,6 +1145,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     commit();
     setFindNote(null);
     setSorting(null);
+    setDupes(null);
     setWidthPanel(null);
     setColorPanel(null);
     setLinkPanel(null);
@@ -1130,6 +1168,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     commit();
     setFinding(null);
     setSorting(null);
+    setDupes(null);
     setWidthPanel(null);
     setColorPanel(null);
     setNotePanel(null);
@@ -1165,6 +1204,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     commit();
     setFinding(null);
     setSorting(null);
+    setDupes(null);
     setWidthPanel(null);
     setColorPanel(null);
     setLinkPanel(null);
@@ -1187,6 +1227,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     commit();
     setFinding(null);
     setSorting(null);
+    setDupes(null);
     setWidthPanel(null);
     setColorPanel(null);
     setLinkPanel(null);
@@ -1201,6 +1242,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     commit();
     setFinding(null);
     setSorting(null);
+    setDupes(null);
     setWidthPanel(null);
     setColorPanel(null);
     setLinkPanel(null);
@@ -1587,6 +1629,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         editRef.current = null;
         setEditingState(null);
         apply(() => next);
+        setSorting(null);
+        setDupes(null);
         setDirty(false);
         setSheet(firstShown(next.sheets));
         setSel(single(0, 0));
@@ -2600,6 +2644,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <span className="hidden sm:inline">{ui.sort}</span>
             <span className="sr-only sm:hidden">{ui.sort}</span>
           </button>
+          <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openDupes} title={ui.dupTitle} aria-expanded={dupes !== null} data-testid="sheet-duplicates-open">
+            <CopyMinus size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">{ui.dup}</span>
+            <span className="sr-only sm:hidden">{ui.dup}</span>
+          </button>
           <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openFilter} title={ui.filterTitle} aria-expanded={filterCol !== null} data-testid="sheet-filter-open">
             <Funnel size={16} aria-hidden="true" />
             <span className="hidden sm:inline">{ui.filter}</span>
@@ -3058,6 +3107,25 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           <p className="text-danger text-sm" role="alert" data-testid="sheet-filter-many">
             {filterNote}
           </p>
+        )}
+        {dupes && (
+          <DuplicatesPanel
+            key={`${sheet}:${dupes.top}:${dupes.left}:${dupes.bottom}:${dupes.right}`}
+            ui={ui}
+            range={dupes}
+            name={`${cellName(dupes.top, dupes.left)}:${cellName(dupes.bottom, dupes.right)}`}
+            cells={cells}
+            value={cellValue}
+            columnName={(c, header) => {
+              const title = header ? displayValue(calc.value(sheet, dupes.top, c)) : "";
+              return title ? `${title} (${colName(c)})` : format(ui.sortColumn!, { col: colName(c) });
+            }}
+            merged={(rows) => (merges ?? []).some((m) => overlaps(m, rows))}
+            number={(n) => nf.format(n)}
+            cancel={common.actions.cancel}
+            onRemove={removeDupes}
+            onClose={closeDupes}
+          />
         )}
         {sorting && (
           <div

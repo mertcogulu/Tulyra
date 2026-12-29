@@ -1639,6 +1639,46 @@ test.describe("Spreadsheet editor", () => {
     expect(saved.map((s) => [s.name, s.state, s.tabColor])).toEqual([["Secret", undefined, undefined], ["Two", "hidden", undefined], ["One", "hidden", undefined], ["One (2)", undefined, "0070C0"]]);
   });
 
+  test("removes rows that repeat others in the chosen columns", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await clickCell(page, "A1");
+    await paste(page, "Name\tCity\tQty\nAnn\tRome\t1\nBob\tOslo\t2\nann\tRome\t1\nAnn\tParis\t4");
+    await clickCell(page, "B3");
+    await page.getByTestId("sheet-duplicates-open").click();
+    await expect(page.getByTestId("sheet-duplicates")).toContainText("Duplicate rows of A1:C5");
+    await expect(page.getByTestId("sheet-duplicates-header")).toBeFocused();
+    await expect(page.getByTestId("sheet-duplicates-header")).toBeChecked();
+    await expect(page.getByTestId("sheet-duplicates-found")).toHaveText("Rows that repeat one above them: 1 of 4");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    for (const name of ["Name (A)", "City (B)", "Qty (C)"]) await page.getByLabel(name).uncheck();
+    await expect(page.getByTestId("sheet-duplicates-found")).toHaveText("Tick at least one column.");
+    await expect(page.getByTestId("sheet-duplicates-remove")).toBeDisabled();
+    await page.getByLabel("Name (A)").check();
+    await expect(page.getByTestId("sheet-duplicates-found")).toContainText("2 of 4");
+    await page.getByTestId("sheet-duplicates-remove").click();
+    await expect(page.getByTestId("sheet-duplicates")).toHaveCount(0);
+    await expect(cell(page, "A3")).toHaveText("Bob");
+    await expect(cell(page, "A4")).toHaveCount(0);
+    await page.getByTestId("sheet-undo").click();
+    await expect(cell(page, "B5")).toHaveText("Paris");
+    // Sorting takes the panel's place.
+    await clickCell(page, "B3");
+    await page.getByTestId("sheet-duplicates-open").click();
+    await page.getByTestId("sheet-sort-open").click();
+    await expect(page.getByTestId("sheet-duplicates")).toHaveCount(0);
+    await expect(page.getByTestId("sheet-sort")).toBeVisible();
+    await page.getByTestId("sheet-duplicates-open").click();
+    await expect(page.getByTestId("sheet-sort")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("sheet-duplicates")).toHaveCount(0);
+    // Their range belongs to this sheet: another one closes them.
+    await page.getByTestId("sheet-sort-open").click();
+    await expect(page.getByTestId("sheet-sort")).toBeVisible();
+    await page.getByTestId("sheet-add").click();
+    await expect(page.getByTestId("sheet-sort")).toHaveCount(0);
+  });
+
   test("filters rows, leaves hidden ones alone and saves the filter in XLSX", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const rows = [["Name", "Qty"], ["apple", "5"], ["pear", "12"], ["apple", "7"], ["fig", "12"]];

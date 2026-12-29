@@ -22806,6 +22806,10 @@
         {
           "q": "Hücrelerdeki notlar ve açıklamalar korunur mu?",
           "a": "Evet. XLSX dosyalarındaki notlar ve açıklamalar ile ODS dosyalarındaki açıklamalar, yazarları ve tarihleri olmadan metin olarak korunur; iki biçime de, XLS’e de kaydedilir. Notu olan hücrenin köşesinde kırmızı bir işaret durur; okumak için hücreyi seçin, yazmak, değiştirmek ya da kaldırmak için Not'u veya Shift+F2'yi kullanın. Sıraladığınızda ya da satır ve sütun eklediğinizde notlar hücreleriyle taşınır. Eski XLS dosyalarındaki (Excel 97–2003) notlar da okunur."
+        },
+        {
+          "q": "Yinelenen satırları kaldırabilir miyim?",
+          "a": "Evet. Satırları ya da bir tablonun tek hücresini seçip Yinelenenler'e basın. Karşılaştırılacak sütunları işaretleyin: bunların tümünde yukarıdaki bir satırla aynı olan satırlar kaldırılır, ilki kalır. Panel, kaldırmadan önce kaç tane olduğunu söyler. Değerler karşılaştırılır; yani formül sonucu ile sayılır, büyük ve küçük harf aynıdır. Alttaki satırlar tablonun içinde yukarı kayar, yanındaki hücreler yerinde kalır ve Geri al her şeyi geri getirir."
         }
       ],
       "ui": {
@@ -23249,7 +23253,15 @@
         "sortThen": "sonra",
         "sortAdd": "Sütun ekle",
         "sortOrder": "{n}. sütunun sırası",
-        "sortRemove": "{n}. sütunu sıralamadan çıkar"
+        "sortRemove": "{n}. sütunu sıralamadan çıkar",
+        "dup": "Yinelenenler",
+        "dupTitle": "Yinelenen satırları kaldır",
+        "dupRange": "{range} aralığındaki yinelenen satırlar",
+        "dupColumns": "Satırlar şu sütunları aynıysa yinelenen sayılır",
+        "dupFound": "Yukarıdaki bir satırı yineleyen satırlar: {count} / {total}",
+        "dupNone": "Başka bir satırı yineleyen satır yok.",
+        "dupNoColumn": "En az bir sütun işaretleyin.",
+        "dupRemove": "Yinelenenleri kaldır"
       }
     },
     "presentation-editor": {
