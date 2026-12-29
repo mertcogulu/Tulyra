@@ -8,6 +8,7 @@ import { roundWidth, tidyWidths } from "../col-width";
 import { roundHeight } from "../row-height";
 import { mapRule, shiftRules, type CondRule } from "../conditional";
 import type { Validation } from "../validation";
+import { shiftFilter, type SheetFilter } from "../filter";
 import { growToMerges, overlaps, shiftMerges, type MergedRange } from "../merges";
 import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell, type Freeze, tidyFreeze, tidyHidden } from "../xlsx";
 import { fileFormula, typedFormula } from "./functions";
@@ -37,6 +38,8 @@ export interface EditSheet {
   conditional?: CondRule[];
   /** What may be entered in cells (see validation.ts). */
   validations?: Validation[];
+  /** The table with filter buttons (see filter.ts); the rows it hides are among the hidden ones. */
+  filter?: SheetFilter;
 }
 export interface EditBook {
   sheets: EditSheet[];
@@ -231,7 +234,7 @@ export function insertDelete(book: EditBook, sheet: number, axis: "row" | "col",
       const validations = shifted(book.sheets[i]!.validations);
       if (validations) next.validations = validations;
       else delete next.validations;
-      return next;
+      return shiftFilter(next, axis, at, count);
     }),
   };
 }
@@ -579,6 +582,7 @@ export function bookFromSheets(sheets: Sheet[]): EditBook {
       if (rules) sheet.conditional = rules;
       const validations = readableRules(s.validations);
       if (validations) sheet.validations = validations;
+      if (s.filter) sheet.filter = s.filter;
       return sheet;
     }),
   };
@@ -606,6 +610,7 @@ export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[];
       rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
       ...(s.conditional ? { conditional: s.conditional.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
       ...(s.validations ? { validations: s.validations.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
+      ...(s.filter ? { filter: s.filter } : {}),
     }),
   );
   const cell = (si: number, r: number, c: number): XlsxCell | null => {

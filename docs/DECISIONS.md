@@ -3992,3 +3992,18 @@ The lists and rules of D-213 are read from and saved in ODS files too, and carri
 - **Left out:** typed lists with an item that has a comma in it, which Excel's way of storing them can't hold. Typed lists
   over 255 characters stay in ODS but aren't written to XLSX, where Excel would call the file damaged.
 - Checked by reading written files back; not opened in LibreOffice.
+
+## D-215 — Filtering rows in the spreadsheet editor (2026-12-29)
+A table's rows can be filtered by the values of its columns, as with Excel's AutoFilter; filters of XLSX files are read
+and saved (`tools/office/filter.ts`, `tools/office/sheet/filter.ts`, own code).
+
+- One filter per sheet, by ticked values or by one or two comparisons per column. Values are kept as files have them:
+  texts with English number formats, dates by year, month and day.
+- While rows are filtered, deleting, cutting, copying, formatting, filling, replacing and the totals of the selection
+  leave the hidden rows out. A pasted block goes on over them, as in Excel. Sorting filters again afterwards.
+- Deleting or cutting works on at most 200 separate pieces of rows: more would take too long one by one, and the page
+  says to sort first.
+- **Left out:** filters by colour, icon, average or top values (the rows they hid stay hidden), and those of Excel tables.
+- **Not yet:** ODS and XLS files, saved without the filter but with its hidden rows; the page says so. SUBTOTAL isn't
+  calculated here yet.
+- Checked by reading written files back; not opened in Excel.
