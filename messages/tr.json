@@ -22741,7 +22741,7 @@
         },
         {
           "q": "Satırları süzebilir miyim?",
-          "a": "Evet. Başlık satırı olan bir tablodan hücre seçip Süz'e basın: bir sütunda gösterilecek değerleri işaretleyin ya da içerir, büyüktür gibi bir veya iki koşul koyun. Birden çok sütun birlikte süzebilir. Satırlar süzülüyken silme, kopyalama, biçimlendirme ve doldurma, Excel'deki gibi gizli satırlara dokunmaz; bir hücre bloğu yapıştırmak ise onların üzerine de yazar. Hücreleri değiştirdikten sonra Yeniden uygula'yı kullanın. XLSX ve ODS dosyalarındaki değer ve koşul süzgeçleri okunur ve kaydedilir. Renge veya en yüksek değerlere göre süzgeçler korunmaz: gizledikleri satırlar gizli kalır. XLS ve CSV dosyaları süzgeç olmadan kaydedilir."
+          "a": "Evet. Başlık satırı olan bir tablodan hücre seçip Süz'e basın: bir sütunda gösterilecek değerleri işaretleyin ya da içerir, büyüktür gibi bir veya iki koşul koyun. Birden çok sütun birlikte süzebilir. Satırlar süzülüyken silme, kopyalama, biçimlendirme ve doldurma, Excel'deki gibi gizli satırlara dokunmaz; bir hücre bloğu yapıştırmak ise onların üzerine de yazar. Hücreleri değiştirdikten sonra Yeniden uygula'yı kullanın. XLSX, ODS ve XLS dosyalarındaki değer ve koşul süzgeçleri okunur ve kaydedilir. Renge veya en yüksek değerlere göre süzgeçler korunmaz: gizledikleri satırlar gizli kalır. XLS dosyaları bir sütun için en çok iki değer ya da karşılaştırma tutar; CSV dosyaları süzgeç olmadan kaydedilir."
         },
         {
           "q": "Hücrelere ad verebilir miyim?",
@@ -23156,7 +23156,7 @@
         "filterAgainHint": "Hücrelerin şimdiki değerlerine göre süzer",
         "filterShowAll": "Tüm satırları göster",
         "filterManyRows": "Gösterilen satırlar bunun için çok fazla ayrı parçada. Önce süzülen sütuna göre sıralayın ki bir arada dursunlar.",
-        "filterNote": "Süzgeç yalnızca .xlsx ve .ods dosyalarında korunur. Gizlediği satırlar bu biçimde de kaydedilir.",
+        "filterNote": "Süzgeç .csv dosyalarında korunmaz. Gizlediği satırlar bu biçimde de kaydedilir.",
         "fl_values": "işaretli değerlerden biri",
         "fl_equal": "eşittir",
         "fl_notEqual": "eşit değildir",
@@ -23205,7 +23205,8 @@
         "printSizeOne": "Bir sayfaya sığdır",
         "printSizeFile": "Dosyadaki gibi sığdır",
         "xlsLeft": ".xls biçimine sığmadığı için (örneğin daha yeni işlevler) değeriyle kaydedilen formüller: {count}.",
-        "dvNoteXls": ".xls biçimine sığmadığı için (örneğin başka sayfadaki bir liste) dışarıda kalan liste ve giriş kuralları: {count}."
+        "dvNoteXls": ".xls biçimine sığmadığı için (örneğin başka sayfadaki bir liste) dışarıda kalan liste ve giriş kuralları: {count}.",
+        "filterNoteXls": ".xls biçimi sütun başına iki değer ya da karşılaştırma tuttuğu için koşulu dışarıda kalan süzülmüş sütunlar: {count}. Gizledikleri satırlar gizli kalır."
       }
     },
     "presentation-editor": {
@@ -27236,7 +27237,7 @@
         },
         {
           "q": "Formüllere ne oluyor?",
-          "a": "Formüller son sonuçlarıyla birlikte korunur. Excel 2003’ten yeni işlevler (IFERROR, SUMIFS veya XLOOKUP gibi), tanımlı adlar ya da biçimin sınırlarını aşan hücreler içerenler son hesaplanan değerlerine dönüşür; araç kaç tane olduğunu söyler. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri, bağlantılar, notlar, birleştirilmiş hücreler, boyutlar ve sabit bölmeler korunur; eski biçim en fazla 56 farklı renk tutar. Grafikler ve görseller aktarılmaz. Koşullu biçimlendirmeden, bir değerle karşılaştıran ya da metin, boş hücre veya hata arayan kurallar korunur; kendi sayfasında kalan açılır listeler ve giriş kuralları da korunur."
+          "a": "Formüller son sonuçlarıyla birlikte korunur. Excel 2003’ten yeni işlevler (IFERROR, SUMIFS veya XLOOKUP gibi), tanımlı adlar ya da biçimin sınırlarını aşan hücreler içerenler son hesaplanan değerlerine dönüşür; araç kaç tane olduğunu söyler. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri, bağlantılar, notlar, birleştirilmiş hücreler, boyutlar ve sabit bölmeler korunur; eski biçim en fazla 56 farklı renk tutar. Grafikler ve görseller aktarılmaz. Koşullu biçimlendirmeden, bir değerle karşılaştıran ya da metin, boş hücre veya hata arayan kurallar korunur; kendi sayfasında kalan açılır listeler ve giriş kuralları ile sütun başına en çok iki değer ya da karşılaştırma içeren süzgeçler de korunur."
         },
         {
           "q": "Dosya denetleniyor mu?",

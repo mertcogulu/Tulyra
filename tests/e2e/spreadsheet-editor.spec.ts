@@ -1680,6 +1680,10 @@ test.describe("Spreadsheet editor", () => {
     const ods = readOds(new Uint8Array(readFileSync((await downloadResult(page, "fruit.ods")).path)), { filter: true, hidden: true }).sheets[0]!;
     expect([ods.filter!.columns, ods.hiddenRows]).toEqual([[{ col: 1, tests: [{ operator: "greaterThan", value: "6" }] }], [1]]);
     await page.getByTestId("sheet-format").selectOption("xls");
+    await expect(page.getByTestId("sheet-filter-note")).toHaveCount(0);
+    const xls = readXls(new Uint8Array(readFileSync((await downloadResult(page, "fruit.xls")).path)), { filter: true, styles: true }).sheets[0]!;
+    expect([xls.filter!.columns, xls.hiddenRows]).toEqual([ods.filter!.columns, [1]]);
+    await page.getByTestId("sheet-format").selectOption("csv");
     await expect(page.getByTestId("sheet-filter-note")).toBeVisible();
     await page.getByTestId("sheet-format").selectOption("xlsx");
     await expect(page.getByTestId("sheet-filter-note")).toHaveCount(0);

@@ -22741,7 +22741,7 @@
         },
         {
           "q": "Can I filter rows?",
-          "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, or set one or two conditions such as contains or greater than. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values and conditions in XLSX and ODS files are read and saved. Filters by colour or for the top values are not kept: the rows they hid stay hidden. XLS and CSV files are saved without the filter."
+          "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, or set one or two conditions such as contains or greater than. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values and conditions in XLSX, ODS and XLS files are read and saved. Filters by colour or for the top values are not kept: the rows they hid stay hidden. XLS files hold up to two values or comparisons for a column; CSV files are saved without the filter."
         },
         {
           "q": "Can I give cells a name?",
@@ -23156,7 +23156,7 @@
         "filterAgainHint": "Filters by what the cells hold now",
         "filterShowAll": "Show all rows",
         "filterManyRows": "The shown rows are in too many separate pieces for this. Sort by the filtered column first, so that they stand together.",
-        "filterNote": "The filter is kept only in .xlsx and .ods files. The rows it hides are saved in this format too.",
+        "filterNote": "The filter is not kept in .csv files. The rows it hides are saved in this format too.",
         "fl_values": "is one of the ticked values",
         "fl_equal": "equals",
         "fl_notEqual": "does not equal",
@@ -23205,7 +23205,8 @@
         "printSizeOne": "Fit on one page",
         "printSizeFile": "Fit as set in the file",
         "xlsLeft": "Formulas saved as their values, because the .xls format can’t hold them (newer functions, for example): {count}.",
-        "dvNoteXls": "Lists and rules for entries left out, because the .xls format can’t hold them (a list on another sheet, for example): {count}."
+        "dvNoteXls": "Lists and rules for entries left out, because the .xls format can’t hold them (a list on another sheet, for example): {count}.",
+        "filterNoteXls": "Filtered columns whose conditions are left out, because the .xls format holds two values or comparisons for each: {count}. The rows they hide stay hidden."
       }
     },
     "presentation-editor": {
@@ -27236,7 +27237,7 @@
         },
         {
           "q": "What about formulas?",
-          "a": "Formulas are kept, with their last results. Those with functions newer than Excel 2003 (such as IFERROR, SUMIFS or XLOOKUP), defined names or cells past the format’s limits become their last calculated values, and the tool says how many. Fonts, colours, borders, number formats, links, notes, merged cells, sizes and frozen panes are kept, with at most 56 different colours, which is all the old format holds. Charts and images are not carried over. Of conditional formatting, rules that compare with a value or look for text, empty cells or errors are kept, and so are drop-down lists and rules for entries that stay within their sheet."
+          "a": "Formulas are kept, with their last results. Those with functions newer than Excel 2003 (such as IFERROR, SUMIFS or XLOOKUP), defined names or cells past the format’s limits become their last calculated values, and the tool says how many. Fonts, colours, borders, number formats, links, notes, merged cells, sizes and frozen panes are kept, with at most 56 different colours, which is all the old format holds. Charts and images are not carried over. Of conditional formatting, rules that compare with a value or look for text, empty cells or errors are kept, and so are drop-down lists and rules for entries that stay within their sheet, and filters with up to two values or comparisons for a column."
         },
         {
           "q": "Is the file checked?",

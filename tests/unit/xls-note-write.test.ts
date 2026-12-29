@@ -69,6 +69,21 @@ describe("notes written in XLS files", () => {
     expect(Array.from({ length: dgg.length / 4 }, (_, i) => u32(dgg, i * 4))).toEqual([2048 + 1501, 4, 1503, 2, 1, 2, 2, 1024, 2, 477]);
   });
 
+  it("share a sheet with the arrows of a filter", () => {
+    const d = new XlsDrawings();
+    const records = d.sheet([[{ note: "a" }]], { range: { top: 2, left: 254, bottom: 9, right: 255 }, active: [255] });
+    const [top] = drawing(records);
+    const [dg, group] = top!.kids as [Shape, Shape];
+    expect([u32(dg.body, 0), u32(dg.body, 4)]).toEqual([4, 1027]);
+    expect(group.kids.map((s) => s.kids.find((k) => k.type === 0xf00a)!.instance)).toEqual([0, 201, 201, 202]);
+    const objects = records.filter(([t]) => t === 0x5d).map(([, b]) => b);
+    expect(objects.map((b) => [u16(b, 4), u16(b, 6), b.length])).toEqual([[20, 1, 70], [20, 2, 70], [25, 3, 52]]);
+    expect(objects.slice(0, 2).map((b) => b[60])).toEqual([0x02, 0x0a]);
+    expect(u16(records.at(-1)![1], 6)).toBe(3);
+    const box = group.kids[2]!.kids.find((k) => k.type === 0xf010)!.body;
+    expect([u16(box, 2), u16(box, 10)]).toEqual([255, 255]);
+  });
+
   it("keep their boxes on the sheet, and write nothing without notes", () => {
     const d = new XlsDrawings();
     expect(d.group()).toBeNull();

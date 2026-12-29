@@ -6,6 +6,7 @@ import type { PaperName } from "./page-setup";
 const ROWS = 65_536;
 const COLS = 256;
 const MAX_AREAS = 100;
+const FILTER_NAME = 0x0d;
 const AREA_NAME = 6;
 const TITLES_NAME = 7;
 const u16 = (d: Uint8Array, o: number) => d[o]! | (d[o + 1]! << 8);
@@ -78,6 +79,19 @@ function areasOf(d: Uint8Array): MergedRange[] | null {
     if (out.length > MAX_AREAS) return null;
   }
   return out.every((m) => m.top <= m.bottom && m.left <= m.right) ? out : null;
+}
+
+/** A name record that says which cells a sheet's filter is for, with the sheet's place from 0. */
+export function readFilterName(d: Uint8Array): { sheet: number; range: MergedRange } | null {
+  if (d.length < 16 || !(u16(d, 0) & 0x20) || d[3] !== 1 || !u16(d, 8) || d[15] !== FILTER_NAME) return null;
+  const from = 16 + (d[14]! & 1);
+  const areas = areasOf(d.subarray(from, from + u16(d, 4)));
+  return areas?.length === 1 ? { sheet: u16(d, 8) - 1, range: areas[0]! } : null;
+}
+
+/** The hidden records naming the tables of sheets' filters. */
+export function filterNameRecords(ranges: (MergedRange | undefined)[], place: (sheet: number) => number): [number, Uint8Array][] {
+  return ranges.flatMap((m, sheet): [number, Uint8Array][] => (m ? [[0x18, Uint8Array.from([...words(0x21), 0, 1, ...words(11, 0, sheet + 1), 0, 0, 0, 0, 0, FILTER_NAME, 0x3b, ...words(place(sheet), m.top, m.bottom, m.left, m.right)])]] : []));
 }
 
 /** A name record (Excel 97 and later) that says what a sheet prints, with the sheet's place from 0. */

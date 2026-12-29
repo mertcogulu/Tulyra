@@ -4133,3 +4133,14 @@ Before, they were left out.
 - The layout and values were compared with Apache POI and Spreadsheet::WriteExcel, whose files Excel opens. Written files
   were read back here, not opened in Excel or LibreOffice; this one should be tried in Excel before a release.
 - Notes have no author, as elsewhere on this site, and use the workbook's first font.
+
+## D-228 — Filters in XLS files (2026-12-29)
+The spreadsheet editor and the XLS converters read a sheet's filter from XLS files (Excel 97 and later) and write it into them
+(`tools/office/xls-filter.ts`). Before, it was dropped.
+
+- The format holds two values or comparisons for a column. Columns with more, or with dates chosen by year or month, lose
+  their condition: the rows they hid stay hidden, and the editor says how many columns that is.
+- The arrows in the header are drawn objects, numbered together with the notes of D-227. The same test follows their lengths.
+- "Equal" goes as text, the other comparisons with numbers as numbers, as Spreadsheet::WriteExcel writes them. Top-ten filters
+  aren't read, as in XLSX.
+- The layout was compared with LibreOffice's source and Spreadsheet::WriteExcel; not tried in Excel or LibreOffice.
