@@ -6,6 +6,7 @@
  * optional bold, frozen header row and fitted column widths. Own code;
  * fflate builds the ZIP package.
  */
+import { readXlsxProtection, xlsxProtectionXml, type SheetProtection } from "./protection";
 import { fromExcelRotation, toExcelRotation } from "./rotation";
 import { closedAt, tidyOutline, type Outline } from "./outline";
 import { zipSync } from "fflate";
@@ -76,6 +77,8 @@ export interface Sheet {
   hiddenCols?: number[];
   /** With ReadOptions.hidden: the grouped rows and columns (see outline.ts). When writing, they are grouped. */
   outline?: Outline;
+  /** With ReadOptions.hidden: how the sheet is protected (see protection.ts). When writing, it is protected so. */
+  protection?: SheetProtection;
   /**
    * With ReadOptions.styles: each cell's formatting (see cell-style.ts) within the data, by row and
    * column. When writing, cells with a style are stored with it, empty ones too.
@@ -409,6 +412,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
       });
       children(first(root, "cellXfs"), "xf").forEach((xf, i) => {
         const al = first(xf, "alignment")?.attrs;
+        const lock = first(xf, "protection")?.attrs;
         const h = al?.horizontal;
         const align = h === "left" || h === "right" ? h : h === "center" || h === "centerContinuous" ? "center" : undefined;
         const indent = Number(al?.indent) || undefined;
@@ -419,7 +423,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
         const id = Number(xf.attrs.numFmtId ?? 0);
         const own = custom.get(id) ?? (dateStyle[i] ? BUILTIN_DATE_FORMATS[id] : BUILTIN_FORMATS[id]);
         const code = own && own !== "@" && !(dateStyle[i] && isPlainDateCode(own)) ? own : undefined;
-        xfStyle.push(tidyStyle({ ...fonts[Number(xf.attrs.fontId ?? 0)], ...borders[Number(xf.attrs.borderId ?? 0)], fill: fills[Number(xf.attrs.fillId ?? 0)] ?? undefined, align, indent, valign, wrap, rotate: fromExcelRotation(Number(al?.textRotation) || 0), numFmt: code && code !== "@" ? code : undefined }));
+        xfStyle.push(tidyStyle({ ...fonts[Number(xf.attrs.fontId ?? 0)], ...borders[Number(xf.attrs.borderId ?? 0)], fill: fills[Number(xf.attrs.fillId ?? 0)] ?? undefined, align, indent, valign, wrap, rotate: fromExcelRotation(Number(al?.textRotation) || 0), unlocked: lock?.locked === "0" || lock?.locked === "false" || undefined, hideFormula: lock?.hidden === "1" || lock?.hidden === "true" || undefined, numFmt: code && code !== "@" ? code : undefined }));
       });
     }
   }
@@ -562,6 +566,8 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
       const before = (v: string | undefined) => (v === "0" || v === "false" ? (true as const) : undefined);
       const grouped = tidyOutline({ ...outline, above: before(sides?.summaryBelow), left: before(sides?.summaryRight) }, rows.length + 64, cap);
       if (grouped) sheet.outline = grouped;
+      const protection = readXlsxProtection(find(doc, "sheetProtection")?.attrs);
+      if (protection) sheet.protection = protection;
     }
     if (o.heights) {
       // Heights of empty rows are kept a little past the data.
@@ -845,8 +851,9 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     const i = 5 + xfXml.length;
     xfIndex.set(key, i);
     const apply = `${numFmt ? ' applyNumberFormat="1"' : ""}${font ? ' applyFont="1"' : ""}${fill ? ' applyFill="1"' : ""}${border ? ' applyBorder="1"' : ""}`;
+    const lock = st.unlocked || st.hideFormula ? `<protection${st.unlocked ? ' locked="0"' : ""}${st.hideFormula ? ' hidden="1"' : ""}/>` : "";
     const alignment = `${st.align ? ` horizontal="${st.align}"` : ""}${st.indent ? ` indent="${st.indent}"` : ""}${st.valign ? ` vertical="${st.valign === "middle" ? "center" : "top"}"` : ""}${st.rotate ? ` textRotation="${toExcelRotation(st.rotate)}"` : ""}${st.wrap ? ' wrapText="1"' : ""}`;
-    xfXml.push(`<xf numFmtId="${numFmt}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0"${apply}${alignment ? ` applyAlignment="1"><alignment${alignment}/></xf>` : "/>"}`);
+    xfXml.push(`<xf numFmtId="${numFmt}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0"${apply}${alignment ? ' applyAlignment="1"' : ""}${lock ? ' applyProtection="1"' : ""}${alignment || lock ? `>${alignment ? `<alignment${alignment}/>` : ""}${lock}</xf>` : "/>"}`);
     return i;
   };
   const dxfXml: string[] = [];
@@ -994,7 +1001,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     sheetRels.push(relXml.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml.join("")}</Relationships>` : null);
     const hyperlinks = linkXml.length ? `<hyperlinks>${linkXml.join("")}</hyperlinks>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length || sheet.tabColor || sheet.page?.fit || sides ? `<sheetPr${sheet.filter?.columns.length ? ' filterMode="1"' : ""}${sheet.tabColor || sheet.page?.fit || sides ? `>${sheet.tabColor ? `<tabColor rgb="FF${sheet.tabColor}"/>` : ""}${sides}${sheet.page?.fit ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : "/>"}` : ""}${views}<sheetFormatPr defaultRowHeight="15"${outline?.rows ? ` outlineLevelRow="${deepest(outline.rows)}"` : ""}${outline?.cols ? ` outlineLevelCol="${deepest(outline.cols)}"` : ""}/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s)), colorDxf) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${sheet.page ? sheetPageXml(sheet.page, (s) => esc(clean(s))) : ""}${legacyDrawing}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length || sheet.tabColor || sheet.page?.fit || sides ? `<sheetPr${sheet.filter?.columns.length ? ' filterMode="1"' : ""}${sheet.tabColor || sheet.page?.fit || sides ? `>${sheet.tabColor ? `<tabColor rgb="FF${sheet.tabColor}"/>` : ""}${sides}${sheet.page?.fit ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : "/>"}` : ""}${views}<sheetFormatPr defaultRowHeight="15"${outline?.rows ? ` outlineLevelRow="${deepest(outline.rows)}"` : ""}${outline?.cols ? ` outlineLevelCol="${deepest(outline.cols)}"` : ""}/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.protection ? xlsxProtectionXml(sheet.protection, (s) => esc(clean(s))) : ""}${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s)), colorDxf) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${sheet.page ? sheetPageXml(sheet.page, (s) => esc(clean(s))) : ""}${legacyDrawing}</worksheet>`;
   });
   // Excel also names each filter's table, and what is printed.
   const definedXml = (o.names ?? []).map((x) => `<definedName name="${esc(x.name)}">${esc(clean(x.formula.slice(1)))}</definedName>`).join("");

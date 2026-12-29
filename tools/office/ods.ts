@@ -5,6 +5,7 @@
  * "14:30:00", booleans as TRUE/FALSE and text as is. Formulas are read as
  * their last calculated values. Own code.
  */
+import { odfProtectionXml, readOdfProtection } from "./protection";
 import { odfPages, pageLayoutXml, printRangesXml, readOdfPage, runningXml } from "./odf-page";
 import { fromOdfAngle } from "./rotation";
 import { groupedLines, tidyOutline, type Outline } from "./outline";
@@ -166,6 +167,11 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
       if (a["fo:wrap-option"]) out.wrap = a["fo:wrap-option"] === "wrap" || undefined;
       if (a["style:rotation-angle"]) out.rotate = fromOdfAngle(a["style:rotation-angle"]);
       if (a["style:direction"]) out.rotate = a["style:direction"] === "ttb" ? "stacked" : out.rotate === "stacked" ? undefined : out.rotate;
+      const guard = a["style:cell-protect"];
+      if (guard) {
+        out.unlocked = guard === "none" || guard === "formula-hidden" || undefined;
+        out.hideFormula = guard.includes("hidden") || undefined;
+      }
       const va = a["style:vertical-align"];
       if (va) out.valign = va === "top" ? "top" : va === "middle" ? "middle" : undefined;
     } else if (p.name === "style:paragraph-properties") {
@@ -480,6 +486,8 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       columns(table);
       const colsHidden = tidyHidden(hiddenCols, colCap);
       if (colsHidden) sheet.hiddenCols = colsHidden;
+      const protection = readOdfProtection(table.attrs);
+      if (protection) sheet.protection = protection;
       const grouped = tidyOutline(outline, rowCap, colCap);
       if (grouped) sheet.outline = grouped;
     }
@@ -663,6 +671,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       borders +
       (look.align ? ' style:text-align-source="fix" style:repeat-content="false"' : "") +
       (look.wrap ? ' fo:wrap-option="wrap"' : "") +
+      (look.unlocked || look.hideFormula ? ` style:cell-protect="${look.unlocked ? (look.hideFormula ? "formula-hidden" : "none") : "protected formula-hidden"}"` : "") +
       (look.rotate === "stacked" ? ' style:direction="ttb"' : look.rotate ? ` style:rotation-angle="${(look.rotate + 360) % 360}" style:rotation-align="none"` : "") +
       (look.valign ? ` style:vertical-align="${look.valign}"` : "");
     return (
@@ -842,7 +851,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         .join("");
       const freeze = sheet.freeze && tidyFreeze(sheet.freeze);
       if (freeze) frozenTables.push([name, freeze]);
-      return `<table:table table:name="${esc(name)}"${tabStyle(sheet)}${printRangesXml(sheet.page?.areas, name, esc)}>${cols}${moreCols}${rows + below || "<table:table-row><table:table-cell/></table:table-row>"}${sheet.conditional ? odfConditionalXml(sheet.conditional, name, ruleStyle, esc) : ""}</table:table>`;
+      return `<table:table table:name="${esc(name)}"${tabStyle(sheet)}${odfProtectionXml(sheet.protection, esc)}${printRangesXml(sheet.page?.areas, name, esc)}>${cols}${moreCols}${rows + below || "<table:table-row><table:table-cell/></table:table-row>"}${sheet.conditional ? odfConditionalXml(sheet.conditional, name, ruleStyle, esc) : ""}</table:table>`;
     })
     .join("");
 

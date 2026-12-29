@@ -1301,6 +1301,52 @@ test.describe("Spreadsheet editor", () => {
     expect(await copy.locator("td div").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   });
 
+  test("respects a protected sheet, lifts it with its password and protects one", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const file = writeXlsx([{ name: "S", rows: [["Name", "here"]], styles: [[undefined, { unlocked: true }]], protection: { password: { kind: "short", hash: "CBEB" } } }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "lock.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(file) });
+    const cell = (name: string) => page.locator(`[data-cell="${name}"]`);
+    const blocked = page.getByTestId("sheet-blocked");
+    const grid = page.getByTestId("sheet-grid");
+    await clickCell(page, "A1");
+    await page.keyboard.type("x");
+    await expect(blocked).toBeVisible();
+    await page.keyboard.press("Delete");
+    await expect(cell("A1")).toHaveText("Name");
+    await clickCell(page, "B1");
+    await page.keyboard.type("Ada");
+    await page.keyboard.press("Enter");
+    await expect(cell("B1")).toHaveText("Ada");
+    await expect(blocked).toHaveCount(0);
+    const lock = page.getByTestId("sheet-protect");
+    await lock.click();
+    const password = page.getByTestId("sheet-protect-password");
+    await password.fill("wrong");
+    await password.press("Enter");
+    await expect(page.getByTestId("sheet-protect-status")).toHaveText("That isn’t the password.");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    await expect(page.getByTestId("sheet-protect-note")).toBeVisible();
+    await page.getByTestId("sheet-format").selectOption("xlsx");
+    await expect(page.getByTestId("sheet-protect-note")).toHaveCount(0);
+    await password.fill("test");
+    await password.press("Enter");
+    await expect(page.getByTestId("sheet-protect-panel")).toHaveCount(0);
+    await clickCell(page, "A1");
+    await page.keyboard.type("Changed");
+    await page.keyboard.press("Enter");
+    await expect(cell("A1")).toHaveText("Changed");
+    // Protected again, with another cell left open.
+    await clickCell(page, "A1");
+    await lock.click();
+    await page.getByTestId("sheet-protect-open").check();
+    await page.getByTestId("sheet-protect-apply").click();
+    await expect(grid).toBeFocused();
+    const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "lock.xlsx")).path)), { hidden: true, styles: true }).sheets[0]!;
+    expect([saved.rows, saved.protection, saved.styles]).toEqual([[["Changed", "Ada"]], {}, [[{ unlocked: true }, { unlocked: true }]]]);
+  });
+
   test("rotates text, shows it upright and saves it", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const file = writeXlsx([{ name: "S", rows: [["A rotated heading", "b", "c"]], styles: [[{ rotate: 30 }]] }], { numbers: true, header: false });

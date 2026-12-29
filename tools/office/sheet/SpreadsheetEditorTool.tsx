@@ -65,6 +65,8 @@ import {
   X,
   WrapText,
   ListIndentDecrease,
+  Lock,
+  LockOpen,
   ListIndentIncrease,
 } from "lucide-react";
 import { cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
@@ -101,6 +103,9 @@ import { clearLook, pasteLook, type CopiedLook } from "./copy";
 import { filteredRows, type SheetFilter } from "../filter";
 import { filterColors, filterItems, filterRange, refilter, setFilter, shownRuns, withColumn, withoutFiltered } from "./filter";
 import { DuplicatesPanel } from "./DuplicatesPanel";
+import { ProtectPanel } from "./ProtectPanel";
+import { isBlocked, isLocked, setProtected } from "./protect";
+import { keepsPassword } from "../protection";
 import { FilterPanel } from "./FilterPanel";
 import { goodName, nameFormula, removeName, setName, type DefinedName } from "./names";
 import { NamesPanel } from "./NamesPanel";
@@ -306,7 +311,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const ui = (messages as { ui: Ui }).ui;
   const { common, locale } = useI18n();
   const nf = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 10 }), [locale]);
-  const [history, setHistory] = useState(() => ({ books: [{ sheets: [{ name: `${ui.sheetBase}1`, cells: [] }] }] as EditBook[], at: 0 }));
+  const [history, setHistory] = useState(() => ({ books: [{ sheets: [{ name: `${ui.sheetBase}1`, cells: [] }] }] as EditBook[], at: 0, blocked: false }));
   const book = history.books[history.at]!;
   const [sheetState, setSheet] = useState(0);
   const sheet = Math.min(sheetState, book.sheets.length - 1);
@@ -317,6 +322,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [fileName, setFileName] = useState<string | null>(null);
   const [saveFormat, setSaveFormat] = useState<SaveFormat>("xlsx");
   const [error, setError] = useState<string | null>(null);
+  const [protectPanel, setProtectPanel] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
@@ -514,18 +520,25 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     editRef.current = e;
     setEditingState(e);
   };
-  const apply = useCallback((f: (bk: EditBook) => EditBook) => {
+  // The sheet shown, whose protection an edit has to keep; edits that open files or lift it are free.
+  const sheetRef = useRef(sheet);
+  useLayoutEffect(() => {
+    sheetRef.current = sheet;
+  });
+  const apply = useCallback((f: (bk: EditBook) => EditBook, free = false) => {
+    const shown = sheetRef.current;
     setHistory((h) => {
       const cur = h.books[h.at]!;
       const next = f(cur);
       if (next === cur) return h;
+      if (!free && next.sheets.length === cur.sheets.length && isBlocked(cur.sheets[shown], next.sheets[shown])) return { ...h, blocked: true };
       const books = [...h.books.slice(Math.max(0, h.at + 1 - HISTORY), h.at + 1), next];
-      return { books, at: books.length - 1 };
+      return { books, at: books.length - 1, blocked: false };
     });
     setDirty(true);
   }, []);
-  const undo = () => setHistory((h) => (h.at > 0 ? { ...h, at: h.at - 1 } : h));
-  const redo = () => setHistory((h) => (h.at < h.books.length - 1 ? { ...h, at: h.at + 1 } : h));
+  const undo = () => setHistory((h) => (h.at > 0 ? { ...h, at: h.at - 1, blocked: false } : h));
+  const redo = () => setHistory((h) => (h.at < h.books.length - 1 ? { ...h, at: h.at + 1, blocked: false } : h));
   const focusGrid = () => bodyRef.current?.focus({ preventScroll: true });
 
   /* ----- viewport ----- */
@@ -638,6 +651,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     focusGrid();
   };
   const startEdit = (mode: Editing["mode"], draft?: string, at: { row: number; col: number } = sel) => {
+    if (isLocked(book.sheets[sheet], at.row, at.col)) return setHistory((h) => ({ ...h, blocked: true }));
+    if (history.blocked) setHistory((h) => ({ ...h, blocked: false }));
     setEditing({ sheet, row: at.row, col: at.col, draft: draft ?? cells[at.row]?.[at.col] ?? "", mode, where: "cell" });
   };
   const clearSelection = () => {
@@ -1370,6 +1385,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const hiddenSheets = book.sheets.flatMap((s, i) => (s.state && i !== sheet ? [i] : []));
   const switchSheet = (i: number) => {
     commit();
+    setHistory((h) => (h.blocked ? { ...h, blocked: false } : h));
+    setProtectPanel(false);
     setSheet(i);
     setSel(single(0, 0));
     bodyRef.current?.scrollTo(0, 0);
@@ -1684,7 +1701,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         if (!next.sheets.length) next.sheets.push({ name: `${ui.sheetBase}1`, cells: [] });
         editRef.current = null;
         setEditingState(null);
-        apply(() => next);
+        apply(() => next, true);
         setSorting(null);
         setDupes(null);
         setDirty(false);
@@ -3601,6 +3618,17 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           >
             <EyeOff size={16} aria-hidden="true" />
           </button>
+          <button
+            type="button"
+            className={`btn min-h-9 px-2 ${book.sheets[sheet]!.protection ? "bg-accent-soft text-accent-text" : "btn-ghost"}`}
+            title={book.sheets[sheet]!.protection ? ui.unprotect : ui.protect}
+            aria-label={book.sheets[sheet]!.protection ? ui.unprotect : ui.protect}
+            aria-expanded={protectPanel}
+            onClick={() => setProtectPanel((on) => !on)}
+            data-testid="sheet-protect"
+          >
+            {book.sheets[sheet]!.protection ? <Lock size={16} aria-hidden="true" /> : <LockOpen size={16} aria-hidden="true" />}
+          </button>
           <select className="input min-h-9 w-auto py-1 text-sm" aria-label={ui.sheetColor} title={ui.sheetColor} value={book.sheets[sheet]!.tabColor ?? ""} onChange={(e) => apply((bk) => setTabColor(bk, sheet, e.target.value || null))} data-testid="sheet-tab-color">
             <option value="">{ui.sheetNoColor}</option>
             {book.sheets[sheet]!.tabColor && !TEXT_COLORS.some(([hex]) => hex === book.sheets[sheet]!.tabColor) && <option value={book.sheets[sheet]!.tabColor}>#{book.sheets[sheet]!.tabColor}</option>}
@@ -3631,6 +3659,32 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             </select>
           )}
         </div>
+        {history.blocked && (
+          <p className="text-danger text-sm" role="alert" data-testid="sheet-blocked">
+            {ui.protectBlocked}
+          </p>
+        )}
+        {protectPanel && (
+          <ProtectPanel
+            key={sheet}
+            ui={ui}
+            protection={book.sheets[sheet]!.protection}
+            open={!!activeStyle?.unlocked}
+            selection={b.top === b.bottom && b.left === b.right ? cellName(b.top, b.left) : `${cellName(b.top, b.left)}:${cellName(b.bottom, b.right)}`}
+            cancel={common.actions.cancel}
+            onProtect={(on) => {
+              commit();
+              apply((bk) => setProtected(bk, sheet, on), true);
+              setProtectPanel(false);
+              focusGrid();
+            }}
+            onOpenCells={(open) => apply((bk) => setStyles(bk, sheet, b.top, b.left, b.bottom, b.right, (st) => ({ ...st, unlocked: open ? true : undefined })))}
+            onClose={() => {
+              setProtectPanel(false);
+              focusGrid();
+            }}
+          />
+        )}
         <p className="text-muted min-h-5 text-sm" aria-live="polite" data-testid="sheet-status">
           {note === "syntax"
             ? ui.noteSyntax
@@ -3674,6 +3728,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <Download size={18} aria-hidden="true" /> {ui.download}
           </button>
         </div>
+        {book.sheets.some((s) => (saveFormat === "csv" ? !!s.protection : !keepsPassword(s.protection, saveFormat))) && (
+          <p className="text-muted text-xs" data-testid="sheet-protect-note">
+            {saveFormat === "csv" ? ui.protectNoteCsv : ui.protectNote}
+          </p>
+        )}
         {xlsLeft.formulas > 0 && (
           <p className="text-muted text-xs" data-testid="sheet-xls-left">
             {format(ui.xlsLeft!, { count: nf.format(xlsLeft.formulas) })}

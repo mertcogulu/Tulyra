@@ -6,6 +6,7 @@
  * and times as ISO text when their number format shows a date, TRUE/FALSE and error codes as
  * written. Formulas give their last calculated values (the stored result), and with `formulas` their text too.
  */
+import { readXlsProtection, xlsProtection } from "./protection";
 import { closedAt, tidyOutline, type Outline } from "./outline";
 import type { SheetPage } from "./sheet-page";
 import { xlsErrorCode, xlsTokens } from "./xls-formula-write";
@@ -328,6 +329,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
     const heights: { row: number; height: number; custom: boolean }[] = [];
     const hiddenRows: number[] = [];
     const outline: Outline = { rows: [], cols: [] };
+    const guard: { on: boolean; hash: number; bits?: number } = { on: false, hash: 0 };
     let defaultHeight = 12.75;
     let frozen = false;
     let freeze: Freeze | undefined;
@@ -385,6 +387,10 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
         rules.add(r.type, d);
         continue;
       }
+      if (r.type === 0x0012 && d.length >= 2) guard.on = u16(d, 0) !== 0;
+      if (r.type === 0x0013 && d.length >= 2) guard.hash = u16(d, 0);
+      // What is allowed besides, which Excel 2002 added.
+      if (r.type === 0x0867 && d.length >= 23 && u16(d, 12) === 2) guard.bits = u16(d, 19);
       if (r.type === 0x0081 && d.length >= 2) {
         outline.above = d[0]! & 0x40 ? undefined : true;
         outline.left = d[0]! & 0x80 ? undefined : true;
@@ -551,6 +557,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
         ...some("hiddenRows", tidyHidden(hiddenRows, rows.length + 64)),
         ...(s.state === 1 || s.state === 2 ? { state: s.state === 1 ? "hidden" : "veryHidden" } : {}),
         ...some("hiddenCols", tidyHidden(hiddenCols, cap)),
+        ...(guard.on ? { protection: readXlsProtection(guard.hash, guard.bits) } : {}),
         ...some("outline", tidyOutline(outline, rows.length + 64, cap)),
         ...some("freeze", freeze),
         ...some("tabColor", tabColor),
@@ -722,7 +729,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   const drafts = sheets.map((sheet, si) => {
     const b = new Out();
     b.record(0x0809, fields([["u16", 0x0600], ["u16", 0x0010], ["u16", 0x0dbb], ["u16", 0x07cc], ["u32", 0], ["u32", 6]]));
-    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze, conditional = [], validations = [], filter, page, outline: groups } = o.styles ? sheet.from : ({} as Partial<Sheet>);
+    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze, conditional = [], validations = [], filter, page, outline: groups, protection } = o.styles ? sheet.from : ({} as Partial<Sheet>);
     const width = Math.min(XLS_MAX_COLS, styles.reduce((w, r) => Math.max(w, r.length), sheet.rows.reduce((w, r) => Math.max(w, r.length), 0)));
     const length = Math.min(XLS_MAX_ROWS, Math.max(sheet.rows.length, styles.length));
     const [noRows, noCols] = [new Set(hiddenRows), new Set(hiddenCols)];
@@ -739,6 +746,13 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
       settings.splice(at < 0 ? settings.length : at, page?.fit ? 1 : 0, [0x80, pack([2, down ? down * 12 + 5 : 0], [2, across ? across * 12 + 5 : 0], [2, down], [2, across])], [0x81, pack([2, flags])]);
     }
     for (const [type, body] of settings) b.record(type, body);
+    const guard = protection && xlsProtection(protection);
+    if (guard) {
+      b.record(0x0012, pack([2, 1]));
+      if (!(guard.bits & 2)) b.record(0x00dd, pack([2, 1]));
+      if (!(guard.bits & 1)) b.record(0x0063, pack([2, 1]));
+      if (guard.hash) b.record(0x0013, pack([2, guard.hash]));
+    }
     for (let c = 0; c < Math.min(XLS_MAX_COLS, Math.max(widths.length, (hiddenCols.at(-1) ?? -1) + 1, colLevels.length ? colLevels.length + 1 : 0)); c++)
       if (widths[c] || noCols.has(c) || colLevels[c] || closedCols.has(c)) b.record(0x007d, pack([2, c], [2, c], [2, Math.round((widths[c] || 8.43) * 256)], [2, 15], [2, (noCols.has(c) ? 1 : 0) | ((colLevels[c] ?? 0) << 8) | (closedCols.has(c) ? 0x1000 : 0)], [2, 0]));
     for (const [type, body] of filterRecords(filter && fixedFilter(filter, sheet.rows))) b.record(type, body);
@@ -813,6 +827,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
       for (const l of links) b.record(0x01b8, l);
       for (const [type, body] of validationRecords(validations, sheet.from.name, named.number)) b.record(type, body);
       if (tab) b.record(0x0862, pack([2, 0x0862], new Uint8Array(10), [4, 20], [4, color(tab)]));
+      if (guard) b.record(0x0867, pack([2, 0x0867], new Uint8Array(10), [2, 2], [1, 1], [4, 0xffffffff], [4, guard.bits]));
       b.record(0x000a, new Uint8Array(0));
       return b.bytes();
     };

@@ -57,6 +57,8 @@ export function xlsLooks(fonts: Uint8Array[], xfs: Uint8Array[], palette: string
       align: across === 1 ? "left" : across === 3 ? "right" : across === 2 || across === 6 ? "center" : undefined,
       indent: x[8]! & 15,
       rotate: fromExcelRotation(x[7]!),
+      unlocked: !(x[4]! & 1) || undefined,
+      hideFormula: (x[4]! & 2) !== 0 || undefined,
       valign: down === 0 ? "top" : down === 1 ? "middle" : undefined,
       wrap: (x[6]! & 8) !== 0 || undefined,
       fill: b >>> 26 === 1 ? color(c & 0x7f) : undefined,

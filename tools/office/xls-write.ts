@@ -128,7 +128,7 @@ export function xlsFormats(firstCell: number, firstFont: number, firstCode: numb
           return pack(
             [2, font],
             [2, format],
-            [2, 1],
+            [2, (look.unlocked ? 0 : 1) | (look.hideFormula ? 2 : 0)],
             [1, across | (look.wrap ? 8 : 0) | (down << 4)],
             [1, toExcelRotation(look.rotate)],
             // These files hold up to 15 steps.

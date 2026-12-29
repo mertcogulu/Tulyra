@@ -22814,6 +22814,10 @@
         {
           "q": "Can I group rows or columns?",
           "a": "Yes. Select them and choose Group: a − button appears at the line after them and closes the group, and + opens it again. Groups can be inside others, up to seven deep, and the same list opens or closes all of them down to a level. Groups in XLSX, ODS and XLS files are read and saved with the files, open or closed, and so are ones whose button is before them, except in ODS files, which have it after them. Opening a group opens the ones inside it too."
+        },
+        {
+          "q": "Can I protect a sheet?",
+          "a": "Yes. Press the lock beside the sheet names. Cells you leave open can still be filled in; the others can’t be changed until the protection is removed. Protection in XLSX, ODS and XLS files is respected and saved with them, and a sheet with a password asks for it before the protection is removed. The password is checked on your device. New passwords can’t be set here. Protection guards against mistakes only: it doesn’t encrypt the file or hide what is in it, including formulas marked as hidden."
         }
       ],
       "ui": {
@@ -23292,7 +23296,20 @@
         "rotateNone": "Level text",
         "rotateUp": "{n}° upwards",
         "rotateDown": "{n}° downwards",
-        "rotateStacked": "Stacked letters"
+        "rotateStacked": "Stacked letters",
+        "protect": "Protect sheet",
+        "unprotect": "Remove protection",
+        "protectTitle": "Sheet protection",
+        "protectHelp": "While a sheet is protected, its cells can’t be changed, except those you leave open. It guards against mistakes: anyone can remove it, and nothing is encrypted.",
+        "protectedNow": "This sheet is protected: only the cells left open can be changed.",
+        "protectOpen": "Leave {cells} open for changes",
+        "protectPassword": "Password of the sheet",
+        "protectWrong": "That isn’t the password.",
+        "protectUnknown": "The password of this file can’t be checked here.",
+        "protectChecking": "Checking the password…",
+        "protectBlocked": "This sheet is protected, so that can’t be changed. Use the lock beside the sheet names to remove the protection.",
+        "protectNote": "The password of a protected sheet can’t be kept in this format: the sheet is saved protected without one.",
+        "protectNoteCsv": "Sheet protection isn’t kept in .csv files."
       }
     },
     "presentation-editor": {

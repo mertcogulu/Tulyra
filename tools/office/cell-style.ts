@@ -52,13 +52,16 @@ export interface CellStyle {
    * workbook ("#Sheet2!A1"). Not part of the cell's look: writers draw links as Excel does (see linkLook).
    */
   link?: string;
+  /** Can be changed while the sheet is protected, and its formula isn't shown then (see protection.ts). */
+  unlocked?: true;
+  hideFormula?: true;
   /** A note about the cell (Excel's notes and comments, ODF's annotations), as text. Not part of its look. */
   note?: string;
 }
 /** Styles of a sheet's cells by row and column; rows may be shorter (or missing) where cells have none. */
 export type StyleGrid = (CellStyle | undefined)[][];
 
-const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font", "link", "note", "indent", "rotate"] as const;
+const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font", "link", "note", "indent", "rotate", "unlocked", "hideFormula"] as const;
 
 /** The colour Excel gives links (its Hyperlink cell style); files are written with it, underlined, for links without a colour. */
 export const LINK_COLOR = "0563C1";
@@ -158,6 +161,8 @@ export function tidyStyle(s: CellStyle | undefined): CellStyle | undefined {
   if (indent > 0) out.indent = indent;
   if (s.valign === "top" || s.valign === "middle") out.valign = s.valign;
   if (s.wrap) out.wrap = true;
+  if (s.unlocked) out.unlocked = true;
+  if (s.hideFormula) out.hideFormula = true;
   const rotate = tidyRotation(s.rotate);
   if (rotate) out.rotate = rotate;
   if (s.numFmt && !/^general$/i.test(s.numFmt)) out.numFmt = s.numFmt;

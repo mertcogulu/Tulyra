@@ -22814,6 +22814,10 @@
         {
           "q": "Satır ya da sütunları gruplayabilir miyim?",
           "a": "Evet. Onları seçip Grupla’yı seçin: hemen sonraki satırda ya da sütunda çıkan − düğmesi grubu kapatır, + yeniden açar. Gruplar yedi düzeye kadar iç içe olabilir; aynı listeden hepsini belli bir düzeye kadar açıp kapatabilirsiniz. XLSX, ODS ve XLS dosyalarındaki gruplar okunur, açık ya da kapalı halleriyle kaydedilir. Düğmesi grubun önünde olanlar da korunur; yalnızca ODS dosyalarında düğme grubun sonuna geçer. Bir grubu açmak içindekileri de açar."
+        },
+        {
+          "q": "Sayfayı koruyabilir miyim?",
+          "a": "Evet. Sayfa adlarının yanındaki kilide basın. Açık bıraktığınız hücreler yine doldurulabilir; ötekiler koruma kaldırılana kadar değiştirilemez. XLSX, ODS ve XLS dosyalarındaki korumaya uyulur ve onlarla birlikte kaydedilir; parolalı bir sayfa, koruma kaldırılmadan önce parolasını sorar. Parola cihazınızda denetlenir. Burada yeni parola konamaz. Koruma yalnızca yanlışlıklara karşıdır: dosyayı şifrelemez, gizli olarak işaretlenen formüller dahil içindekileri saklamaz."
         }
       ],
       "ui": {
@@ -23292,7 +23296,20 @@
         "rotateNone": "Düz metin",
         "rotateUp": "{n}° yukarı",
         "rotateDown": "{n}° aşağı",
-        "rotateStacked": "Alt alta harfler"
+        "rotateStacked": "Alt alta harfler",
+        "protect": "Sayfayı koru",
+        "unprotect": "Korumayı kaldır",
+        "protectTitle": "Sayfa koruması",
+        "protectHelp": "Korunan bir sayfada, açık bıraktıklarınız dışında hücreler değiştirilemez. Bu yanlışlıklara karşıdır: herkes kaldırabilir ve hiçbir şey şifrelenmez.",
+        "protectedNow": "Bu sayfa korunuyor: yalnızca açık bırakılan hücreler değiştirilebilir.",
+        "protectOpen": "{cells} değiştirilebilsin",
+        "protectPassword": "Sayfanın parolası",
+        "protectWrong": "Parola bu değil.",
+        "protectUnknown": "Bu dosyanın parolası burada denetlenemiyor.",
+        "protectChecking": "Parola denetleniyor…",
+        "protectBlocked": "Bu sayfa korunuyor, o yüzden bu değiştirilemez. Korumayı kaldırmak için sayfa adlarının yanındaki kilide basın.",
+        "protectNote": "Korunan bir sayfanın parolası bu biçimde saklanamıyor: sayfa parolasız olarak korunup kaydedilir.",
+        "protectNoteCsv": "Sayfa koruması .csv dosyalarında korunmaz."
       }
     },
     "presentation-editor": {

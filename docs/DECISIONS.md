@@ -4247,3 +4247,14 @@ it. They were left out, so the ruled lines of a form lost their borders when it 
 
 - Only cells the file lists with a format of their own count. Formats of whole rows and columns still apply within the data only,
   or every sheet with a formatted column would grow.
+
+## D-241 — Protected sheets (2026-12-29)
+Sheet protection is read from and saved in XLSX, ODS and XLS files, respected in the spreadsheet editor, and can be set and removed
+there (`tools/office/protection.ts`, `tools/office/sheet/protect.ts`). It was dropped before, and locked cells could be overwritten.
+
+- Edits are compared with the sheet before them: one that changes a locked cell, or the sheet's lines, rules or layout, isn't made.
+  What the file allows (sizes, hidden lines, filters, formatting) is allowed. Open cells may be formatted too, unlike in Excel.
+- A password is asked for before protection is removed and checked on the device against what the file holds: Excel's short hash,
+  its salted ones, and ODF's SHA-1 and SHA-256. New passwords can't be set: the protection is weak, and people would trust it.
+- Formats can't hold each other's passwords. The sheet is then saved protected without one, and the editor says so.
+- Formulas marked as hidden keep the mark but are shown, as the page says. Ranges with a password of their own aren't kept.
