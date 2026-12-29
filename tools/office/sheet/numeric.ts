@@ -55,7 +55,7 @@ export function normal(z: number): number {
   let tail: number;
   if (x > 3) {
     let f = x;
-    for (let k = 150; k > 0; k--) f = x + k / f;
+    for (let k = 40; k > 0; k--) f = x + k / f;
     tail = density(x) / f;
   } else {
     let [term, all] = [x, x];
@@ -68,14 +68,14 @@ export function normal(z: number): number {
 export function normalInverse(p: number): number {
   if (!(p > 0 && p < 1)) return NaN;
   if (p > 0.5) return -normalInverse(1 - p);
-  let [low, high] = [-40, 0];
-  for (let i = 0; i < 40; i++) {
-    const z = (low + high) / 2;
-    if (normal(z) < p) low = z;
-    else high = z;
+  // A known rational estimate (Hastings), good to three places, then steps of Halley's method, each tripling the digits.
+  const t = Math.sqrt(-2 * Math.log(p));
+  let z = (2.515517 + 0.802853 * t + 0.010328 * t * t) / (1 + 1.432788 * t + 0.189269 * t * t + 0.001308 * t ** 3) - t;
+  for (let i = 0; i < 3; i++) {
+    const u = (normal(z) - p) / density(z);
+    if (!Number.isFinite(u)) break;
+    z -= u / (1 + (z * u) / 2);
   }
-  let z = (low + high) / 2;
-  for (let i = 0; i < 2; i++) z -= (normal(z) - p) / density(z) || 0;
   return z;
 }
 
@@ -170,7 +170,8 @@ export function roman(value: number, form: number): string {
   return out;
 }
 export function arabic(text: string): number {
-  const m = /^\s*(-?)([MDCLXVI]*)\s*$/i.exec(text);
+  const t = text.trim();
+  const m = t.length <= 255 && /^(-?)([MDCLXVI]*)$/i.exec(t);
   if (!m) return NaN;
   const ns = [...m[2]!.toUpperCase()].map((c) => VALUES.find(([l]) => l === c)![1]);
   const all = ns.reduce((a, v, i) => a + (v < (ns[i + 1] ?? 0) ? -v : v), 0);

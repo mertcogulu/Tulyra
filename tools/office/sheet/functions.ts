@@ -425,13 +425,18 @@ function pairsOf(args: Node[], x: number, y: number, ctx: EvalContext) {
   const cells = ({ m, cols }: typeof a) => (at: number) => m[Math.floor(at / cols)]?.[at % cols] ?? null;
   const [xAt, yAt] = [cells(a), cells(b)];
   const [xs, ys]: [number[], number[]] = [[], []];
-  const count = Math.max(a.m.length * a.cols, b.m.length * b.cols);
-  for (let i = 0; i < count; i++) {
-    const [u, v] = [ok(xAt(i)) as Scalar, ok(yAt(i)) as Scalar];
-    if (typeof u !== "number" || typeof v !== "number") continue;
-    xs.push(u);
-    ys.push(v);
-  }
+  // Only the cells in use are looked at, however large the ranges; errors in either count.
+  for (const row of b.m) for (const v of row) ok(v);
+  const wide = a.m[0]?.length ?? 0;
+  for (let r = 0; r < a.m.length; r++)
+    for (let c = 0; c < wide; c++) {
+      const u = ok(xAt(r * a.cols + c)) as Scalar;
+      if (typeof u !== "number") continue;
+      const v = yAt(r * a.cols + c);
+      if (typeof v !== "number") continue;
+      xs.push(u);
+      ys.push(v);
+    }
   return { xs, ys, ...pairs(xs, ys) };
 }
 const divided = (a: number, b: number): number => (b === 0 || Number.isNaN(a / b) ? fail("#DIV/0!") : a / b);

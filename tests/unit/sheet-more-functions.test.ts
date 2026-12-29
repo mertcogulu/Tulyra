@@ -3,6 +3,7 @@ import { readOds, writeOds } from "../../tools/office/ods";
 import { displayValue, evaluate, parseFormula, type EvalContext, type Scalar } from "../../tools/office/sheet/formula";
 import { fileFormula, typedFormula } from "../../tools/office/sheet/functions";
 import { bookFromSheets, Calculator, odsSheets, xlsSave, xlsxSheets, type EditBook } from "../../tools/office/sheet/model";
+import { normal, normalInverse } from "../../tools/office/sheet/numeric";
 import { fromOdf, toOdf } from "../../tools/office/sheet/odf-formula";
 import { readXls, writeXls } from "../../tools/office/xls";
 import { readXlsx, writeXlsx, type Sheet } from "../../tools/office/xlsx";
@@ -166,6 +167,22 @@ describe("more functions for loans, statistics and bases", () => {
       expect(left).toBeCloseTo(0, 6);
       expect(Number(calc(`=CUMIPMT(0.02,12,9000,1,12,${type})`))).toBeCloseTo(interest, 6);
       expect(Number(calc(`=CUMPRINC(0.02,12,9000,1,12,${type})`))).toBeCloseTo(-9000, 6);
+    }
+  });
+
+  it("stay quick with what a damaged or hostile file may hold", () => {
+    const huge: EvalContext = { ...ctx, extent: () => ({ rows: 1_048_576, cols: 1 }), cell: (_, r) => (r < 3 ? r : null) };
+    const start = performance.now();
+    // Whole sheets hold billions of empty cells.
+    expect(displayValue(evaluate(parseFormula("=SUMXMY2(A1:XFD100000,A1:XFD100000)"), huge))).toBe("0");
+    expect(displayValue(evaluate(parseFormula("=ARABIC(A1)"), { ...ctx, cell: () => `x${" ".repeat(200_000)}q` }))).toBe("#VALUE!");
+    expect(performance.now() - start).toBeLessThan(5000);
+    for (const p of [1e-300, 1e-20, 1e-5, 0.02, 0.3, 0.5, 0.7, 0.999]) expect(normal(normalInverse(p)) / p).toBeCloseTo(1, 9);
+    let last = -Infinity;
+    for (let i = 1; i < 2000; i++) {
+      const z = normalInverse(i / 2000);
+      expect(z).toBeGreaterThan(last);
+      last = z;
     }
   });
 
