@@ -43,6 +43,7 @@ import {
   Redo2,
   RemoveFormatting,
   Search,
+  StickyNote,
   Square,
   SquareDashed,
   Strikethrough,
@@ -72,7 +73,7 @@ import { readOds, writeOds } from "../ods";
 import { readXls, writeXls, xlsLimits } from "../xls";
 import { MAX_CELLS, isoToSerial, readXlsx, writeXlsx, type Sheet } from "../xlsx";
 import { cellName, colName, displayValue, FUNCTIONS, isError, MAX_COLS, MAX_ROWS, parseFormula, shiftFormula, spanText } from "./formula";
-import { linkFromInput, type CellStyle, type StyleGrid } from "../cell-style";
+import { linkFromInput, MAX_NOTE, type CellStyle, type StyleGrid } from "../cell-style";
 import { MAX_COL_WIDTH, pxToWidth, widthToPx } from "../col-width";
 import { DEFAULT_ROW_HEIGHT, heightToPx, MAX_ROW_HEIGHT, pxToHeight, wrappedLines } from "../row-height";
 import { borderCss, borderValue, EDGES, parseBorder, type BorderStyle, type Edge } from "../cell-border";
@@ -285,11 +286,13 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [finding, setFinding] = useState<{ query: string; replacement: string; matchCase: boolean; wholeCell: boolean; replacing: boolean } | null>(null);
   const [colorPanel, setColorPanel] = useState<null | "color" | "fill" | "border">(null);
   const [linkPanel, setLinkPanel] = useState<{ draft: string; invalid: boolean } | null>(null);
+  const [notePanel, setNotePanel] = useState<{ draft: string } | null>(null);
   const [borderLine, setBorderLine] = useState<BorderStyle>("thin");
   const [borderColor, setBorderColor] = useState("");
   const [findNote, setFindNote] = useState<string | null>(null);
   const findRef = useRef<HTMLInputElement>(null);
   const linkRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const colHeadRef = useRef<HTMLDivElement>(null);
   const rowHeadRef = useRef<HTMLDivElement>(null);
@@ -326,6 +329,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     linkRef.current?.focus();
     linkRef.current?.select();
   }, [linkOpen]);
+  const noteOpen = notePanel !== null;
+  useEffect(() => {
+    if (noteOpen) noteRef.current?.focus();
+  }, [noteOpen]);
   const cells = book.sheets[sheet]!.cells;
   const used = useMemo(() => sheetSize(book.sheets[sheet]!), [book, sheet]);
   // Merged cells: a selection grows to hold every merged range it touches, as in Excel.
@@ -333,8 +340,21 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const mergeOf = useMemo(() => mergeIndex(merges), [merges]);
   const mergeEnd = useMemo(() => (merges ?? []).reduce((e, m) => ({ row: Math.max(e.row, m.bottom + 1), col: Math.max(e.col, m.right + 1) }), { row: 0, col: 0 }), [merges]);
   const b = growToMerges(box(sel), merges);
-  const rows = Math.min(MAX_ROWS, Math.max(100, used.rows, b.bottom + 1, mergeEnd.row) + 50);
-  const cols = Math.min(MAX_COLS, Math.max(26, used.cols, b.right + 1, mergeEnd.col) + 10);
+  // Notes on empty cells may lie past the data.
+  const styledGrid = book.sheets[sheet]!.styles;
+  const noteEnd = useMemo(() => {
+    const end = { row: 0, col: 0 };
+    styledGrid?.forEach((line, r) =>
+      line?.forEach((st, c) => {
+        if (!st?.note) return;
+        end.row = r + 1;
+        end.col = Math.max(end.col, c + 1);
+      }),
+    );
+    return end;
+  }, [styledGrid]);
+  const rows = Math.min(MAX_ROWS, Math.max(100, used.rows, b.bottom + 1, mergeEnd.row, noteEnd.row) + 50);
+  const cols = Math.min(MAX_COLS, Math.max(26, used.cols, b.right + 1, mergeEnd.col, noteEnd.col) + 10);
   /* ----- column widths: each column's left edge, with the one being dragged at its live width ----- */
   const [resize, setResize] = useState<{ col: number; px: number } | null>(null);
   const resizeStart = useRef<{ col: number; x: number; px: number } | null>(null);
@@ -645,6 +665,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setFinding(null);
     setWidthPanel(null);
     setLinkPanel(null);
+    setNotePanel(null);
     setColorPanel(colorPanel === kind ? null : kind);
   };
   const closeColor = () => {
@@ -698,6 +719,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setWidthPanel(null);
     setColorPanel(null);
     setLinkPanel(null);
+    setNotePanel(null);
     const range: Range = b.top === b.bottom && b.left === b.right ? currentRegion(cells, sel.row, sel.col) : { ...b };
     setSel({ row: range.top, col: range.left, row2: range.bottom, col2: range.right });
     setSorting({ range, header: looksLikeHeader(cells, range, (r, c) => calc.value(sheet, r, c)), key: clamp(sel.col, range.left, range.right) });
@@ -835,6 +857,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setSorting(null);
     setColorPanel(null);
     setLinkPanel(null);
+    setNotePanel(null);
     // The panel changes every selected row.
     const current = heights?.[sel.row] || DEFAULT_ROW_HEIGHT;
     setWidthPanel({ axis: "row", from: b.top, to: b.bottom, draft: String(current), invalid: false });
@@ -845,6 +868,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setSorting(null);
     setColorPanel(null);
     setLinkPanel(null);
+    setNotePanel(null);
     // The panel changes every selected column.
     const current = widths?.[sel.col] || pxToWidth(COL_W);
     setWidthPanel({ from: b.left, to: b.right, draft: String(Math.round(current * 100) / 100), invalid: false });
@@ -887,6 +911,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setWidthPanel(null);
     setColorPanel(null);
     setLinkPanel(null);
+    setNotePanel(null);
     setFinding((f) => (f ? { ...f, replacing: f.replacing || replacing } : { query: "", replacement: "", matchCase: false, wholeCell: false, replacing }));
     findRef.current?.focus();
     findRef.current?.select();
@@ -903,6 +928,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setSorting(null);
     setWidthPanel(null);
     setColorPanel(null);
+    setNotePanel(null);
     setLinkPanel({ draft: book.sheets[sheet]!.styles?.[b.top]?.[b.left]?.link ?? "", invalid: false });
   };
   const closeLink = () => {
@@ -922,6 +948,28 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if (!link) return setLinkPanel({ ...linkPanel, invalid: true });
     formatCells((st) => ({ ...st, link }));
     closeLink();
+  };
+  // The active cell's note (its merged range's first cell's).
+  const noteCell = { row: mergeOf(sel.row, sel.col)?.top ?? sel.row, col: mergeOf(sel.row, sel.col)?.left ?? sel.col };
+  const activeNote = styledGrid?.[noteCell.row]?.[noteCell.col]?.note;
+  /** Opens the note panel with the active cell's note, closing the other panels. */
+  const openNote = () => {
+    commit();
+    setFinding(null);
+    setSorting(null);
+    setWidthPanel(null);
+    setColorPanel(null);
+    setLinkPanel(null);
+    setNotePanel({ draft: activeNote ?? "" });
+  };
+  const closeNote = () => {
+    setNotePanel(null);
+    focusGrid();
+  };
+  /** Gives the active cell a note; none takes its note away. */
+  const applyNote = (text: string) => {
+    apply((bk) => setStyles(bk, sheet, noteCell.row, noteCell.col, noteCell.row, noteCell.col, (st) => ({ ...st, note: text })));
+    closeNote();
   };
   const findStep = (back: boolean) => {
     const next = stepMatch(matches, { row: sel.row, col: sel.col }, back);
@@ -1000,6 +1048,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       e.preventDefault();
       const step = e.shiftKey ? -1 : 1;
       go(sel.row, stepFrom(sel.row, sel.col, 0, step).col + step);
+    } else if (k === "F2" && e.shiftKey) {
+      e.preventDefault();
+      openNote();
     } else if (k === "F2") {
       e.preventDefault();
       startEdit("edit");
@@ -1364,6 +1415,18 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         }
       }
     }
+    // A mark in the corner of each cell with a note, which also shows the note when pointed at.
+    for (let r = ra; r <= rb && sheetStyles; r++) {
+      const line = sheetStyles[r];
+      if (!line || rowH(r) === 0) continue;
+      for (let c = ca; c <= Math.min(cb, line.length - 1); c++) {
+        const text = line[c]?.note;
+        if (!text || colW(c) === 0) continue;
+        const m = mergeOf(r, c);
+        if (m && (m.top !== r || m.left !== c)) continue;
+        borders.push(<div key={`n${r}-${c}`} className="absolute z-[1] h-2 w-2 bg-[#c00000] [clip-path:polygon(0_0,100%_0,100%_100%)]" style={{ top: tops[r], left: lefts[(m?.right ?? c) + 1]! - 9 }} title={text} aria-hidden="true" data-note={cellName(r, c)} />);
+      }
+    }
     return { fills, borders, inView };
   };
   const drawCell = (r: number, c: number) => {
@@ -1415,9 +1478,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         aria-colspan={merged && merged.right > merged.left ? merged.right - merged.left + 1 : undefined}
         aria-rowspan={merged && merged.bottom > merged.top ? merged.bottom - merged.top + 1 : undefined}
         aria-selected={r >= b.top && r <= b.bottom && c >= b.left && c <= b.right}
-        aria-label={text ? `${cellName(r, c)} ${text}` : cellName(r, c)}
+        aria-label={`${cellName(r, c)}${text ? ` ${text}` : ""}${look?.note ? `, ${ui.cellNote}: ${look.note}` : ""}`}
         data-cell={cellName(r, c)}
-        title={look?.link ? format(ui.linkHint!, { link: look.link }) : undefined}
+        title={[look?.note, look?.link && format(ui.linkHint!, { link: look.link })].filter(Boolean).join("\n\n") || undefined}
         data-link={look?.link}
         className={`${look?.link && !look.color && !tone && !codeColor ? "text-accent-text " : ""}absolute top-0 px-1.5 text-sm ${wrapped ? "flex flex-col overflow-hidden break-words whitespace-pre-wrap" : `whitespace-pre ${inCell ? "z-10 overflow-visible" : "truncate"}`} ${align} ${tone} ${look?.bold ? "font-bold" : ""} ${look?.italic ? "italic" : ""}`}
         style={{
@@ -1891,7 +1954,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           >
             {selectionMerged ? <TableCellsSplit size={16} aria-hidden="true" /> : <TableCellsMerge size={16} aria-hidden="true" />}
           </button>
-          <button type="button" className="btn btn-ghost min-h-9 min-w-9 px-2" aria-label={ui.clearFormat} title={ui.clearFormat} onClick={() => formatCells(() => undefined)} data-testid="sheet-clear-format">
+          <button type="button" className="btn btn-ghost min-h-9 min-w-9 px-2" aria-label={ui.clearFormat} title={ui.clearFormat} onClick={() => formatCells((st) => (st?.note ? { note: st.note } : undefined))} data-testid="sheet-clear-format">
             <RemoveFormatting size={16} aria-hidden="true" />
           </button>
           <span className="mx-1 h-6 w-px bg-[var(--color-border)]" aria-hidden="true" />
@@ -1964,6 +2027,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <Link2 size={16} aria-hidden="true" />
             <span className="hidden sm:inline">{ui.link}</span>
             <span className="sr-only sm:hidden">{ui.link}</span>
+          </button>
+          <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openNote} title={`${ui.cellNote} (Shift+F2)`} aria-expanded={notePanel !== null} data-testid="sheet-note-open">
+            <StickyNote size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">{ui.cellNote}</span>
+            <span className="sr-only sm:hidden">{ui.cellNote}</span>
           </button>
           <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={() => openFind(true)} title={ui.find} aria-expanded={finding !== null} data-testid="sheet-find-open">
             <Search size={16} aria-hidden="true" />
@@ -2176,6 +2244,39 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               )}
             </div>
             <button type="button" className="btn btn-ghost btn-icon min-h-9 min-w-9 shrink-0" onClick={closeLink} aria-label={ui.linkClose} title={ui.linkClose} data-testid="sheet-link-close">
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {notePanel && (
+          <div
+            role="group"
+            aria-label={format(ui.noteTitle!, { cell: cellName(noteCell.row, noteCell.col) })}
+            className="bg-surface-2 flex items-start gap-2 rounded-lg p-2 text-sm"
+            data-testid="sheet-note"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                closeNote();
+              } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                applyNote(notePanel.draft);
+              }
+            }}
+          >
+            <div className="flex min-w-0 flex-1 flex-wrap items-end gap-x-3 gap-y-2">
+              <label className="flex w-96 max-w-full flex-col gap-1">
+                <span className="font-semibold">{format(ui.noteTitle!, { cell: cellName(noteCell.row, noteCell.col) })}</span>
+                <textarea ref={noteRef} className="input min-h-20 w-full py-1" rows={3} maxLength={MAX_NOTE} value={notePanel.draft} onChange={(e) => setNotePanel({ draft: e.target.value })} data-testid="sheet-note-draft" />
+              </label>
+              <button type="button" className="btn btn-secondary min-h-9 px-3 text-sm" onClick={() => applyNote(notePanel.draft)} data-testid="sheet-note-apply">
+                {ui.noteApply}
+              </button>
+              <button type="button" className="btn btn-ghost min-h-9 px-3 text-sm" onClick={() => applyNote("")} disabled={!activeNote} data-testid="sheet-note-remove">
+                {ui.noteRemove}
+              </button>
+            </div>
+            <button type="button" className="btn btn-ghost btn-icon min-h-9 min-w-9 shrink-0" onClick={closeNote} aria-label={ui.noteClose} title={ui.noteClose} data-testid="sheet-note-close">
               <X size={16} aria-hidden="true" />
             </button>
           </div>
@@ -2511,6 +2612,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
                     : format(ui.countOnly!, { count: nf.format(stats.filled) })
                   : ""}
         </p>
+        {activeNote && !notePanel && (
+          <p className="bg-surface-2 max-h-40 overflow-y-auto rounded-lg p-2 text-sm break-words whitespace-pre-wrap" data-testid="sheet-active-note">
+            <span className="font-semibold">{format(ui.noteTitle!, { cell: cellName(noteCell.row, noteCell.col) })}:</span> {activeNote}
+          </p>
+        )}
         <p className="text-muted text-xs">{ui.keys}</p>
       </div>
       <div className="card space-y-3 p-3 sm:p-4">

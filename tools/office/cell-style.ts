@@ -40,11 +40,13 @@ export interface CellStyle {
    * workbook ("#Sheet2!A1"). Not part of the cell's look: writers draw links as Excel does (see linkLook).
    */
   link?: string;
+  /** A note about the cell (Excel's notes and comments, ODF's annotations), as text. Not part of its look. */
+  note?: string;
 }
 /** Styles of a sheet's cells by row and column; rows may be shorter (or missing) where cells have none. */
 export type StyleGrid = (CellStyle | undefined)[][];
 
-const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font", "link"] as const;
+const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font", "link", "note"] as const;
 
 /** The colour Excel gives links (its Hyperlink cell style); files are written with it, underlined, for links without a colour. */
 export const LINK_COLOR = "0563C1";
@@ -76,18 +78,44 @@ export function linkFromInput(text: string): string | undefined {
   return undefined;
 }
 
-/** The style without its link. */
+/** The longest note kept. */
+export const MAX_NOTE = 10_000;
+/** A note's text without control characters and empty lines at its ends; undefined when nothing is left. */
+export const tidyNote = (note: string | undefined): string | undefined =>
+  note
+    ?.replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "")
+    .trim()
+    .slice(0, MAX_NOTE) || undefined;
+
+/** The styles with notes read from a file put on their cells. */
+export function withNotes(styles: StyleGrid | undefined, notes: { row: number; col: number; note: string }[]): StyleGrid | undefined {
+  if (!notes.length) return styles;
+  const grid = (styles ?? []).map((line) => line.slice());
+  for (const { row, col, note } of notes) {
+    const text = tidyNote(note);
+    if (!text) continue;
+    while (grid.length <= row) grid.push([]);
+    const line = grid[row]!;
+    while (line.length <= col) line.push(undefined);
+    line[col] = { ...line[col], note: text };
+  }
+  return tidyStyles(grid);
+}
+
+/** The style as a cell's look alone: without its link and note. */
 export function dropLink(st: CellStyle | undefined): CellStyle | undefined {
-  if (!st?.link) return st;
+  if (!st?.link && !st?.note) return st;
   const out: CellStyle = { ...st };
   delete out.link;
+  delete out.note;
   return Object.keys(out).length ? out : undefined;
 }
 
 /** The look a linked cell is written with: without the link, blue and underlined unless it has its own colour. */
 export function linkLook(st: CellStyle | undefined): CellStyle | undefined {
-  if (!st?.link) return st;
   const plain = dropLink(st);
+  if (!st?.link) return plain;
   if (!tidyLink(st.link)) return plain;
   const out = plain ?? {};
   return out.color ? out : { ...out, color: LINK_COLOR, underline: true };
@@ -127,6 +155,8 @@ export function tidyStyle(s: CellStyle | undefined): CellStyle | undefined {
   if (font) out.font = font;
   const link = tidyLink(s.link);
   if (link) out.link = link;
+  const note = tidyNote(s.note);
+  if (note) out.note = note;
   return Object.keys(out).length ? out : undefined;
 }
 

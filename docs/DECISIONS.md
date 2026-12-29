@@ -3690,3 +3690,18 @@ The document editor has a header and a footer, each one line with a left, a cent
   some other browsers don't.
 - The files are checked by reading them back and by their XML, not in Word or LibreOffice, which are not
   on the development machine.
+
+## D-192 — Cell notes in the spreadsheet editor (2026-12-29)
+Notes were lost when a file was saved. They are now part of a cell's style record, as links are (D-186),
+so they move with sorting and with inserted and deleted rows and columns, without being part of its look.
+
+- **Read** as text: XLSX notes, and threaded comments with their replies one after the other (the note
+  Excel writes beside a thread only says that the version is too old for it); ODS annotations. Authors,
+  dates and formatting are left out. Notes on empty cells are kept up to 1,000 rows and 100 columns past
+  the data. Notes in XLS files are not read.
+- **Written** to XLSX as a comments part with the VML boxes Excel needs to show them, hidden until pointed
+  at, and to ODS as annotations. Threads become notes.
+- **In the editor** a red corner marks the cell, the active cell's note is shown under the grid, and Note
+  or Shift+F2 (Excel's key) opens a panel to write, change or remove it. Clearing a cell's formatting
+  keeps its note, as Excel does. Notes are not printed.
+- The files are checked by reading them back and by their XML, not in Excel or LibreOffice.
