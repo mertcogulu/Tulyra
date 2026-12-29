@@ -21,6 +21,7 @@ import { filterXml, readFilter, type SheetFilter } from "./filter";
 import { readValidations, validationsXml, type Validation } from "./validation";
 import { anchorOf, conditionalXml, mapRule, readConditional, type CondRule } from "./conditional";
 import { shiftFormula } from "./sheet/formula";
+import { firstShown, tidyStates, type SheetState } from "./tabs";
 import { inlineNames, keptNames, type DefinedName } from "./sheet/names";
 import { elements, find, localName, parseXml, type XNode } from "./xml";
 
@@ -83,6 +84,10 @@ export interface Sheet {
   validations?: Validation[];
   /** With ReadOptions.filter: the table with filter buttons (see filter.ts); the rows it hides are among the hidden ones. When writing, it is stored. */
   filter?: SheetFilter;
+  /** With ReadOptions.hidden: whether the sheet itself is hidden. When writing, it is. */
+  state?: SheetState;
+  /** With ReadOptions.styles: the colour of the sheet's tab ("C00000"). When writing, it is stored. */
+  tabColor?: string;
 }
 export interface XlsxBook {
   sheets: Sheet[];
@@ -496,7 +501,12 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
       const freeze = pane && (pane.attrs.state === "frozen" || pane.attrs.state === "frozenSplit") ? tidyFreeze({ rows: Number(pane.attrs.ySplit), cols: Number(pane.attrs.xSplit) }) : undefined;
       if (freeze) sheet.freeze = freeze;
     }
+    if (o.styles) {
+      const tab = readColor(first(find(doc, "sheetPr"), "tabColor")?.attrs);
+      if (tab) sheet.tabColor = tab;
+    }
     if (o.hidden) {
+      if (s.attrs.state === "hidden" || s.attrs.state === "veryHidden") sheet.state = s.attrs.state;
       // Hidden lines are kept a little past the data, as heights and widths are.
       const rowsHidden = tidyHidden(hiddenRows, rows.length + 64);
       if (rowsHidden) sheet.hiddenRows = rowsHidden;
@@ -631,6 +641,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format");
+  tidyStates(sheets);
   return { sheets, ...(kept.length ? { names: kept } : {}) };
 }
 
@@ -921,7 +932,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     sheetRels.push(relXml.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml.join("")}</Relationships>` : null);
     const hyperlinks = linkXml.length ? `<hyperlinks>${linkXml.join("")}</hyperlinks>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length ? '<sheetPr filterMode="1"/>' : ""}${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s))) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${legacyDrawing}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length || sheet.tabColor ? `<sheetPr${sheet.filter?.columns.length ? ' filterMode="1"' : ""}${sheet.tabColor ? `><tabColor rgb="FF${sheet.tabColor}"/></sheetPr>` : "/>"}` : ""}${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s))) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${legacyDrawing}</worksheet>`;
   });
   // Excel also names each filter's table.
   const definedXml = (o.names ?? []).map((x) => `<definedName name="${esc(x.name)}">${esc(clean(x.formula.slice(1)))}</definedName>`).join("");
@@ -935,7 +946,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets>${filterNames || definedXml ? `<definedNames>${filterNames}${definedXml}</definedNames>` : ""}${anyFormula ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : ""}</workbook>`,
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView${firstShown(sheets) ? ` activeTab="${firstShown(sheets)}"` : ""}/></bookViews><sheets>${names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}"${sheets[i]!.state && sheets.some((s) => !s.state) ? ` state="${sheets[i]!.state}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${filterNames || definedXml ? `<definedNames>${filterNames}${definedXml}</definedNames>` : ""}${anyFormula ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : ""}</workbook>`,
     "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${sheets.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`,
     "xl/styles.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

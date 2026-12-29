@@ -4049,3 +4049,13 @@ Names are kept, calculated, edited and saved in XLSX and ODS files, instead of b
   other names or functions not known here, and all after the first 2,000. The converters replace all names, as before.
 - XLS and CSV files get values, and XLS rules what the names stand for. The page says so.
 - Checked by reading written files back; not opened in Excel or LibreOffice.
+
+## D-220 — Order, copies, colours and hiding of sheets (2026-12-29)
+Sheets of the spreadsheet editor can be moved, copied, hidden and shown again, and their tabs coloured.
+
+- Sheets hidden in a file used to be shown, and saved visible. They now stay hidden, in the converters too, and are
+  listed beside the tabs. "Very hidden" ones, which Excel only shows by macro, are listed as well and keep that state.
+- One sheet is always visible. A file opens on its first visible sheet. "All sheets" prints leave hidden ones out.
+- XLSX, ODS and XLS keep hidden sheets; tab colours are kept in XLSX and ODS, not in XLS.
+- Checked by reading written files back; not opened in Excel or LibreOffice. The attribute for tab colours in ODS
+  (`table:tab-color`, with LibreOffice's older `tableooo:tab-color` read too) was not checked against a real file.

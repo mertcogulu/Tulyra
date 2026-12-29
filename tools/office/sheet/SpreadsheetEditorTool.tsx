@@ -15,6 +15,8 @@ import {
   ArrowDownAZ,
   ArrowDownToLine,
   ArrowDownZA,
+  ArrowLeft,
+  ArrowRight,
   ArrowRightToLine,
   Baseline,
   BetweenHorizontalStart,
@@ -23,10 +25,12 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
+  CopyPlus,
   DecimalsArrowLeft,
   DecimalsArrowRight,
   Download,
   Eraser,
+  EyeOff,
   Grid2x2,
   Funnel,
   Highlighter,
@@ -105,7 +109,8 @@ import { allows, entryDraft, listItems, MAX_OFFERED, setValidation, takesTwo, va
 import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
-import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, ruledSheets, valueSheets, xlsxSheets } from "./model";
+import { firstShown } from "../tabs";
+import { addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, ruledSheets, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -1230,6 +1235,22 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       return axis === "col" && !insert && next.sheets[sheet]!.filter?.columns.length ? refilter(next, sheet, new Calculator(next)) : next;
     });
   };
+  /** Moves the sheet past its next visible neighbour. */
+  const shownAt = (step: 1 | -1) => {
+    let i = sheet + step;
+    while (book.sheets[i]?.state) i += step;
+    return book.sheets[i] ? i : -1;
+  };
+  const shiftSheet = (step: 1 | -1) => {
+    const to = shownAt(step);
+    if (to < 0) return;
+    commit();
+    apply((bk) => moveSheet(bk, sheet, to));
+    setSheet(to);
+  };
+  /** The sheet to show when this one goes: the visible one before it, or else after it. */
+  const beside = shownAt(-1) >= 0 ? shownAt(-1) : shownAt(1);
+  const hiddenSheets = book.sheets.flatMap((s, i) => (s.state && i !== sheet ? [i] : []));
   const switchSheet = (i: number) => {
     commit();
     setSheet(i);
@@ -1545,7 +1566,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         setEditingState(null);
         apply(() => next);
         setDirty(false);
-        setSheet(0);
+        setSheet(firstShown(next.sheets));
         setSel(single(0, 0));
         bodyRef.current?.scrollTo(0, 0);
         setFileName(f.name);
@@ -1599,7 +1620,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const spillPx = (i: number) => (r: number, c: number) => (typeof calc.value(i, r, c) === "string" ? textWidth(calc.display(i, r, c), book.sheets[i]!.styles?.[r]?.[c]) : 0);
   const printSheets = () => {
     const areas: { sheet: number; range: PrintRange }[] = [];
-    for (const i of printing.what === "book" ? book.sheets.map((_, k) => k) : [sheet]) {
+    for (const i of printing.what === "book" ? book.sheets.flatMap((s, k) => (s.state && k !== sheet ? [] : [k])) : [sheet]) {
       const all = printArea(book, i, spillPx(i));
       if (!all) continue;
       const range = printing.what === "selection" ? { top: b.top, left: b.left, bottom: Math.min(b.bottom, all.bottom), right: Math.min(b.right, all.right) } : all;
@@ -3173,7 +3194,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         </div>
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label={ui.sheets}>
           {book.sheets.map((s, i) =>
-            renaming !== null && i === sheet ? (
+            s.state && i !== sheet ? null : renaming !== null && i === sheet ? (
               <input
                 key={i}
                 className="input min-h-9 w-40 text-sm"
@@ -3200,6 +3221,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
                 className={`min-h-9 rounded-md px-3 text-sm ${i === sheet ? "bg-accent-soft text-accent-text font-semibold" : "hover:bg-surface-2"}`}
                 onClick={() => (i === sheet ? undefined : switchSheet(i))}
                 onDoubleClick={() => setRenaming(s.name)}
+                style={s.tabColor ? { boxShadow: `inset 0 -3px 0 #${s.tabColor}` } : undefined}
                 data-testid={`sheet-tab-${i}`}
               >
                 {s.name}
@@ -3230,17 +3252,81 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             className="btn btn-ghost min-h-9 px-2"
             title={ui.deleteSheet}
             aria-label={ui.deleteSheet}
-            disabled={book.sheets.length < 2}
+            disabled={beside < 0}
             onClick={() => {
               commit();
               apply((bk) => deleteSheet(bk, sheet));
-              setSheet(Math.max(0, sheet - 1));
+              setSheet(beside > sheet ? beside - 1 : beside);
               setSel(single(0, 0));
             }}
             data-testid="sheet-delete"
           >
             <Trash2 size={16} aria-hidden="true" />
           </button>
+          <button type="button" className="btn btn-ghost min-h-9 px-2" title={ui.sheetLeft} aria-label={ui.sheetLeft} disabled={shownAt(-1) < 0} onClick={() => shiftSheet(-1)} data-testid="sheet-move-left">
+            <ArrowLeft size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="btn btn-ghost min-h-9 px-2" title={ui.sheetRight} aria-label={ui.sheetRight} disabled={shownAt(1) < 0} onClick={() => shiftSheet(1)} data-testid="sheet-move-right">
+            <ArrowRight size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost min-h-9 px-2"
+            title={ui.sheetCopy}
+            aria-label={ui.sheetCopy}
+            onClick={() => {
+              commit();
+              apply((bk) => copySheet(bk, sheet));
+              setSheet(sheet + 1);
+            }}
+            data-testid="sheet-copy"
+          >
+            <CopyPlus size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost min-h-9 px-2"
+            title={ui.sheetHide}
+            aria-label={ui.sheetHide}
+            disabled={beside < 0}
+            onClick={() => {
+              commit();
+              apply((bk) => hideSheet(bk, sheet, true));
+              switchSheet(beside);
+            }}
+            data-testid="sheet-hide-sheet"
+          >
+            <EyeOff size={16} aria-hidden="true" />
+          </button>
+          <select className="input min-h-9 w-auto py-1 text-sm" aria-label={ui.sheetColor} title={ui.sheetColor} value={book.sheets[sheet]!.tabColor ?? ""} onChange={(e) => apply((bk) => setTabColor(bk, sheet, e.target.value || null))} data-testid="sheet-tab-color">
+            <option value="">{ui.sheetNoColor}</option>
+            {book.sheets[sheet]!.tabColor && !TEXT_COLORS.some(([hex]) => hex === book.sheets[sheet]!.tabColor) && <option value={book.sheets[sheet]!.tabColor}>#{book.sheets[sheet]!.tabColor}</option>}
+            {TEXT_COLORS.map(([hex, name]) => (
+              <option key={hex} value={hex}>
+                {ui[name]}
+              </option>
+            ))}
+          </select>
+          {hiddenSheets.length > 0 && (
+            <select
+              className="input min-h-9 w-auto max-w-full py-1 text-sm"
+              aria-label={ui.sheetShow}
+              value=""
+              onChange={(e) => {
+                const i = Number(e.target.value);
+                apply((bk) => hideSheet(bk, i, false));
+                switchSheet(i);
+              }}
+              data-testid="sheet-show"
+            >
+              <option value="">{format(ui.sheetsHidden!, { count: nf.format(hiddenSheets.length) })}</option>
+              {hiddenSheets.map((i) => (
+                <option key={i} value={i}>
+                  {book.sheets[i]!.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <p className="text-muted min-h-5 text-sm" aria-live="polite" data-testid="sheet-status">
           {note === "syntax"

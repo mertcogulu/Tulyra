@@ -22788,6 +22788,10 @@
           "a": "Yes. Select them and choose Hide rows or Hide columns. A mark between the row numbers or column letters shows where lines are hidden: double-click it to show them again, or select across them and choose to show the hidden rows or columns in the selection (or all of them). The arrow keys step over hidden lines. Hidden rows and columns in an XLSX or ODS file stay hidden when you open it and are saved hidden, and they move with rows and columns inserted around them."
         },
         {
+          "q": "Can I reorder, copy or hide sheets?",
+          "a": "Yes, with the buttons beside the sheet tabs, where you also add, rename and delete sheets and give a tab a colour. Formulas follow their sheets. Sheets hidden in an opened file stay hidden and are listed beside the tabs to show again; hiding a sheet doesn’t protect what is on it. Hidden sheets are kept in XLSX, ODS and XLS files, tab colours in XLSX and ODS. A CSV file holds the sheet you see."
+        },
+        {
           "q": "Can cells link to web pages?",
           "a": "Yes. Select the cells, choose Link (or press Ctrl+K) and type a web address, an e-mail address or a place in the workbook such as #Sheet2!A1. Linked cells are underlined; Ctrl+click (⌘+click on a Mac) or Open link in the panel opens a web page in a new tab or selects the place. Only web, e-mail and workbook links are kept: links to files on a computer are dropped. Links in an XLSX or ODS file are kept when you open it and saved in it."
         },
@@ -23175,7 +23179,15 @@
         "nameNone": "No names yet. Give the selected cells one and use it in formulas, as in =SUM(Sales).",
         "nameBad": "A name starts with a letter or _, has no spaces, and can’t look like a cell such as A1.",
         "nameCellsBad": "Enter cells such as A1:B9, a value, or a formula without other names.",
-        "nameNote": "Names are kept only in .xlsx and .ods files; this format gets the values."
+        "nameNote": "Names are kept only in .xlsx and .ods files; this format gets the values.",
+        "sheetLeft": "Move sheet left",
+        "sheetRight": "Move sheet right",
+        "sheetCopy": "Copy sheet",
+        "sheetHide": "Hide sheet",
+        "sheetColor": "Tab colour",
+        "sheetNoColor": "No tab colour",
+        "sheetShow": "Show a hidden sheet",
+        "sheetsHidden": "Hidden sheets: {count}"
       }
     },
     "presentation-editor": {
