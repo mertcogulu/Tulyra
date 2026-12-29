@@ -816,22 +816,35 @@ export function needsArray(node: Node): boolean {
   return walk(node, false);
 }
 
+/** Functions that use a reference itself, or only the arguments they need: their references aren't worked out ahead. */
+const LAZY = new Set(["ROW", "COLUMN", "ROWS", "COLUMNS", "AREAS", "OFFSET", "INDIRECT", "ISREF", "CELL", "IF", "IFERROR", "IFNA", "IFS", "SWITCH", "CHOOSE"]);
+
 /** A function called for each value of the arrays among its arguments. */
 function forEach(name: string, each: (i: number) => boolean, args: Node[], ctx: EvalContext): Value {
   const places: number[] = [];
   const arrays: Value[] = [];
   let size = 1;
+  const single: Scalar[] = [];
   const fixed = args.map((a, i): Node => {
-    if (a.t === "missing" || a.t === "ref") return a;
+    if (a.t === "missing") return a;
+    if (a.t === "ref") {
+      // The cell's text costs as much as a typed one.
+      const v = LAZY.has(name) ? null : scalar(evalNode(a, ctx));
+      size += textLength(v);
+      if (typeof v === "string") single.push(v);
+      return a;
+    }
     const v = evalNode(a, ctx);
     if (each(i) && isMatrix(v)) {
       places.push(i);
       arrays.push(v);
     } else if (isMatrix(v)) for (const row of v) for (const x of row) size += 1 + textLength(x);
-    else size += textLength(v);
+    else {
+      size += textLength(v);
+      single.push(v);
+    }
     return { t: "val", v };
   });
-  const single = fixed.flatMap((a) => (a.t === "val" && !Array.isArray(a.v) ? [a.v] : []));
   const known = places.length === 1 && size > 1 ? new Map<string, Scalar>() : null;
   let work = 0;
   let over = false;

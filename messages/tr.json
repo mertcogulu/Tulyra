@@ -22470,7 +22470,7 @@
         },
         {
           "q": ".xls dosyalarıyla çalışır mı?",
-          "a": "Hayır: Excel 97–2003 .xls dosyaları daha eski bir ikili biçim kullanır. Önce Excel, LibreOffice veya Numbers'ta açıp .xlsx olarak kaydedin."
+          "a": "Doğrudan değil: Excel 97–2003 .xls dosyaları daha eski bir ikili biçim kullanır. Önce “XLS'ten XLSX'e” aracımızla dönüştürün ya da “Hesap tablosu düzenleyici” aracında açıp CSV olarak kaydedin."
         }
       ],
       "ui": {
@@ -22492,7 +22492,7 @@
         "download": "CSV indir",
         "downloadAll": "Tüm sayfalar (ZIP)",
         "emptySheet": "Bu sayfa boş.",
-        "err_wrong_format": "Bu bir Excel çalışma kitabı (XLSX) değil. Eski .xls dosyaları önce .xlsx olarak kaydedilmelidir.",
+        "err_wrong_format": "Bu bir Excel çalışma kitabı (XLSX) değil. Eski .xls dosyalarını önce “XLS'ten XLSX'e” aracıyla dönüştürün.",
         "err_encrypted": "Bu çalışma kitabı parolayla korunuyor. Önce Excel'de parolayı kaldırın.",
         "err_too_large": "Bu çalışma kitabında tarayıcıda işlenebilecekten fazla hücre var (5 milyon).",
         "err_corrupt": "Çalışma kitabı okunamadı. Hasarlı olabilir."
@@ -23409,7 +23409,7 @@
         },
         {
           "q": "Eski .xls dosyalarını açabilir mi?",
-          "a": "Hayır. Excel 97–2003 .xls dosyaları farklı bir ikili biçim kullanır. Önce Excel'de veya LibreOffice'te .xlsx olarak kaydedin."
+          "a": "Doğrudan değil: Excel 97–2003 .xls dosyaları farklı bir ikili biçim kullanır. Önce “XLS'ten XLSX'e” aracımızla dönüştürün ya da “Hesap tablosu düzenleyici” aracında açıp ODS olarak kaydedin."
         }
       ],
       "ui": {

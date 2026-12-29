@@ -77,6 +77,10 @@ describe("calculating with whole ranges", () => {
     expect(calc('=SUM(--(REPT("a",32000)&ROW(1:5000)="b"))')).toBe("#NUM!");
     expect(calc(`=SUM(--ISNUMBER(SEARCH("${"a?".repeat(100)}b"&ROW(1:9000),REPT("a",30000))))`)).toBe("#NUM!");
     expect(performance.now() - start).toBeLessThan(5000);
+    // Texts in cells count as typed ones do.
+    const cells: EvalContext = { ...ctx("S"), cell: (_, __, col) => (col === 0 ? "a?".repeat(100) + "b" : "a".repeat(30_000)) };
+    const spent = { left: 1_000_000 };
+    expect(displayValue(evaluate(parseFormula("=SUM(--ISNUMBER(SEARCH(A1,B1&ROW(1:50))))"), { ...cells, budget: spent }))).toBe("#NUM!");
     const budget = { left: 1000 };
     const run = () => displayValue(evaluate(parseFormula("=SUM(ROW(1:400)*1)"), { ...ctx("S"), budget }));
     expect([run(), run(), run()]).toEqual(["80200", "80200", "#NUM!"]);
