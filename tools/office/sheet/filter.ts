@@ -174,8 +174,9 @@ export interface FilterItem {
   /** What the filter keeps: a text, a date, or "" for empty cells. */
   key: string;
   date?: true;
-  /** What the first such cell shows. */
+  /** What the first such cell shows, and as files have it. */
   label: string;
+  text: string;
   count: number;
   value: Scalar;
 }
@@ -196,7 +197,7 @@ export function filterItems(book: EditBook, calc: Calculator, sheet: number, col
     const id = `${c.date ? "d" : "t"}${key.toLowerCase()}`;
     const item = found.get(id);
     if (item) item.count++;
-    else if (found.size < MAX_ITEMS) found.set(id, { id, key, ...(c.date ? { date: true as const } : {}), label: c.text === "" ? "" : shown(r, col), count: 1, value: c.text === "" ? null : c.value });
+    else if (found.size < MAX_ITEMS) found.set(id, { id, key, ...(c.date ? { date: true as const } : {}), label: c.text === "" ? "" : shown(r, col), text: c.text, count: 1, value: c.text === "" ? null : c.value });
   }
   const order = new Intl.Collator(locale, { sensitivity: "accent", numeric: true });
   const rank = (v: Scalar) => (v === null ? 3 : typeof v === "number" ? 0 : typeof v === "string" ? 1 : 2);
@@ -240,7 +241,7 @@ export function filterDraft(column: FilterColumn | undefined, items: FilterItem[
     return { ...none, kind, a, join: column.both ? "and" : "or", kind2, b };
   }
   const passes = columnTest(column);
-  return { ...none, off: new Set(items.filter((x) => !passes({ value: x.value, text: x.key, ...(x.date ? { date: x.key } : {}) })).map((x) => x.id)) };
+  return { ...none, off: new Set(items.filter((x) => !passes({ value: x.value, text: x.text, ...(x.date ? { date: x.key } : {}) })).map((x) => x.id)) };
 }
 
 function fileTest(kind: Exclude<FilterKind, "values">, typed: string): FilterTest {

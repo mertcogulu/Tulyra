@@ -671,7 +671,7 @@ export function odsSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; 
 
 /** The sheets with their values, as below, and their rules of conditional formatting. */
 export function ruledSheets(book: EditBook, calc: Calculator): Sheet[] {
-  return valueSheets(book, calc).map((s, i) => ({ ...s, ...(book.sheets[i]!.conditional ? { conditional: book.sheets[i]!.conditional } : {}), ...(book.sheets[i]!.validations ? { validations: book.sheets[i]!.validations } : {}) }));
+  return valueSheets(book, calc).map((s, i) => ({ ...s, ...(book.sheets[i]!.conditional ? { conditional: book.sheets[i]!.conditional } : {}), ...(book.sheets[i]!.validations ? { validations: book.sheets[i]!.validations } : {}), ...(book.sheets[i]!.filter ? { filter: book.sheets[i]!.filter } : {}) }));
 }
 
 /** Sheets of shown values, for formats saved without formulas (XLS, CSV). */

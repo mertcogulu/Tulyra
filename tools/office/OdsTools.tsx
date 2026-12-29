@@ -24,7 +24,7 @@ const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const ODS_MIME = "application/vnd.oasis.opendocument.spreadsheet";
 const XLS_MIME = "application/vnd.ms-excel";
 
-const ALL = { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true };
+const ALL = { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, filter: true };
 
 type Direction = { read: (b: Uint8Array) => XlsxBook & { info?: XlsInfo }; ext: ".ods" | ".xlsx" | ".xls"; mime: string; legacyIn: boolean };
 const DIRECTIONS: Record<string, Direction> = {
