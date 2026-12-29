@@ -181,12 +181,18 @@ export function odfFilterXml(f: SheetFilter, sheet: Sheet, name: string, index: 
     return items.length ? `${open}>${items.map((x) => `<table:filter-set-item table:value="${esc(x)}"/>`).join("")}</table:filter-condition>` : `${open}/>`;
   };
   // Each column: the conditions that must hold together, or a choice of two.
-  let groups: string[][] = [[]];
+  let groups: string[][] | null = [[]];
   for (const c of f.columns) {
     const field = c.col - f.range.left;
     if (c.tests) {
       const tests = c.tests.map((t) => condition(field, ...testParts(t)));
-      groups = c.both || tests.length < 2 ? groups.map((g) => [...g, ...tests]) : groups.flatMap((g) => tests.map((t) => [...g, t]));
+      const together = c.both || tests.length < 2;
+      // Each choice doubles the ways, so they are counted before they are made.
+      if (!together && groups.length * tests.length > MAX_GROUPS) {
+        groups = null;
+        break;
+      }
+      groups = together ? groups.map((g) => [...g, ...tests]) : groups.flatMap((g) => tests.map((t) => [...g, t]));
       continue;
     }
     const found = [...(c.values ?? []), ...(c.dates ? dateTexts(sheet, f.range, c) : []), ...(c.blanks ? [""] : [])];
@@ -196,7 +202,7 @@ export function odfFilterXml(f: SheetFilter, sheet: Sheet, name: string, index: 
     groups = groups.map((g) => [...g, one]);
   }
   const all = (g: string[]) => (g.length > 1 ? `<table:filter-and>${g.join("")}</table:filter-and>` : g[0]!);
-  const body = !f.columns.length || groups.length > MAX_GROUPS ? "" : `<table:filter>${groups.length > 1 ? `<table:filter-or>${groups.map(all).join("")}</table:filter-or>` : all(groups[0]!)}</table:filter>`;
+  const body = !f.columns.length || !groups ? "" : `<table:filter>${groups.length > 1 ? `<table:filter-or>${groups.map(all).join("")}</table:filter-or>` : all(groups[0]!)}</table:filter>`;
   const place = /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : `'${name.replace(/'/g, "''")}'`;
   const address = `${place}.${cellName(f.range.top, f.range.left)}:${place}.${cellName(f.range.bottom, f.range.right)}`;
   return `<table:database-range table:name="__Anonymous_Sheet_DB__${index}" table:target-range-address="${esc(address)}" table:display-filter-buttons="true"${body ? `>${body}</table:database-range>` : "/>"}`;

@@ -42,6 +42,14 @@ describe("filters in ODS files", () => {
     expect(xml).toMatch(/<\/table:table><table:database-ranges><table:database-range table:name="__Anonymous_Sheet_DB__1" table:target-range-address="(&apos;|&#39;|')It.*\.B2:.*\.E6" table:display-filter-buttons="true"><table:filter><table:filter-condition table:field-number="1" table:value="2" table:operator="&lt;" table:data-type="number"\/><\/table:filter><\/table:database-range><\/table:database-ranges><\/office:spreadsheet>/);
   });
 
+  it("write out at most 16 ways to be shown, without making more", () => {
+    const either = (n: number) => Array.from({ length: n }, (_, i): FilterColumn => ({ col: i, tests: [{ operator: "lessThan", value: "1" }, { operator: "greaterThan", value: "5" }] }));
+    const wide = { ...range, left: 0, right: 199 };
+    const xml = (n: number) => xmlOf(writeOds([{ name: "S", rows, filter: { range: wide, columns: either(n) } }], { types: true, header: false }));
+    expect(xml(4).match(/<table:filter-and>/g)).toHaveLength(16);
+    for (const n of [5, 200]) expect([xml(n).includes("<table:filter>"), xml(n).includes("table:display-filter-buttons")]).toEqual([false, true]);
+  });
+
   it("have dates as their cells show them", () => {
     const columns: FilterColumn[] = [{ col: 3, dates: ["2026-03"], blanks: true }];
     expect(back(columns).filter!.columns).toEqual([{ col: 3, values: ["2026-03-05", "2026-03-20"], blanks: true }]);
