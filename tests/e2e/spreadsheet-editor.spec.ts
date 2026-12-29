@@ -1103,4 +1103,71 @@ test.describe("Spreadsheet editor", () => {
     await page.getByTestId("file-input").setInputFiles({ name: "image.png", mimeType: "image/png", buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0]) });
     await expect(page.getByTestId("sheet-error")).toHaveText(/image\.png isn't a spreadsheet this editor can open/);
   });
+  test("prints the sheet, the selection or every sheet on the paper chosen, from the button and Ctrl+P", async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { prints: number }).prints = 0;
+      window.print = () => {
+        (window as unknown as { prints: number }).prints++;
+      };
+    });
+    const prints = () => page.evaluate(() => (window as unknown as { prints: number }).prints);
+    const done = () => page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await page.goto("/tr/tools/spreadsheet-editor/");
+    const copy = page.getByTestId("sheet-print-copy");
+    await page.getByTestId("sheet-print").click();
+    await expect(page.getByTestId("sheet-print-note")).toHaveText("Yazdırılacak bir şey yok.");
+    expect(await prints()).toBe(0);
+
+    await clickCell(page, "A1");
+    await page.keyboard.type("Ad");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("Tutar");
+    await page.keyboard.press("Enter");
+    await clickCell(page, "B2");
+    // The cell being typed is kept and printed.
+    await page.keyboard.type("=2*21");
+    await page.keyboard.press("ControlOrMeta+p");
+    expect(await prints()).toBe(1);
+    await expect(copy.locator("td")).toHaveText(["Ad", "Tutar", "", "42"]);
+    expect(await copy.locator("style").textContent()).toBe("@page{size:210mm 297mm;margin:12.7mm 12.7mm 12.7mm 12.7mm}");
+    await expect(copy).toBeHidden();
+    await page.emulateMedia({ media: "print" });
+    await expect(copy).toBeVisible();
+    await expect(page.getByTestId("sheet-grid")).toBeHidden();
+    await page.emulateMedia({ media: "screen" });
+    await done();
+    await expect(copy).toHaveCount(0);
+
+    await clickCell(page, "B2");
+    await page.getByTestId("sheet-print-what").selectOption("selection");
+    await page.getByTestId("sheet-paper").selectOption("letter");
+    await page.getByTestId("sheet-orientation").selectOption("landscape");
+    await page.getByTestId("sheet-grid-lines").check();
+    await page.getByTestId("sheet-print").click();
+    await expect(copy.locator("td")).toHaveText(["42"]);
+    await expect(copy.locator("td")).toHaveAttribute("style", /border-top:1px solid #bfbfbf/);
+    expect(await copy.locator("style").textContent()).toContain("size:279.4mm 215.9mm");
+    await done();
+
+    await page.getByTestId("sheet-add").click();
+    await clickCell(page, "A1");
+    await page.keyboard.type("Second");
+    await page.keyboard.press("Enter");
+    await page.getByTestId("sheet-print-what").selectOption("book");
+    await page.getByTestId("sheet-print").click();
+    await expect(copy.locator("table")).toHaveCount(2);
+    await expect(copy.locator("table").last().locator("td")).toHaveText(["Second"]);
+    expect(await prints()).toBe(3);
+    await done();
+
+    // Long text in the last column is printed whole, over the empty columns beside it.
+    await clickCell(page, "A1");
+    await page.keyboard.type("A longer note that goes on over the next cells");
+    await page.keyboard.press("Enter");
+    await page.getByTestId("sheet-print-what").selectOption("sheet");
+    await page.getByTestId("sheet-print").click();
+    await page.emulateMedia({ media: "print" });
+    expect(await copy.locator("td div").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+  });
+
 });

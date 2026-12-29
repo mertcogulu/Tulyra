@@ -3653,3 +3653,20 @@ uploaded. This is not the planned DOCX→PDF converter (still blocked on a Unico
   the slide's own size with no margin (`@page`), from the same button and Ctrl+P. In a PDF saved this way
   the slides are pictures: their text can't be selected or searched, and the page says so. A PDF with
   real text is the planned PowerPoint to PDF converter (T047), which waits on the Unicode font (D-095).
+
+## D-190 — Printing from the spreadsheet editor (2026-12-29)
+The spreadsheet editor prints this sheet, the selected cells or every sheet through the print mechanism
+of D-102 and D-189; a PDF comes from the browser's print dialog, with real text. `sheet/print.ts` lays the
+cells out as HTML tables, so the browser splits the rows into pages.
+
+- Printed: cells with content, fills or borders, the merged ranges they reach into and the empty columns
+  the last text of a row spills over (as Excel does, so no text is cut at the edge), with their fonts,
+  colours, number formats, alignment, wrapping, borders and the text that spills over empty neighbours.
+  Hidden rows and columns are left out. Grid lines are optional and off, as in Excel,
+  and left out where spilled text crosses them.
+- A4, A5, Letter or Legal (Letter by default for English, A4 otherwise), portrait or landscape, with Word's
+  narrow margins (1.27 cm). A sheet wider than the paper is made smaller, never below half size; a wider
+  one has its columns split over several tables, each starting a page. A small sheet is never enlarged.
+- Frozen rows are the table's header, which the browser repeats on every page, unless they take over a
+  third of it. At most 100,000 cells are printed at once; past that the page asks for a smaller selection.
+- Ctrl+P anywhere in the editor prints, after keeping the cell being typed.
