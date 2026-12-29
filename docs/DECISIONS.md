@@ -4069,3 +4069,13 @@ files (`tools/office/sheet-page.ts`) and used when printing.
   table can only repeat its first rows. Without any, frozen rows repeat as before.
 - Scale, fitting to pages, repeated columns, headers and footers are kept in the file but not printed here.
 - **Not yet:** ODS and XLS files; the page says so. Checked by reading written files back; not opened in Excel.
+
+## D-222 — Print settings of sheets in ODS files (2026-12-29)
+The settings of D-221 are also read from and saved in ODS files (`tools/office/odf-page.ts`), and kept when converting
+between XLSX and ODS: page styles for paper, orientation, margins, grid lines and scale; print ranges; header rows and columns.
+
+- Room that a shown page header or footer takes counts as margin. Their texts are not read or written; XLSX keeps its own.
+- Repeated lines more than 100 past the data are left out, since ODS needs every line before them written.
+- LibreOffice's source confirms the attributes for scale, grid, orientation and, for D-220, `table:tab-color`. The spelling
+  of `scale-to-X`/`scale-to-Y` and the form of print ranges were not seen in it. Files were not opened in LibreOffice.
+- **Not yet:** XLS files.

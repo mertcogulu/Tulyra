@@ -5,6 +5,8 @@
  * "14:30:00", booleans as TRUE/FALSE and text as is. Formulas are read as
  * their last calculated values. Own code.
  */
+import { odfPages, pageLayoutXml, printRangesXml, readOdfPage, withHeaderLines } from "./odf-page";
+import type { SheetPage } from "./sheet-page";
 import { firstShown, tidyStates } from "./tabs";
 import { inlineNames, keptNames, type DefinedName } from "./sheet/names";
 import { fromOdf, odfNameText, odfNameXml } from "./sheet/odf-formula";
@@ -169,7 +171,7 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
   return out;
 }
 
-export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean; /** Rules for what may be entered in cells. */ validations?: boolean; /** Filters, with hidden. */ filter?: boolean; /** Defined names, with formulas. */ names?: boolean } = {}): XlsxBook {
+export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean; /** Rules for what may be entered in cells. */ validations?: boolean; /** Filters, with hidden. */ filter?: boolean; /** Defined names, with formulas. */ names?: boolean; /** How the sheets are printed. */ page?: boolean } = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
     entries = listZip(data, { maxEntries: 50_000 }).entries;
@@ -302,9 +304,14 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
   const inline = inlineNames(names);
   // The properties of each sheet's style: whether it is shown, and its tab's colour.
   const tabs = new Map<string, Record<string, string>>();
-  const auto = o.hidden || o.styles ? find(root, "office:automatic-styles") : undefined;
+  const auto = o.hidden || o.styles || o.page ? find(root, "office:automatic-styles") : undefined;
   for (const st of auto ? elements(auto) : [])
     if (st.name === "style:style" && st.attrs["style:family"] === "table") tabs.set(st.attrs["style:name"] ?? "", elements(st).find((p) => p.name === "style:table-properties")?.attrs ?? {});
+  // The page style each table style names.
+  const masterOf = new Map<string, string>();
+  for (const st of o.page && auto ? elements(auto) : []) if (st.name === "style:style" && st.attrs["style:family"] === "table" && st.attrs["style:master-page-name"]) masterOf.set(st.attrs["style:name"] ?? "", st.attrs["style:master-page-name"]);
+  const pageFile = o.page ? read("styles.xml") : null;
+  const pages = pageFile ? odfPages(parseXml(utf8.decode(pageFile))) : new Map<string, SheetPage>();
   const filters = o.filter ? readOdfFilters(book) : null;
   for (const table of elements(book)) {
     if (table.name !== "table:table") continue;
@@ -416,6 +423,10 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
           const { row, col } = anchorOf(rule.ranges);
           return inline ? mapRule(rule, (f) => inline(f, sheets.length, row, col)) : rule;
         });
+    }
+    if (o.page) {
+      const page = readOdfPage(table, pages.get(masterOf.get(table.attrs["table:style-name"] ?? "") ?? ""));
+      if (page) sheet.page = page;
     }
     const filter = filters?.get(sheet.name);
     if (filter) sheet.filter = filter;
@@ -565,10 +576,14 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const colStyles = new Map<string, string>();
   const hides = sheets.some((s) => !s.state);
   const tabStyles = new Map<string, string>();
+  /** Page layouts by their properties, with their numbers. */
+  const layouts = new Map<string, number>();
   const tabStyle = (s: Sheet) => {
     const hidden = hides && !!s.state;
-    if (!hidden && !s.tabColor) return "";
-    const props = `table:display="${!hidden}"${s.tabColor ? ` table:tab-color="#${s.tabColor.toLowerCase()}"` : ""}`;
+    const layout = s.page ? pageLayoutXml(s.page) : "";
+    if (!hidden && !s.tabColor && !layout) return "";
+    if (layout && !layouts.has(layout)) layouts.set(layout, layouts.size + 1);
+    const props = `${layout ? ` style:master-page-name="Page${layouts.get(layout)!}"` : ""}><style:table-properties table:display="${!hidden}"${s.tabColor ? ` table:tab-color="#${s.tabColor.toLowerCase()}"` : ""}`;
     if (!tabStyles.has(props)) tabStyles.set(props, `ta${tabStyles.size + 1}`);
     return ` table:style-name="${tabStyles.get(props)!}"`;
   };
@@ -723,19 +738,23 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       const hiddenRows = new Set(sheet.hiddenRows ?? []);
       const filtered = new Set(filteredRows(sheet));
       if (sheet.filter) filterRanges.push(odfFilterXml(sheet.filter, sheet, name, sheetIndex, esc));
-      const widths = Array.from({ length: Math.max(width, set.length, (sheet.hiddenCols?.at(-1) ?? -1) + 1) }, (_, c) =>
+      // Lines repeated on each page, unless they are far past the data.
+      const near = (lines: [number, number] | undefined, end: number) => (lines && lines[1] < end + 100 ? lines : undefined);
+      const titleRows = near(sheet.page?.titleRows, sheet.rows.length);
+      const titleCols = near(sheet.page?.titleCols, width);
+      const widths = Array.from({ length: Math.max(width, set.length, (sheet.hiddenCols?.at(-1) ?? -1) + 1, titleCols ? titleCols[1] + 1 : 0) }, (_, c) =>
         set[c] ? widthToLength(set[c]!) : `${(Math.max(8, Math.min(60, sheet.rows.reduce((w, r) => Math.max(w, Math.min(60, [...(r[c] ?? "")].length)), 0) + 2)) * 0.19).toFixed(3)}cm`,
       );
-      const cols = widths.map((w, c) => `<table:table-column table:style-name="${colStyle(w)}"${hiddenCols.has(c) ? ' table:visibility="collapse"' : ""} table:default-cell-style-name="Default"/>`).join("") || '<table:table-column table:default-cell-style-name="Default"/>';
+      const cols = withHeaderLines(widths.map((w, c) => `<table:table-column table:style-name="${colStyle(w)}"${hiddenCols.has(c) ? ' table:visibility="collapse"' : ""} table:default-cell-style-name="Default"/>`), titleCols, "column") || '<table:table-column table:default-cell-style-name="Default"/>';
       const moreCols = ruleEnd > widths.length && widths.length ? `<table:table-column${ruleEnd - widths.length > 1 ? ` table:number-columns-repeated="${ruleEnd - widths.length}"` : ""} table:default-cell-style-name="Default"/>` : "";
       const styleRows = sheet.styles ?? [];
       // A merged range's top-left cell spans it; the others are covered cells.
       const inRow = rowMerges(sheet.merges);
       const mergeEnd = (sheet.merges ?? []).reduce((end, m) => Math.max(end, m.bottom + 1), 0);
       const heights = sheet.heights ?? [];
-      const rowCount = Math.max(sheet.rows.length, styleRows.length, mergeEnd, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1);
+      const rowCount = Math.max(sheet.rows.length, styleRows.length, mergeEnd, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1, titleRows ? titleRows[1] + 1 : 0);
       let entryAt = 0;
-      const rows = Array.from({ length: rowCount }, (_, r) => {
+      const rows = withHeaderLines(Array.from({ length: rowCount }, (_, r) => {
         while (entryAt + 1 < entries.length && entries[entryAt + 1]!.from <= r) entryAt++;
         const rowRules = entries[entryAt]!.rules;
         const row = sheet.rows[r] ?? [];
@@ -786,7 +805,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         if (rulesEnd > last) cells += emptyCells(last, rulesEnd, rowRules);
         const tall = (heights[r] ? ` table:style-name="${rowStyle(heightToLength(heights[r]!))}"` : "") + (hiddenRows.has(r) ? ` table:visibility="${filtered.has(r) ? "filter" : "collapse"}"` : "");
         return `<table:table-row${tall}>${cells || "<table:table-cell/>"}</table:table-row>`;
-      }).join("");
+      }), titleRows, "row");
       // Rules go on below the rows with anything in them.
       const below = entries
         .map((e, i) => ({ from: Math.max(e.from, rowCount), to: entries[i + 1]?.from ?? e.from, rules: e.rules }))
@@ -795,7 +814,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         .join("");
       const freeze = sheet.freeze && tidyFreeze(sheet.freeze);
       if (freeze) frozenTables.push([name, freeze]);
-      return `<table:table table:name="${esc(name)}"${tabStyle(sheet)}>${cols}${moreCols}${rows + below || "<table:table-row><table:table-cell/></table:table-row>"}${sheet.conditional ? odfConditionalXml(sheet.conditional, name, ruleStyle, esc) : ""}</table:table>`;
+      return `<table:table table:name="${esc(name)}"${tabStyle(sheet)}${printRangesXml(sheet.page?.areas, name, esc)}>${cols}${moreCols}${rows + below || "<table:table-row><table:table-cell/></table:table-row>"}${sheet.conditional ? odfConditionalXml(sheet.conditional, name, ruleStyle, esc) : ""}</table:table>`;
     })
     .join("");
 
@@ -808,7 +827,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   // Frozen panes, and the sheet shown first when that isn't the first one, are view settings.
   const viewed = frozenTables.length > 0 || opens > 0;
   const automatic =
-    [...tabStyles].map(([props, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties ${props}/></style:style>`).join("") +
+    [...tabStyles].map(([props, name]) => `<style:style style:name="${name}" style:family="table"${props}/></style:style>`).join("") +
     [...colStyles].map(([length, name]) => `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${length}"/></style:style>`).join("") +
     [...rowStyles].map(([length, name]) => `<style:style style:name="${name}" style:family="table-row"><style:table-row-properties style:row-height="${length}" style:use-optimal-row-height="false"/></style:style>`).join("") +
     '<style:style style:name="ceH" style:family="table-cell" style:parent-style-name="Default"><style:text-properties fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"/></style:style>' +
@@ -819,8 +838,11 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const faceDecls = faces.length ? `<office:font-face-decls>${faces.map((f) => `<style:font-face style:name="${esc(f)}" svg:font-family="${esc(`'${f}'`)}"/>`).join("")}</office:font-face-decls>` : "";
   const content = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content ${NS}>${faceDecls}<office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${entryRules.length ? `<table:content-validations>${entryRules.join("")}</table:content-validations>` : ""}${tables}${o.names?.length ? `<table:named-expressions>${o.names.map((x) => odfNameXml(x, sheets[0]!.name, esc)).join("")}</table:named-expressions>` : ""}${filterRanges.length ? `<table:database-ranges>${filterRanges.join("")}</table:database-ranges>` : ""}</office:spreadsheet></office:body></office:document-content>`;
+  const pageStyles = layouts.size
+    ? `<office:automatic-styles>${[...layouts].map(([props, n]) => `<style:page-layout style:name="pm${n}"><style:page-layout-properties${props}/></style:page-layout>`).join("")}</office:automatic-styles><office:master-styles>${[...layouts.values()].map((n) => `<style:master-page style:name="Page${n}" style:page-layout-name="pm${n}"><style:header style:display="false"/><style:footer style:display="false"/></style:master-page>`).join("")}</office:master-styles>`
+    : "";
   const styles = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-styles ${NS}><office:styles><style:default-style style:family="table-cell"><style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/></style:default-style><style:style style:name="Default" style:family="table-cell"/>${[...ruleLooks.values()].map((r) => r.xml).join("")}</office:styles></office:document-styles>`;
+<office:document-styles ${NS}><office:styles><style:default-style style:family="table-cell"><style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/></style:default-style><style:style style:name="Default" style:family="table-cell"/>${[...ruleLooks.values()].map((r) => r.xml).join("")}</office:styles>${pageStyles}</office:document-styles>`;
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta ${NS}><office:meta><meta:generator>Tulyra</meta:generator></office:meta></office:document-meta>`;
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>

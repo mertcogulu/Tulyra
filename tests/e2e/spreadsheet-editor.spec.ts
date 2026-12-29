@@ -1313,6 +1313,11 @@ test.describe("Spreadsheet editor", () => {
     await page.getByTestId("sheet-paper").selectOption("a4");
     const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "page.xlsx")).path)), { page: true }).sheets[0]!.page;
     expect(saved).toEqual({ paper: "a4", landscape: true, margins, titleRows: [0, 1], areas: [{ top: 1, left: 0, bottom: 1, right: 0 }] });
+    await expect(page.getByTestId("sheet-page-note")).toHaveCount(0);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    await expect(page.getByTestId("sheet-page-note")).toHaveCount(0);
+    const ods = readOds(new Uint8Array(readFileSync((await downloadResult(page, "page.ods")).path)), { page: true }).sheets[0]!.page;
+    expect(ods).toEqual(saved);
     await page.getByTestId("sheet-print-area-clear").click();
     await expect(page.getByTestId("sheet-print-area")).toHaveText("Prints all cells in use.");
   });
