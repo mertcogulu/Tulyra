@@ -544,6 +544,50 @@ test.describe("Document editor", () => {
     await expect(copy.locator("p")).toHaveText(["First page", "Second page"]);
   });
 
+  test("adds a header, a footer and page numbers, keeping them in DOCX and ODT files, HTML and print", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.print = () => undefined;
+    });
+    await page.goto("/en/tools/docx-visual-editor/");
+    await page.getByTestId("doc-editor").click();
+    await page.keyboard.type("Body text");
+    await page.getByTestId("doc-header-left").fill("Annual report");
+    await page.getByTestId("doc-page-numbers").click();
+    await expect(page.getByTestId("doc-footer-center")).toHaveValue("{page} / {pages}");
+    await page.getByTestId("doc-skip-first").check();
+
+    const running = { header: { left: "Annual report" }, footer: { center: "{page} / {pages}" }, skipFirst: true };
+    const docx = readFileSync((await downloadResult(page, "running.docx")).path);
+    expect(readDocx(new Uint8Array(docx)).running).toEqual(running);
+    await page.getByTestId("doc-format").selectOption("odt");
+    const odt = readFileSync((await downloadResult(page, "running.odt")).path);
+    expect(readOdt(new Uint8Array(odt)).running).toEqual(running);
+    await page.getByTestId("doc-format").selectOption("html");
+    const html = readFileSync((await downloadResult(page, "running.html")).path, "utf8");
+    expect(html).toContain('@top-left{content:"Annual report"');
+    expect(html).toContain('@bottom-center{content:counter(page) " / " counter(pages)');
+    expect(html).toContain("@page:first{");
+    await page.getByTestId("doc-print").click();
+    await expect.poll(() => page.getByTestId("doc-print-copy").locator("style").textContent()).toContain('@top-left{content:"Annual report"');
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+
+    // Plain text has no pages, so nothing to set.
+    await page.getByTestId("doc-format").selectOption("txt");
+    await expect(page.getByTestId("doc-running")).toHaveCount(0);
+    await page.getByTestId("doc-format").selectOption("docx");
+
+    // A file without them clears them; one with them brings its own.
+    page.on("dialog", (d) => void d.accept());
+    await page.getByTestId("file-input").setInputFiles({ name: "plain.txt", mimeType: "text/plain", buffer: Buffer.from("Plain") });
+    await expect(page.getByTestId("doc-editor")).toHaveText("Plain");
+    await expect(page.getByTestId("doc-header-left")).toHaveValue("");
+    await expect(page.getByTestId("doc-skip-first")).not.toBeChecked();
+    await page.getByTestId("file-input").setInputFiles({ name: "own.docx", mimeType: DOCX_MIME, buffer: docx });
+    await expect(page.getByTestId("doc-header-left")).toHaveValue("Annual report");
+    await expect(page.getByTestId("doc-footer-center")).toHaveValue("{page} / {pages}");
+    await expect(page.getByTestId("doc-skip-first")).toBeChecked();
+  });
+
   test("is accessible while a document is being edited", async ({ page }) => {
     await page.goto("/en/tools/docx-visual-editor/");
     await page.getByTestId("doc-editor").click();

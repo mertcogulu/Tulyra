@@ -10,6 +10,7 @@ import { zipSync } from "fflate";
 import { imageSize } from "@/tools/audio/tags";
 import type { Block, Paragraph, Run } from "./docx";
 import { DEFAULT_PAGE, textWidth, type PageSetup } from "./page-setup";
+import { edgeOf, segments, tabsOf, tidyRunning, type RunningLine, type RunningText } from "./running-text";
 import { WORD_HIGHLIGHT } from "./text-color";
 
 export interface WriteDocxOptions {
@@ -21,6 +22,8 @@ export interface WriteDocxOptions {
   lang?: string;
   /** Paper and margins; A4 with 2.54 cm margins when none is given. */
   page?: PageSetup;
+  /** The header and footer, page numbers included. */
+  running?: RunningText;
 }
 
 /** Points as twentieths of a point. */
@@ -205,6 +208,27 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
   };
 
   const body = blocksXml(blocks) || "<w:p/>";
+  // Header and footer: a line each, its middle and right parts at tab stops. A first page without
+  // them has a header and footer of its own kind (titlePg) that isn't there, so it shows none.
+  const running = tidyRunning(o.running);
+  const tabs = tabsOf(page);
+  const partXml = (tag: "hdr" | "ftr", line: RunningLine) => {
+    const run = (t: string) => segments(t).map((s) => (s === "{page}" || s === "{pages}" ? `<w:fldSimple w:instr=" ${s === "{page}" ? "PAGE" : "NUMPAGES"} "><w:r><w:t>1</w:t></w:r></w:fldSimple>` : `<w:r><w:t xml:space="preserve">${esc(clean(s))}</w:t></w:r>`)).join("");
+    const tab = "<w:r><w:tab/></w:r>";
+    const after = line.right ? tab + run(line.center ?? "") + tab + run(line.right) : line.center ? tab + run(line.center) : "";
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:${tag} ${NS}><w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="${tw(tabs.center)}"/><w:tab w:val="right" w:pos="${tw(tabs.right)}"/></w:tabs><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${run(line.left ?? "")}${after}</w:p></w:${tag}>`;
+  };
+  const runningParts: { name: string; kind: "header" | "footer"; xml: string }[] = [];
+  let runningRefs = "";
+  for (const kind of ["header", "footer"] as const) {
+    const line = running?.[kind];
+    if (!line) continue;
+    const id = `rId${relId++}`;
+    rels.push(`<Relationship Id="${id}" Type="${REL}/${kind}" Target="${kind}1.xml"/>`);
+    runningParts.push({ name: `${kind}1.xml`, kind, xml: partXml(kind === "header" ? "hdr" : "ftr", line) });
+    runningRefs += `<w:${kind}Reference w:type="default" r:id="${id}"/>`;
+  }
   const half = Math.round(o.size * 2);
   const font = esc(o.font);
   const lang = esc(o.lang ?? "en-US");
@@ -231,14 +255,15 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
   const enc = new TextEncoder();
   const text: Record<string, string> = {
     "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...usedKinds].map((k) => `<Default Extension="${k === "jpeg" ? "jpg" : k}" ContentType="${IMAGE_TYPES[k]}"/>`).join("")}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...usedKinds].map((k) => `<Default Extension="${k === "jpeg" ? "jpg" : k}" ContentType="${IMAGE_TYPES[k]}"/>`).join("")}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${runningParts.map((p) => `<Override PartName="/word/${p.name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.kind}+xml"/>`).join("")}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
     "word/document.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document ${NS}><w:body>${body}<w:sectPr><w:pgSz w:w="${tw(page.width)}" w:h="${tw(page.height)}"${page.width > page.height ? ' w:orient="landscape"' : ""}/><w:pgMar w:top="${tw(page.top)}" w:right="${tw(page.right)}" w:bottom="${tw(page.bottom)}" w:left="${tw(page.left)}" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+<w:document ${NS}><w:body>${body}<w:sectPr>${runningRefs}<w:pgSz w:w="${tw(page.width)}" w:h="${tw(page.height)}"${page.width > page.height ? ' w:orient="landscape"' : ""}/><w:pgMar w:top="${tw(page.top)}" w:right="${tw(page.right)}" w:bottom="${tw(page.bottom)}" w:left="${tw(page.left)}" w:header="${tw(edgeOf(page.top))}" w:footer="${tw(edgeOf(page.bottom))}" w:gutter="0"/>${running?.skipFirst ? "<w:titlePg/>" : ""}</w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join("")}</Relationships>`,
     "word/styles.xml": styles,
+    ...Object.fromEntries(runningParts.map((p) => [`word/${p.name}`, p.xml])),
     "word/numbering.xml": numbering,
     "docProps/core.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${o.title ? `<dc:title>${esc(clean(o.title))}</dc:title>` : ""}</cp:coreProperties>`,

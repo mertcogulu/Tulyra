@@ -54,6 +54,7 @@ import { findInBlocks, locate } from "./doc-find";
 import { docxToText } from "./docx";
 import { writeDocx } from "./docx-writer";
 import { writeOdt } from "./odt";
+import { MAX_PART, PARTS, runningCss, type RunningText } from "./running-text";
 import { DOCUMENT_FONT, tidyFont } from "./text-font";
 import { FONT_SIZE_STEPS } from "./text-size";
 import { escapeHtml } from "./xml";
@@ -103,8 +104,11 @@ interface Formats {
 
 const FONTS = ["Calibri", "Arial", "Times New Roman", "Georgia", "Verdana", "Courier New"];
 const SIZES = [10, 11, 12, 14];
-/** The @page rule of a document's paper and margins, for saved HTML and printing. */
-const pageRule = (p: PageSetup) => `@page{size:${mm(p.width)}mm ${mm(p.height)}mm;margin:${mm(p.top)}mm ${mm(p.right)}mm ${mm(p.bottom)}mm ${mm(p.left)}mm}`;
+/** The @page rule of a document's paper and margins, with its header and footer in them, for saved HTML and printing. */
+const pageRule = (p: PageSetup, running?: RunningText, font = "sans-serif") => {
+  const { boxes, first } = runningCss(running, `9pt ${font}`);
+  return `@page{size:${mm(p.width)}mm ${mm(p.height)}mm;margin:${mm(p.top)}mm ${mm(p.right)}mm ${mm(p.bottom)}mm ${mm(p.left)}mm${boxes ? `;${boxes}` : ""}}${first}`;
+};
 const PAPER_NAMES: Record<PaperName, string> = { a4: "A4", a5: "A5", letter: "Letter", legal: "Legal" };
 const MIME: Record<SaveFormat, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -231,6 +235,8 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
   const [size, setSize] = useState(11);
   // Paper and margins: A4 with normal margins, or an opened file's own.
   const [page, setPage] = useState<PageSetup>(DEFAULT_PAGE);
+  // Header and footer, page numbers included: none, or an opened file's own.
+  const [running, setRunning] = useState<RunningText>({});
   // A copy of the document to print, attached to <body> as the only thing printed until printing ends.
   const [printHtml, setPrintHtml] = useState<string | null>(null);
   const printRef = useRef<HTMLDivElement>(null);
@@ -633,6 +639,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
         if (loaded.size) setSize(loaded.size);
         if (loaded.font) setFont(loaded.font);
         if (loaded.page) setPage(loaded.page);
+        setRunning(loaded.running ?? {});
         setFileName(f.name);
         setDirty(false);
         setOpened(format(ui.opened!, { name: f.name }));
@@ -643,13 +650,17 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
         setError(code === "file_too_large" ? tooLarge : format(ui[key]!, { name: f.name }));
       }
     },
-    [maxBytes, tooLarge, showDocument, slug, ui, setTitle, setDirty, setSize, setFont, setPage],
+    [maxBytes, tooLarge, showDocument, slug, ui, setTitle, setDirty, setSize, setFont, setPage, setRunning],
   );
   useEffect(() => {
     const [handed] = takeHandedOffFiles(slug);
     if (handed) queueMicrotask(() => void openFile(handed));
   }, [slug, openFile]);
 
+  const changeRunning = (next: RunningText) => {
+    setRunning(next);
+    setDirty(true);
+  };
   // The page menus: a paper and margins of their own, or the opened file's when they are neither.
   const paper = paperOf(page);
   const landscape = page.width > page.height;
@@ -658,17 +669,19 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
   const paperSize = (w: number, h: number) => format(ui.paperSize!, { width: millimetres(w, 0), height: millimetres(h, 0) });
   const length = (pt: number) => millimetres(pt, 1);
 
+  const fontCss = font.includes(" ") ? `"${font}"` : font;
+
   function download() {
     const model = editorHtmlToModel(editorRef.current!.innerHTML);
     const docTitle = title.trim() || undefined;
     const base = fileName ? fileName.replace(/\.[^.]+$/, "") : ui.defaultName!;
     let data: Uint8Array | string;
-    if (saveFormat === "docx") data = writeDocx(model.blocks, model.media, { font, size, title: docTitle, lang, page });
-    else if (saveFormat === "odt") data = writeOdt(model.blocks, model.media, { font, size, title: docTitle, lang, page });
+    if (saveFormat === "docx") data = writeDocx(model.blocks, model.media, { font, size, title: docTitle, lang, page, running });
+    else if (saveFormat === "odt") data = writeOdt(model.blocks, model.media, { font, size, title: docTitle, lang, page, running });
     else if (saveFormat === "txt") data = docxToText({ title: docTitle ?? "", blocks: model.blocks, media: [], read: () => null }, { listMarkers: true });
     else {
       const body = blocksToEditorHtml(model.blocks, (p) => model.media.get(p) ?? null);
-      data = `<!DOCTYPE html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(docTitle ?? base)}</title>\n<style>body{font-family:${font.includes(" ") ? `"${font}"` : font},sans-serif;font-size:${size}pt;line-height:1.5;max-width:46rem;margin:2rem auto;padding:0 1rem}img{max-width:100%;height:auto}table{border-collapse:collapse}td{border:1px solid #999;padding:.3rem .5rem;vertical-align:top}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#444}pre{background:#f4f4f5;padding:.75rem;overflow:auto}hr{border:0;border-top:1px dashed #bbb;margin:1.5rem 0}@media print{body{max-width:none;margin:0;padding:0}hr{border:0;margin:0}}${pageRule(page)}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+      data = `<!DOCTYPE html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(docTitle ?? base)}</title>\n<style>body{font-family:${fontCss},sans-serif;font-size:${size}pt;line-height:1.5;max-width:46rem;margin:2rem auto;padding:0 1rem}img{max-width:100%;height:auto}table{border-collapse:collapse}td{border:1px solid #999;padding:.3rem .5rem;vertical-align:top}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#444}pre{background:#f4f4f5;padding:.75rem;overflow:auto}hr{border:0;border-top:1px dashed #bbb;margin:1.5rem 0}@media print{body{max-width:none;margin:0;padding:0}hr{border:0;margin:0}}${pageRule(page, running, `${fontCss},sans-serif`)}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
     }
     const blob = new Blob([typeof data === "string" ? data : (data as Uint8Array<ArrayBuffer>)], { type: typeof data === "string" ? `${MIME[saveFormat]};charset=utf-8` : MIME[saveFormat] });
     const url = URL.createObjectURL(blob);
@@ -1169,6 +1182,38 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
             </>
           )}
         </div>
+        {saveFormat !== "txt" && (
+          <fieldset className="space-y-3" data-testid="doc-running">
+            <legend className="mb-2 text-sm font-semibold">{ui.running}</legend>
+            {(["header", "footer"] as const).map((kind) => (
+              <div key={kind} className="grid gap-2 sm:grid-cols-3">
+                {PARTS.map((part) => (
+                  <label key={part} className="flex flex-col gap-1 text-sm">
+                    <span>{ui[`${kind}_${part}`]}</span>
+                    <input
+                      className="input min-h-11"
+                      value={running[kind]?.[part] ?? ""}
+                      maxLength={MAX_PART}
+                      onChange={(e) => changeRunning({ ...running, [kind]: { ...running[kind], [part]: e.target.value } })}
+                      autoComplete="off"
+                      data-testid={`doc-${kind}-${part}`}
+                    />
+                  </label>
+                ))}
+              </div>
+            ))}
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" className="btn btn-secondary min-h-11 px-4" onClick={() => changeRunning({ ...running, footer: { ...running.footer, center: ui.pageNumberText } })} data-testid="doc-page-numbers">
+                {ui.addPageNumbers}
+              </button>
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" checked={!!running.skipFirst} onChange={(e) => changeRunning({ ...running, skipFirst: e.target.checked })} data-testid="doc-skip-first" />
+                {ui.skipFirst}
+              </label>
+            </div>
+            <p className="text-muted text-xs">{ui.runningHelp}</p>
+          </fieldset>
+        )}
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-primary min-h-11 px-4" onClick={download} data-testid="download-link">
             <Download size={18} aria-hidden="true" /> {ui.download}
@@ -1182,10 +1227,10 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
         {printHtml !== null &&
           createPortal(
             <div data-print-root="" ref={printRef} data-testid="doc-print-copy">
-              <style>{pageRule(page)}</style>
+              <style>{pageRule(page, running, `${fontCss},sans-serif`)}</style>
               <div
                 className="doc-editor doc-print"
-                style={{ fontFamily: `${font.includes(" ") ? `"${font}"` : font}, sans-serif`, fontSize: `${size}pt` }}
+                style={{ fontFamily: `${fontCss}, sans-serif`, fontSize: `${size}pt` }}
                 dangerouslySetInnerHTML={{ __html: printHtml }}
               />
             </div>,

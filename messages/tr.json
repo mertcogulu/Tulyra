@@ -22537,12 +22537,16 @@
           "a": "Evet. Kaydetmeden önce kağıdı (A4, A5, Letter veya Legal), dikey ya da yatay yönü ve Word'ün normal, dar, orta veya geniş kenar boşluklarını seçin. Açtığınız dosya, bunlardan biri olmasa bile kendi kağıdını ve kenar boşluklarını korur. Bunlar DOCX ve ODT dosyalarına kaydedilir; kaydedilen HTML dosyası bu kağıda bu kenar boşluklarıyla yazdırılır. Ekrandaki sayfanın genişliği değişmez."
         },
         {
+          "q": "Sayfa numarası, üst bilgi veya alt bilgi ekleyebilir miyim?",
+          "a": "Evet. Kaydetme seçeneklerinin altında sol, orta ve sağ bölümleriyle bir üst ve alt bilgi yazın ya da Sayfa numarası ekle'yi seçin; sayfa numarası ve toplam sayfa sayısı her sayfada doldurulur, ilk sayfa bunlarsız bırakılabilir. Açtığınız DOCX veya ODT dosyası kendi üst ve alt bilgisinin metnini korur. DOCX ve ODT dosyalarına kaydedilirler; yazdırırken veya PDF kaydederken Chrome ve Edge bunları gösterir."
+        },
+        {
           "q": "Belgeyi PDF olarak kaydedebilir miyim?",
           "a": "Evet. Yazdır veya PDF kaydet'i seçin (ya da sayfada Ctrl+P'ye basın), sonra yazıcı olarak “PDF olarak kaydet”i seçin. PDF'yi tarayıcınız, kaydetmek için seçilen kağıda ve kenar boşluklarıyla, her sayfa sonunda yeni bir sayfa başlatarak oluşturur. Hiçbir şey yüklenmez."
         },
         {
           "q": "Açtığım dosyalardan neler korunur?",
-          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları ve PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst ve alt bilgiler, dipnotlar, yorumlar, izlenen değişiklikler ve metin kutuları gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır."
+          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları (DOCX ve ODT dosyalarından) ve PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst ve alt bilgilerdeki resimler ve biçimlendirme, dipnotlar, yorumlar, izlenen değişiklikler ve metin kutuları gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır."
         },
         {
           "q": "Hangi biçimlerde kaydedebilirim?",
@@ -22671,8 +22675,19 @@
         "download": "İndir",
         "print": "Yazdır veya PDF kaydet",
         "printNote": "Belgeyi tek başına, yukarıdaki kağıda ve kenar boşluklarıyla yazdırır. PDF için yazıcı olarak “PDF olarak kaydet”i seçin.",
-        "note": "Sayfa, dosyanın içereceğini gösterir: metnin yazı tipleri ve boyutları; üst ve alt bilgiler, dipnotlar ve yorumlar olmadan.",
-        "defaultName": "belge"
+        "note": "Sayfa, dosyanın içereceğini gösterir: metnin yazı tipleri ve boyutları; dipnotlar ve yorumlar olmadan; üst ve alt bilgi yukarıda ayarlanır.",
+        "defaultName": "belge",
+        "running": "Üst bilgi, alt bilgi ve sayfa numaraları",
+        "header_left": "Üst bilgi, sol",
+        "header_center": "Üst bilgi, orta",
+        "header_right": "Üst bilgi, sağ",
+        "footer_left": "Alt bilgi, sol",
+        "footer_center": "Alt bilgi, orta",
+        "footer_right": "Alt bilgi, sağ",
+        "addPageNumbers": "Sayfa numarası ekle",
+        "pageNumberText": "{page} / {pages}",
+        "skipFirst": "İlk sayfada gösterme",
+        "runningHelp": "{page} sayfanın numarası, {pages} toplam sayfa sayısı yerine geçer. DOCX ve ODT dosyalarına kaydedilirler. Yazdırırken, PDF'te ve kaydedilen HTML'de Chrome ve Edge bunları gösterir; bazı başka tarayıcılar göstermez."
       }
     },
     "spreadsheet-editor": {
@@ -23202,11 +23217,11 @@
         },
         {
           "q": "Neler korunuyor?",
-          "a": "Başlıklar (Word başlık stilleri olarak), paragraflar ve hizalama, kalın, italik, altı çizili, üstü çizili, üst ve alt simge, bağlantılar, iç içe madde işaretli ve numaralı listeler, birleşik sütunlu tablolar ile PNG, JPEG ve GIF görseller. Görsel açıklamaları metin olarak korunur."
+          "a": "Başlıklar (Word başlık stilleri olarak), paragraflar ve hizalama, kalın, italik, altı çizili, üstü çizili, üst ve alt simge, bağlantılar, iç içe madde işaretli ve numaralı listeler, birleşik sütunlu tablolar ile PNG, JPEG ve GIF görseller. Kağıt boyutu ve kenar boşlukları ile üst ve alt bilginin metni ve sayfa numaraları da korunur. Görsel açıklamaları metin olarak korunur."
         },
         {
           "q": "Neler korunmuyor?",
-          "a": "Sayfa boyutu ve kenar boşlukları, üst ve alt bilgiler, dipnot metinleri, yorumlar ve izlenen değişiklikler. Birebir kopya için LibreOffice'te DOCX olarak kaydedin. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur."
+          "a": "Üst ve alt bilgilerdeki resimler ve biçimlendirme, dipnot metinleri, yorumlar ve izlenen değişiklikler. Birebir kopya için LibreOffice'te DOCX olarak kaydedin. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur."
         },
         {
           "q": ".ott şablonları veya .fodt dosyalarıyla çalışır mı?",
@@ -23255,11 +23270,11 @@
         },
         {
           "q": "Neler korunuyor?",
-          "a": "Başlıklar (anahat düzeyli OpenDocument başlık stilleri olarak), paragraflar ve hizalama, kalın, italik, altı çizili, üstü çizili, üst ve alt simge, bağlantılar, iç içe madde işaretli ve numaralı listeler, birleşik sütunlu tablolar ile PNG, JPEG ve GIF görseller."
+          "a": "Başlıklar (anahat düzeyli OpenDocument başlık stilleri olarak), paragraflar ve hizalama, kalın, italik, altı çizili, üstü çizili, üst ve alt simge, bağlantılar, iç içe madde işaretli ve numaralı listeler, birleşik sütunlu tablolar ile PNG, JPEG ve GIF görseller. Kağıt boyutu ve kenar boşlukları ile üst ve alt bilginin metni ve sayfa numaraları da korunur."
         },
         {
           "q": "Neler korunmuyor?",
-          "a": "Sayfa boyutu ve kenar boşlukları, üst ve alt bilgiler, dipnotlar, yorumlar ve izlenen değişiklikler (eklemeler kabul edilmiş sayılır). EMF veya TIFF gibi başka biçimlerdeki görseller dışarıda bırakılır ve sayılır. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur."
+          "a": "Üst ve alt bilgilerdeki resimler ve biçimlendirme, dipnotlar, yorumlar ve izlenen değişiklikler (eklemeler kabul edilmiş sayılır). EMF veya TIFF gibi başka biçimlerdeki görseller dışarıda bırakılır ve sayılır. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur."
         },
         {
           "q": "Sonucu hangi programlar açar?",
