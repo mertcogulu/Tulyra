@@ -30,7 +30,7 @@ import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-fo
 import { sharedAt, tokensAt, XLS_ERRORS, xlsFormulas, type XlsLinks, type XlsTokens } from "./xls-formula";
 import { ToolError } from "@/lib/validation/errors";
 import { readCfb, writeCfb } from "./cfb";
-import { asNumber, isDateFormat, isoToSerial, isTimeOnlyFormat, MAX_CELLS, numberText, serialToDuration, serialToIso, sheetName, tidyFreeze, tidyHidden, NOTE_COLS, NOTE_ROWS, type Freeze, type Sheet } from "./xlsx";
+import { asNumber, isDateFormat, isoToSerial, isTimeOnlyFormat, MAX_CELLS, numberText, serialToDuration, serialToIso, sheetName, tidyFreeze, tidyHidden, NOTE_COLS, NOTE_ROWS, type Freeze, type Sheet, styledCols, styledRows } from "./xlsx";
 
 export interface XlsInfo {
   /** 8 for Excel 97–2003, 5 for Excel 5/95. */
@@ -516,7 +516,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
       sheet.formulas = formulas;
     }
     if (o.styles) {
-      // Within the data, as in the XLSX reader; lines and notes a little past it.
+      // Formats as in the XLSX reader; lines and notes a little past it.
       const cap = Math.max(width, 64);
       const colXf: number[] = [];
       const widths: number[] = [];
@@ -528,9 +528,11 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
           if (c.hidden) hiddenCols.push(i);
           if (c.level) outline.cols![i] = c.level;
         }
-      const grid: StyleGrid = rows.map((_, r) => {
+      let last = -1;
+      for (const r of cellXf.keys()) last = Math.max(last, r);
+      const grid: StyleGrid = Array.from({ length: styledRows(rows.length, last) }, (_, r) => {
         const own = cellXf.get(r);
-        return Array.from({ length: width }, (_, c) => styles[own?.[c] ?? rowXf.get(r) ?? colXf[c] ?? -1]);
+        return Array.from({ length: styledCols(width, own?.length ?? 0) }, (_, c) => styles[own?.[c] ?? (r < rows.length && c < width ? (rowXf.get(r) ?? colXf[c]) : undefined) ?? -1]);
       });
       let budget = MAX_CELLS;
       for (const l of links)

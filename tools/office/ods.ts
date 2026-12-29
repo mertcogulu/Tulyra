@@ -32,7 +32,7 @@ import { odfText } from "./odt";
 import { tidyFont } from "./text-font";
 import { lengthPt } from "./text-size";
 import { lengthPoints } from "./page-setup";
-import { asNumber, MAX_CELLS, NOTE_COLS, NOTE_ROWS, numberText, sheetName, type Sheet, type XlsxBook, type Freeze, tidyFreeze, tidyHidden } from "./xlsx";
+import { asNumber, MAX_CELLS, NOTE_COLS, NOTE_ROWS, STYLE_ROWS, styledCols, styledRows, numberText, sheetName, type Sheet, type XlsxBook, type Freeze, tidyFreeze, tidyHidden } from "./xlsx";
 import { elements, find, parseXml, textOf, type XNode } from "./xml";
 
 /** One step of indent in points, as LibreOffice's buttons change it. */
@@ -509,7 +509,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       if (tidy) sheet.widths = tidy;
     }
     if (o.styles && cellStyles.size) {
-      // Within the data: a cell's own style, else its column's default cell style.
+      // A cell's own style, a little past the data too; within it, else its column's default cell style.
       const colDefault: (string | undefined)[] = [];
       const columns = (x: XNode) => {
         for (const c of elements(x)) {
@@ -521,12 +521,13 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       };
       columns(table);
       const own: ([number, number, string][] | undefined)[] = [];
-      for (const n of named) for (let r = n.at; r < Math.min(n.at + n.repeat, rows.length); r++) own[r] = n.runs;
-      const grid: StyleGrid = rows.map((_, r) => {
-        const names = colDefault.slice();
-        for (const [start, count, name] of own[r] ?? []) for (let c = start; c < Math.min(start + count, width); c++) names[c] = name;
+      for (const n of named) for (let r = n.at; r < Math.min(n.at + n.repeat, rows.length + STYLE_ROWS); r++) own[r] = n.runs;
+      const grid: StyleGrid = Array.from({ length: styledRows(rows.length, own.length - 1) }, (_, r) => {
+        const names = r < rows.length ? colDefault.slice() : [];
+        const cols = styledCols(width, (own[r] ?? []).reduce((n, [start, count]) => Math.max(n, start + count), 0));
+        for (const [start, count, name] of own[r] ?? []) for (let c = start; c < Math.min(start + count, cols); c++) names[c] = name;
         const line: (CellStyle | undefined)[] = [];
-        for (let c = 0; c < width; c++) line.push(lookOf(names[c]));
+        for (let c = 0; c < cols; c++) line.push(lookOf(names[c]));
         return line;
       });
       const tidy = tidyStyles(grid);

@@ -101,8 +101,8 @@ describe("cell styles", () => {
       styles: [[{ bold: true, fill: "DDEBF7", align: "center" }, { bold: true }], [undefined, { color: "C00000", italic: true }], [{ fill: "FFFF00" }]],
     };
     const back = readOds(writeOds([sheet], { types: true, header: false }), { styles: true }).sheets[0]!;
-    // Styles past the data (the third row) are left out when reading.
-    expect(back.styles).toEqual([[{ bold: true, fill: "DDEBF7", align: "center" }, { bold: true }], [undefined, { color: "C00000", italic: true }]]);
+    // Styles past the data (the third row) are kept too.
+    expect(back.styles).toEqual(sheet.styles);
     expect(readOds(writeOds([sheet], { types: true, header: false })).sheets[0]!.styles).toBeUndefined();
 
     const NS =
@@ -122,10 +122,11 @@ describe("cell styles", () => {
       ["1", "2", ""],
       ["1", "2", ""],
     ]);
-    // ce1 takes Accent's bold away; "Default" aligns by value type; the empty ce1 cell lies past the data.
+    // ce1 takes Accent's bold away; "Default" aligns by value type; the empty ce1 cell past the data keeps its style.
     const right = { align: "right" };
+    const ce1 = { italic: true, color: "FFFFFF", fill: "000000" };
     expect(read.styles).toEqual([
-      [{ bold: true, color: "FFFFFF", fill: "000000" }, right, { italic: true, color: "FFFFFF", fill: "000000" }],
+      [{ bold: true, color: "FFFFFF", fill: "000000" }, right, ce1, ce1],
       [undefined, undefined, right],
       [undefined, undefined, right],
     ]);

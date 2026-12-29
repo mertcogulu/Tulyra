@@ -4240,3 +4240,10 @@ in print, and can be set in the spreadsheet editor (`tools/office/rotation.ts`).
 - It stays within its cell: slanted text doesn't go on over its neighbours, nor slant its borders, as in Excel. Wrapped text that
   is rotated isn't wrapped here, though files keep both.
 - ODF can turn text further than Excel, upside down: such text is read as level.
+
+## D-240 — Formatted empty cells past the data (2026-12-29)
+Empty cells below and right of a sheet's last value keep their formatting when a file is read: up to 1,000 rows and 100 columns past
+it. They were left out, so the ruled lines of a form lost their borders when it was opened and saved.
+
+- Only cells the file lists with a format of their own count. Formats of whole rows and columns still apply within the data only,
+  or every sheet with a formatted column would grow.

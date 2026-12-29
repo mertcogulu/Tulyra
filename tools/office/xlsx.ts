@@ -108,6 +108,12 @@ export const MAX_CELLS = 5_000_000;
 
 /** How far past the data notes on empty cells are kept. */
 export const NOTE_ROWS = 1000;
+/** How far past the data empty cells with a format of their own are read, such as the lines of a form. */
+export const STYLE_ROWS = 1000;
+export const STYLE_COLS = 100;
+/** How many rows and, in each, how many columns formats are read for, from the cells that have one. */
+export const styledRows = (rows: number, last: number) => Math.max(rows, Math.min(rows + STYLE_ROWS, last + 1));
+export const styledCols = (cols: number, end: number) => Math.max(cols, Math.min(cols + STYLE_COLS, end));
 export const NOTE_COLS = 100;
 
 function resolve(base: string, target: string) {
@@ -577,7 +583,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
       if (tidy) sheet.widths = tidy;
     }
     if (o.styles && xfStyle.some(Boolean)) {
-      // Within the data: a cell's own format, else its row's, else its column's.
+      // A cell's own format, a little past the data too; within it, else its row's or its column's.
       const colXf: number[] = [];
       for (const col of children(find(doc, "cols") ?? find(doc, "x:cols"), "col")) {
         const min = Number(col.attrs.min);
@@ -585,10 +591,12 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
         if (!col.attrs.style || !(min >= 1) || !(max >= min)) continue;
         for (let c = min - 1; c < Math.min(max, width); c++) colXf[c] = Number(col.attrs.style);
       }
-      const grid: StyleGrid = rows.map((_, r) => {
+      let last = -1;
+      for (const r of cellXf.keys()) last = Math.max(last, r);
+      const grid: StyleGrid = Array.from({ length: styledRows(rows.length, last) }, (_, r) => {
         const own = cellXf.get(r);
         const line: (CellStyle | undefined)[] = [];
-        for (let c = 0; c < width; c++) line.push(xfStyle[own?.[c] ?? rowXf.get(r) ?? colXf[c] ?? 0]);
+        for (let c = 0; c < styledCols(width, own?.length ?? 0); c++) line.push(xfStyle[own?.[c] ?? (r < rows.length && c < width ? (rowXf.get(r) ?? colXf[c] ?? 0) : -1)]);
         return line;
       });
       const tidy = tidyStyles(grid);

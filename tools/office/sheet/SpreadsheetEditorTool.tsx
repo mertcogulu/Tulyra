@@ -418,19 +418,19 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const b = growToMerges(box(sel), merges);
   // Notes on empty cells may lie past the data.
   const styledGrid = book.sheets[sheet]!.styles;
-  const noteEnd = useMemo(() => {
+  const styledEnd = useMemo(() => {
     const end = { row: 0, col: 0 };
     styledGrid?.forEach((line, r) =>
       line?.forEach((st, c) => {
-        if (!st?.note) return;
+        if (!st) return;
         end.row = r + 1;
         end.col = Math.max(end.col, c + 1);
       }),
     );
     return end;
   }, [styledGrid]);
-  const rows = Math.min(MAX_ROWS, Math.max(100, used.rows, b.bottom + 1, mergeEnd.row, noteEnd.row) + 50);
-  const cols = Math.min(MAX_COLS, Math.max(26, used.cols, b.right + 1, mergeEnd.col, noteEnd.col) + 10);
+  const rows = Math.min(MAX_ROWS, Math.max(100, used.rows, b.bottom + 1, mergeEnd.row, styledEnd.row) + 50);
+  const cols = Math.min(MAX_COLS, Math.max(26, used.cols, b.right + 1, mergeEnd.col, styledEnd.col) + 10);
   // What may be entered in the active cell, and the items its list offers.
   const entryRuleHere = validationAt(book.sheets[sheet], sel.row, sel.col);
   const offered = useMemo(() => (entryRuleHere && !entryRuleHere.noArrow ? listItems(book, calc, sheet, sel.row, sel.col, MAX_OFFERED) : null), [book, calc, sheet, sel.row, sel.col, entryRuleHere]);

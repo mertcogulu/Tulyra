@@ -1104,6 +1104,8 @@ test.describe("Spreadsheet editor", () => {
     await page.goto("/en/tools/spreadsheet-editor/");
     await clickCell(page, "A1");
     await paste(page, "Item\tQty\nTea\t4\nCoffee\t7");
+    // The pasted cells stay selected: start again from the first one.
+    await clickCell(page, "A1");
     await page.keyboard.press("Shift+ArrowDown");
     await page.keyboard.press("Shift+ArrowDown");
     await page.keyboard.press("Shift+ArrowRight");
