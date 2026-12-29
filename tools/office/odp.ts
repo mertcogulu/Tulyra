@@ -5,6 +5,9 @@
  * their look from the master page's presentation styles, and the master page's own shapes are
  * drawn on each slide. Own code; fflate and the project's ZIP reader handle the package.
  */
+import { chartTable, ownedChart } from "./chart-own";
+import { chartShelf } from "./sheet-pictures";
+import { odfChartTable, odfChartXml, readOdfChart, type SheetChart } from "./sheet-charts";
 import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
@@ -196,7 +199,14 @@ export function writeOdp(slides: PptxSlide[], media: Map<string, Uint8Array>, o:
   const place = (s: { x: number; y: number; w: number; h: number; rotation?: number }) =>
     s.rotation ? `svg:width="${cm(Math.max(1, s.w))}" svg:height="${cm(Math.max(1, s.h))}" draw:transform="${transformOf(s.x, s.y, s.w, s.h, s.rotation)}"` : `svg:x="${cm(s.x)}" svg:y="${cm(s.y)}" svg:width="${cm(Math.max(1, s.w))}" svg:height="${cm(Math.max(1, s.h))}"`;
 
+  const charts: string[] = [];
   const shapeXml = (s: PptxShape): string => {
+    if (s.type === "picture" && s.chart) {
+      const table = chartTable(s.chart, "local-table");
+      const n = charts.push(odfChartXml(table.chart, s.w / 9525, s.h / 9525, (x) => esc(clean(x)), () => "", table));
+      const gr = style("graphic", "gr", '<style:graphic-properties draw:stroke="none" draw:fill="none"/>');
+      return `<draw:frame draw:style-name="${gr}" ${place(s)}><draw:object xlink:href="./Object ${n}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${s.descr ? `<svg:desc>${esc(clean(s.descr))}</svg:desc>` : ""}</draw:frame>`;
+    }
     if (s.type === "picture") {
       const p = picture(s.media);
       if (!p) return "";
@@ -291,12 +301,13 @@ export function writeOdp(slides: PptxSlide[], media: Map<string, Uint8Array>, o:
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta ${NS}><office:meta><meta:generator>Tulyra</meta:generator>${o.title ? `<dc:title>${esc(clean(o.title))}</dc:title>` : ""}</office:meta></office:document-meta>`;
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>
-<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODP_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${[...pictures.values()].map((p) => `<manifest:file-entry manifest:full-path="${p.name}" manifest:media-type="${p.mime}"/>`).join("")}</manifest:manifest>`;
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODP_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${[...pictures.values()].map((p) => `<manifest:file-entry manifest:full-path="${p.name}" manifest:media-type="${p.mime}"/>`).join("")}${charts.map((_, i) => `<manifest:file-entry manifest:full-path="Object ${i + 1}/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.chart"/><manifest:file-entry manifest:full-path="Object ${i + 1}/content.xml" manifest:media-type="text/xml"/>`).join("")}</manifest:manifest>`;
   const enc = new TextEncoder();
   const mtime = new Date(2020, 0, 1);
   // The mimetype entry must come first and be stored uncompressed.
   const entries: Record<string, [Uint8Array, { mtime: Date; level?: 0 }]> = { mimetype: [enc.encode(ODP_MIME), { mtime, level: 0 }] };
   entries["META-INF/manifest.xml"] = [enc.encode(manifest), { mtime }];
+  charts.forEach((chart, i) => (entries[`Object ${i + 1}/content.xml`] = [enc.encode(chart), { mtime }]));
   entries["content.xml"] = [enc.encode(content), { mtime }];
   entries["styles.xml"] = [enc.encode(styles), { mtime }];
   entries["meta.xml"] = [enc.encode(meta), { mtime }];
@@ -407,6 +418,21 @@ export function readOdp(data: Uint8Array): Presentation {
     }
     media.set(p, bytes);
     return p;
+  };
+  const chartAt = chartShelf(
+    (path) => raw(`${path}/content.xml`),
+    (path) => byName.get(`${path}/content.xml`)?.size ?? 0,
+    (bytes) => {
+      const doc = parseXml(utf8.decode(bytes));
+      const table = odfChartTable(doc);
+      const chart = table && readOdfChart(doc, new Set([table.name.toLowerCase()]));
+      return chart && ownedChart(chart, table.at);
+    },
+  );
+  /** The chart of an embedded object with the values it brings along; null when it isn't one that can be drawn. */
+  const chartOf = (object: XNode | undefined): SheetChart | null => {
+    const href = (object?.attrs["xlink:href"] ?? "").replace(/^\.\//, "").replace(/\/$/, "");
+    return href ? chartAt(href) : null;
   };
   /** Whether an embedded object is a chart: its own content says so. */
   const isChart = (object: XNode | undefined) => {
@@ -673,6 +699,13 @@ export function readOdp(data: Uint8Array): Presentation {
           const line = strokeOf(styleName, pool);
           if (!paragraphs.some((p) => p.runs.some((r) => r.text.trim())) && !fill && !line) continue;
           out.push(textShape(box, paragraphs, styleName, pool, fill, line, cls === "title"));
+          continue;
+        }
+        const chart = chartOf(kid(n, "draw:object"));
+        if (chart) {
+          const desc = kid(n, "svg:desc") ?? kid(n, "svg:title");
+          const descr = desc ? desc.children.filter((c): c is string => typeof c === "string").join("").trim() : "";
+          out.push({ type: "picture", ...box, media: "", chart, ...(descr ? { descr } : {}) });
           continue;
         }
         if (image) {

@@ -23388,7 +23388,7 @@
         },
         {
           "q": "What is kept from the files I open?",
-          "a": "What the slides show: text with its fonts, sizes and colours, shapes, pictures, lines, tables, backgrounds, notes and hidden slides, placed where the slide master and layout put them; shapes from the master, such as a logo, become part of each slide. Animations, transitions, charts, video and sound, and the master and layouts themselves are not kept, so keep the original if you need them."
+          "a": "What the slides show: text with its fonts, sizes and colours, shapes, pictures, lines, tables, backgrounds, notes and hidden slides, placed where the slide master and layout put them; shapes from the master, such as a logo, become part of each slide. Common charts (columns, bars, lines, areas, pies, scatter) are kept with their values. Animations, transitions, special charts, video and sound, and the master and layouts themselves are not kept, so keep the original if you need them."
         },
         {
           "q": "Which formats can I save?",
@@ -23484,8 +23484,9 @@
         "print": "Print or save as PDF",
         "printPreparing": "Preparing slides…",
         "printNote": "Prints each slide shown in the show (hidden ones are left out) as a picture on a page of the slide's size. For a PDF, choose “Save as PDF” as the printer.",
-        "note": "Animations, transitions, charts, video and sound in opened files are not kept, and empty text boxes are left out when saving.",
-        "defaultName": "presentation"
+        "note": "Animations, transitions, special charts, video and sound in opened files are not kept, and empty text boxes are left out when saving.",
+        "defaultName": "presentation",
+        "shapeChart": "Chart: {name}"
       }
     },
     "compare-docx-documents": {
@@ -27574,7 +27575,7 @@
         },
         {
           "q": "What is left out?",
-          "a": "Animations, transitions, charts, video and sound, and embedded objects without a picture. The tool lists what it left out before you download. Pictures in formats other than PNG, JPEG and GIF, such as EMF and WMF drawings, are left out too."
+          "a": "Animations, transitions, special charts (radar, stock, surface and the like), video and sound, and embedded objects without a picture. The tool lists what it left out before you download. Pictures in formats other than PNG, JPEG and GIF, such as EMF and WMF drawings, are left out too."
         },
         {
           "q": "Will it look the same?",
@@ -27639,7 +27640,7 @@
         },
         {
           "q": "What is left out?",
-          "a": "Animations, transitions, charts, sound and video, embedded objects without a picture, and regular polygons, measure lines and callouts drawn by LibreOffice. Freeform shapes, lines and curves are kept with their outlines. The tool lists what it left out before you download. Pictures in formats other than PNG, JPEG and GIF are left out unless the file keeps a PNG copy beside them, as LibreOffice does for SVG."
+          "a": "Animations, transitions, special charts (radar, stock, surface and the like), sound and video, embedded objects without a picture, and regular polygons, measure lines and callouts drawn by LibreOffice. Freeform shapes, lines and curves are kept with their outlines. The tool lists what it left out before you download. Pictures in formats other than PNG, JPEG and GIF are left out unless the file keeps a PNG copy beside them, as LibreOffice does for SVG."
         },
         {
           "q": "Will it look the same?",
@@ -27704,7 +27705,7 @@
         },
         {
           "q": "What is left out?",
-          "a": "Charts, videos and sounds (their poster pictures are drawn), embedded objects without a picture, and pictures in formats other than PNG, JPEG and GIF; the tool lists what it left out. Gradients and patterns are drawn in their first colour, and shadows, glows, reflections and 3D effects aren't drawn."
+          "a": "Special charts (radar, stock, surface and the like; common ones are drawn), videos and sounds (their poster pictures are drawn), embedded objects without a picture, and pictures in formats other than PNG, JPEG and GIF; the tool lists what it left out. Gradients and patterns are drawn in their first colour, and shadows, glows, reflections and 3D effects aren't drawn."
         },
         {
           "q": "Why does the text look a little different from PowerPoint?",

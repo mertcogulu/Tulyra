@@ -4295,3 +4295,15 @@ saved in XLSX and ODS files, carried over between the two, and shown, made, chan
   at cells, nor (here) the number format of the axis.
 - At most 100 series and 20,000 points are drawn.
 - **Left out:** radar, stock, surface, bubble, map and other special charts, other mixtures, chart sheets, and charts in XLS files.
+
+## D-245 — Charts in presentations (2026-12-30)
+The chart kinds of D-244 are read from PPTX and ODP files, drawn on slides and in slide pictures, kept by the presentation editor
+and carried over between the two formats (`tools/office/chart-own.ts`). They were left out before, or came as LibreOffice's picture.
+
+- A chart on a slide holds its values itself, as the file last had them: it is a picture of the slide with a chart in place of a file.
+- PPTX files get the values twice, as PowerPoint writes them: in the chart, and in a small workbook for editing them there. ODP files
+  get them in the chart's own table.
+- In the editor charts can be moved, resized, restacked and deleted. Their values are changed in the program the file is for.
+- Charts are drawn on white, also where the slide behind them has another colour.
+- The size the file gives for charts and pictures counts against the limits before they are unpacked, also when unpacking fails.
+- **Left out:** the special charts D-244 leaves out, and charts in PPT files, which still come as their saved picture.

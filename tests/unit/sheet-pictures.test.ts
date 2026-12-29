@@ -93,8 +93,8 @@ describe("pictures on sheets", () => {
       reads++;
       if (path === "bad") throw new Error("damaged");
       return png;
-    });
-    expect(shelf("bad", pic())).toBeNull();
+    }, (path) => (path === "huge" ? 1e9 : 100));
+    expect([shelf("bad", pic()), shelf("huge", pic())]).toEqual([null, null]);
     expect(Array.from({ length: 600 }, () => shelf("a", pic())).filter(Boolean)).toHaveLength(500);
     expect(reads).toBe(2);
   });

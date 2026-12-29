@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { writeCfb } from "@/tools/office/cfb";
+import { writePptx } from "../../tools/office/pptx-writer";
 import { buildSampleOdp } from "../unit/odp-builder";
 import { buildSamplePptx } from "../unit/pptx-builder";
 import { assertNoFileUpload, downloadResult, imageSize, near, pixels, recordRequests } from "./helpers";
@@ -12,6 +13,21 @@ const at = (x: number, y: number, width: number): [number, number] => [Math.roun
 const WHITE = [255, 255, 255];
 
 test.describe("PPTX to PNG", () => {
+  test("draws the charts of a slide from the values in the file", async ({ page }) => {
+    await page.goto("/en/tools/pptx-to-png/");
+    const box = { x: 0, y: 0, w: 9_144_000, h: 6_858_000 };
+    const deck = writePptx([{ shapes: [{ type: "picture", media: "", ...box, chart: { type: "pie", series: [{ values: "={4}", points: ["00AA55"] }] } }] }], new Map(), { width: box.w, height: box.h, font: "Calibri" });
+    await page.getByTestId("file-input").setInputFiles({ name: "share.pptx", mimeType: PPTX_MIME, buffer: Buffer.from(deck) });
+    await expect(page.getByTestId("ppt-thumb")).toHaveCount(1);
+    await expect(page.getByTestId("ppt-skipped")).toHaveCount(0);
+    const saved = await downloadResult(page, "share-slides");
+    const data = new Uint8Array(await readFile(saved.path));
+    const png = saved.name.endsWith(".zip") ? Object.values(unzipSync(data))[0]! : data;
+    const [middle, corner] = await pixels(page, png, [at(4_572_000, 3_600_000, imageSize(png)!.width), at(300_000, 300_000, imageSize(png)!.width)]);
+    expect(near(middle!, [0, 0xaa, 0x55], 8)).toBe(true);
+    expect(near(corner!, WHITE, 8)).toBe(true);
+  });
+
   test("draws every slide with its background, shapes, table and picture, and zips them", async ({ page, baseURL }) => {
     const requests = recordRequests(page);
     await page.goto("/en/tools/pptx-to-png/");

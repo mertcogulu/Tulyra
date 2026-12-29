@@ -23388,7 +23388,7 @@
         },
         {
           "q": "Açtığım dosyalardan neler korunur?",
-          "a": "Slaytların gösterdikleri: yazı tipleri, boyutları ve renkleriyle metin, şekiller, resimler, çizgiler, tablolar, arka planlar, notlar ve gizli slaytlar; asıl slaydın ve düzenin yerleştirdiği yerde; asıl slayttaki logo gibi şekiller her slaydın parçası olur. Animasyonlar, geçişler, grafikler, video ve ses ile asıl slayt ve düzenlerin kendisi korunmaz; bunlara ihtiyacınız varsa özgün dosyayı saklayın."
+          "a": "Slaytların gösterdikleri: yazı tipleri, boyutları ve renkleriyle metin, şekiller, resimler, çizgiler, tablolar, arka planlar, notlar ve gizli slaytlar; asıl slaydın ve düzenin yerleştirdiği yerde; asıl slayttaki logo gibi şekiller her slaydın parçası olur. Yaygın grafikler (sütun, çubuk, çizgi, alan, pasta, nokta) değerleriyle korunur. Animasyonlar, geçişler, özel grafikler, video ve ses ile asıl slayt ve düzenlerin kendisi korunmaz; bunlara ihtiyacınız varsa özgün dosyayı saklayın."
         },
         {
           "q": "Hangi biçimlerde kaydedebilirim?",
@@ -23484,8 +23484,9 @@
         "print": "Yazdır veya PDF kaydet",
         "printPreparing": "Slaytlar hazırlanıyor…",
         "printNote": "Gösteride yer alan her slaytı (gizli olanlar dışarıda kalır) slayt boyutunda bir sayfaya resim olarak yazdırır. PDF için yazıcı olarak “PDF olarak kaydet”i seçin.",
-        "note": "Açılan dosyalardaki animasyonlar, geçişler, grafikler, video ve ses korunmaz; boş metin kutuları kaydedilirken dışarıda bırakılır.",
-        "defaultName": "sunu"
+        "note": "Açılan dosyalardaki animasyonlar, geçişler, özel grafikler, video ve ses korunmaz; boş metin kutuları kaydedilirken dışarıda bırakılır.",
+        "defaultName": "sunu",
+        "shapeChart": "Grafik: {name}"
       }
     },
     "compare-docx-documents": {
@@ -27574,7 +27575,7 @@
         },
         {
           "q": "Neler alınmıyor?",
-          "a": "Animasyonlar, geçişler, grafikler, video ve ses ile resmi olmayan gömülü nesneler. Araç, indirmeden önce neleri almadığını listeler. PNG, JPEG ve GIF dışındaki biçimlerdeki resimler, örneğin EMF ve WMF çizimleri, de alınmaz."
+          "a": "Animasyonlar, geçişler, özel grafikler (radar, borsa, yüzey ve benzerleri), video ve ses ile resmi olmayan gömülü nesneler. Araç, indirmeden önce neleri almadığını listeler. PNG, JPEG ve GIF dışındaki biçimlerdeki resimler, örneğin EMF ve WMF çizimleri, de alınmaz."
         },
         {
           "q": "Aynı mı görünecek?",
@@ -27639,7 +27640,7 @@
         },
         {
           "q": "Neler alınmıyor?",
-          "a": "Animasyonlar, geçişler, grafikler, ses ve video, resmi olmayan gömülü nesneler ile LibreOffice'in düzgün çokgen, ölçü çizgisi ve açıklama balonu çizimleri. Serbest biçimli şekiller, çizgiler ve eğriler ana hatlarıyla alınır. Araç, indirmeden önce neleri almadığını listeler. PNG, JPEG ve GIF dışındaki biçimlerdeki resimler, dosya yanlarında bir PNG kopyası tutmadıkça (LibreOffice'in SVG için yaptığı gibi) alınmaz."
+          "a": "Animasyonlar, geçişler, özel grafikler (radar, borsa, yüzey ve benzerleri), ses ve video, resmi olmayan gömülü nesneler ile LibreOffice'in düzgün çokgen, ölçü çizgisi ve açıklama balonu çizimleri. Serbest biçimli şekiller, çizgiler ve eğriler ana hatlarıyla alınır. Araç, indirmeden önce neleri almadığını listeler. PNG, JPEG ve GIF dışındaki biçimlerdeki resimler, dosya yanlarında bir PNG kopyası tutmadıkça (LibreOffice'in SVG için yaptığı gibi) alınmaz."
         },
         {
           "q": "Aynı mı görünecek?",
@@ -27704,7 +27705,7 @@
         },
         {
           "q": "Neler alınmıyor?",
-          "a": "Grafikler, video ve sesler (kapak resimleri çizilir), resmi olmayan gömülü nesneler ve PNG, JPEG ve GIF dışındaki biçimlerdeki resimler; araç neleri almadığını listeler. Degradeler ve desenler ilk renkleriyle çizilir; gölge, parlama, yansıma ve 3B efektler çizilmez."
+          "a": "Özel grafikler (radar, borsa, yüzey ve benzerleri; yaygın olanlar çizilir), video ve sesler (kapak resimleri çizilir), resmi olmayan gömülü nesneler ve PNG, JPEG ve GIF dışındaki biçimlerdeki resimler; araç neleri almadığını listeler. Degradeler ve desenler ilk renkleriyle çizilir; gölge, parlama, yansıma ve 3B efektler çizilmez."
         },
         {
           "q": "Metin neden PowerPoint'tekinden biraz farklı görünüyor?",

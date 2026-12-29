@@ -81,7 +81,7 @@ export function SlideImagesTool({ slug, input, messages }: ToolUiProps<FileInput
       try {
         const deck = readPptx(new Uint8Array(await f.arrayBuffer()));
         if (!deck.slides.length) return setError(format(ui.err_empty!, { name: f.name }));
-        for (const p of pics.current.values()) p?.close();
+        for (const p of pics.current.values()) if (p && "close" in p) p.close();
         pics.current = new Map();
         setFile({ name: f.name, deck, font: mainFont(deck.slides) });
         recordRecent(slug);

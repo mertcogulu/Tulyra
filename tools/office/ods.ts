@@ -204,6 +204,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     if (e.encrypted) throw new ToolError("encrypted");
     return extractEntry(data, e);
   };
+  const sizeOf = (path: string) => byName.get(path)?.size ?? 0;
   const manifest = read("META-INF/manifest.xml");
   if (manifest && /encryption-data/.test(utf8.decode(manifest))) throw new ToolError("encrypted");
   const mime = read("mimetype");
@@ -332,11 +333,12 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
   const pageFile = o.page ? read("styles.xml") : null;
   const pages = pageFile ? odfPages(parseXml(utf8.decode(pageFile))) : new Map<string, SheetPage>();
   const filters = o.filter ? readOdfFilters(book) : null;
-  const shelf = pictureShelf(read);
+  const shelf = pictureShelf(read, sizeOf);
   const tableNames = new Set(elements(book).flatMap((t) => (t.name === "table:table" ? [(t.attrs["table:name"] ?? "").toLowerCase()] : [])));
   /** The chart of an embedded object, when it is one that can be shown. */
   const chartAt = chartShelf(
     (path) => read(`${path}/content.xml`),
+    (path) => sizeOf(`${path}/content.xml`),
     (bytes) => readOdfChart(parseXml(utf8.decode(bytes)), tableNames),
   );
   for (const table of elements(book)) {

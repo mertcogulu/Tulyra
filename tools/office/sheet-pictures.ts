@@ -58,7 +58,7 @@ export function tidyPicture(p: SheetPicture): SheetPicture | null {
 }
 
 /** Collects a file's pictures up to the limits; each file in it is read once. */
-export function pictureShelf(read: (path: string) => Uint8Array | null) {
+export function pictureShelf(read: (path: string) => Uint8Array | null, sizeOf: (path: string) => number) {
   const files = new Map<string, Uint8Array | null>();
   let [count, size] = [0, 0];
   return (path: string | SheetChart, place: Omit<SheetPicture, "bytes">): SheetPicture | null => {
@@ -70,14 +70,18 @@ export function pictureShelf(read: (path: string) => Uint8Array | null) {
     }
     let bytes = files.get(path);
     if (bytes === undefined) {
-      try {
-        bytes = size < MAX_PICTURE_BYTES ? read(path) : null;
-      } catch {
-        // A damaged picture doesn't keep the rest of the file from opening.
-        bytes = null;
+      bytes = null;
+      // The size the file gives counts before unpacking, and also for what turns out not to be a picture.
+      const unpacked = sizeOf(path);
+      if (size + unpacked <= MAX_PICTURE_BYTES) {
+        size += unpacked;
+        try {
+          bytes = read(path);
+        } catch {
+          // A damaged picture doesn't keep the rest of the file from opening.
+        }
       }
-      if (bytes && (!pictureFormat(bytes) || size + bytes.length > MAX_PICTURE_BYTES)) bytes = null;
-      size += bytes?.length ?? 0;
+      if (bytes && !pictureFormat(bytes)) bytes = null;
       files.set(path, bytes);
     }
     const p = bytes && tidyPicture({ ...place, bytes });
@@ -89,18 +93,20 @@ export function pictureShelf(read: (path: string) => Uint8Array | null) {
 const MAX_CHART_BYTES = 50 * 1024 * 1024;
 
 /** Reads a file's charts up to the limits, each part once however often it is used; damaged ones are left out. */
-export function chartShelf(read: (path: string) => Uint8Array | null, parse: (bytes: Uint8Array) => SheetChart | null) {
+export function chartShelf(read: (path: string) => Uint8Array | null, sizeOf: (path: string) => number, parse: (bytes: Uint8Array) => SheetChart | null) {
   const charts = new Map<string, SheetChart | null>();
   let size = 0;
   return (path: string): SheetChart | null => {
     let chart = charts.get(path);
     if (chart === undefined) {
       chart = null;
-      if (charts.size < MAX_PICTURES && size < MAX_CHART_BYTES) {
+      const unpacked = sizeOf(path);
+      if (charts.size < MAX_PICTURES && size + unpacked <= MAX_CHART_BYTES) {
+        // Counted before unpacking, and also when that fails.
+        size += unpacked;
         try {
           const bytes = read(path);
-          size += bytes?.length ?? 0;
-          if (bytes && size <= MAX_CHART_BYTES) chart = parse(bytes);
+          if (bytes) chart = parse(bytes);
         } catch {
           // A damaged chart doesn't keep the rest of the file from opening.
         }

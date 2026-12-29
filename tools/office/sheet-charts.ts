@@ -4,6 +4,7 @@
  */
 import { mapReferences, MAX_COLS, MAX_ROWS, type RefSpan } from "./sheet/formula";
 import { fromOdf, toOdf } from "./sheet/odf-formula";
+import { formatNumber, isDateCode } from "./num-format";
 import type { XNode } from "./xml";
 
 export const CHART_TYPES = ["column", "bar", "line", "area", "pie", "doughnut", "scatter"] as const;
@@ -141,7 +142,7 @@ export interface ChartSource {
   theme: string[];
 }
 
-const SCHEME = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
+export const SCHEME = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
 const ALIAS: Record<string, string> = { tx1: "dk1", bg1: "lt1", tx2: "dk2", bg2: "lt2" };
 
 /** A drawing's fill: a colour, "none", or undefined where it is automatic or of another kind. */
@@ -182,7 +183,7 @@ export function readXlsxChart(doc: XNode, src: ChartSource): SheetChart | null {
   const base = groups[kinds.indexOf(type)]!;
 
   /** Cells of this file, else the values the file last had for them. */
-  const ref = (n: XNode | undefined): string | undefined => {
+  const ref = (n: XNode | undefined, labels = false): string | undefined => {
     const f = textIn(kid(nodes(n)[0], "f")).trim();
     const at = f ? chartRange(`=${f}`) : null;
     if (at && src.sheets.has(at.sheet.toLowerCase())) return `=${f}`;
@@ -191,12 +192,15 @@ export function readXlsxChart(doc: XNode, src: ChartSource): SheetChart | null {
     const points = local(cache ?? { name: "", attrs: {}, children: [] }) === "multiLvlStrCache" ? kids(kid(cache, "lvl"), "pt") : kids(cache, "pt");
     if (!points.length) return undefined;
     const numeric = /^num/.test(local(cache!));
+    // Dates under the values are shown as the file formats them.
+    const code = labels && numeric ? textIn(kid(cache, "formatCode")) : "";
     const list: (string | number | null)[] = [];
     for (const p of points) {
       const i = Number(p.attrs.idx);
       if (!Number.isInteger(i) || i < 0 || i >= MAX_OWN) continue;
       const v = textIn(kid(p, "v"));
-      list[i] = numeric && v !== "" && Number.isFinite(Number(v)) ? Number(v) : (tidyText(v) ?? null);
+      const x = numeric && v !== "" && Number.isFinite(Number(v)) ? Number(v) : (tidyText(v) ?? null);
+      list[i] = typeof x === "number" && code && isDateCode(code) ? (formatNumber(x, code, "en")?.text ?? x) : x;
     }
     return ownValues(Array.from(list, (v) => v ?? null));
   };
@@ -229,7 +233,7 @@ export function readXlsxChart(doc: XNode, src: ChartSource): SheetChart | null {
           const c = fillOf(kid(p, "spPr"), src.theme);
           if (c && Number.isInteger(k) && k >= 0 && k < MAX_OWN) points[k] = c;
         }
-      const s: ChartSeries = some({ values, name: nameOf(kid(ser, "tx")), cats: ref(kid(ser, type === "scatter" ? "xVal" : "cat")), color: isRound(type) || (type === "scatter" && color === "none") ? undefined : color, points: points.length ? Array.from(points, (x) => x ?? null) : undefined, line: line && type !== "line" ? (true as const) : undefined, second: second ? (true as const) : undefined });
+      const s: ChartSeries = some({ values, name: nameOf(kid(ser, "tx")), cats: ref(kid(ser, type === "scatter" ? "xVal" : "cat"), type !== "scatter"), color: isRound(type) || (type === "scatter" && color === "none") ? undefined : color, points: points.length ? Array.from(points, (x) => x ?? null) : undefined, line: line && type !== "line" ? (true as const) : undefined, second: second ? (true as const) : undefined });
       series.push({ ...s, order: Number(val(kid(ser, "order"))) || 0 });
     }
   }
@@ -271,14 +275,23 @@ export function readXlsxChart(doc: XNode, src: ChartSource): SheetChart | null {
   });
 }
 
-/** The chart part of an XLSX file. */
-export function xlsxChartXml(chart: SheetChart, esc: (s: string) => string): string {
+export interface ChartPartOptions {
+  /** The values behind a formula, to keep a copy of in the chart. */
+  valuesOf?: (src: string) => (string | number)[] | null;
+  /** The relationship of the workbook the chart's cells are in, where it isn't the one around it. */
+  workbook?: string;
+}
+
+/** The chart part of an XLSX file, or of a PPTX file with a workbook of its own. */
+export function xlsxChartXml(chart: SheetChart, esc: (s: string) => string, o: ChartPartOptions = {}): string {
   const { type } = chart;
   const v = (name: string, value: string | number) => `<c:${name} val="${value}"/>`;
   const cells = (kind: "str" | "num", src: string) => {
     const own = readOwn(src);
-    if (!own) return `<c:${kind}Ref><c:f>${esc(src.slice(1))}</c:f></c:${kind}Ref>`;
-    return `<c:${kind}Lit>${kind === "num" ? "<c:formatCode>General</c:formatCode>" : ""}${v("ptCount", own.length)}${own.map((x, i) => (x === "" || (kind === "num" && typeof x !== "number") ? "" : `<c:pt idx="${i}"><c:v>${esc(String(x))}</c:v></c:pt>`)).join("")}</c:${kind}Lit>`;
+    const points = (list: (string | number)[]) => `${kind === "num" ? "<c:formatCode>General</c:formatCode>" : ""}${v("ptCount", list.length)}${list.map((x, i) => (x === "" || (kind === "num" && typeof x !== "number") ? "" : `<c:pt idx="${i}"><c:v>${esc(String(x))}</c:v></c:pt>`)).join("")}`;
+    if (own) return `<c:${kind}Lit>${points(own)}</c:${kind}Lit>`;
+    const copy = o.valuesOf?.(src);
+    return `<c:${kind}Ref><c:f>${esc(src.slice(1))}</c:f>${copy ? `<c:${kind}Cache>${points(copy)}</c:${kind}Cache>` : ""}</c:${kind}Ref>`;
   };
   const isRef = (s: string) => /^=.*(!|#REF!)/.test(s) && (!!chartRange(s) || /#REF!/.test(s));
   const words = (s: string, size?: number) => `<c:tx>${isRef(s) ? cells("str", s) : `<c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr${size ? ` sz="${size}"` : ""}/></a:pPr><a:r><a:rPr lang="en"${size ? ` sz="${size}"` : ""}/><a:t>${esc(s)}</a:t></a:r></a:p></c:rich>`}</c:tx>`;
@@ -315,10 +328,10 @@ export function xlsxChartXml(chart: SheetChart, esc: (s: string) => string): str
     return `<c:barChart>${v("barDir", kind === "bar" ? "bar" : "col")}${grouping}${v("varyColors", 0)}${all}${v("gapWidth", 60)}${chart.stack ? v("overlap", 100) : ""}${at}</c:barChart>`;
   };
   const flat = type === "bar";
-  const axis = (kind: "catAx" | "valAx", id: number, cross: number, pos: string, o: { title?: string; grid?: boolean; hidden?: boolean; far?: boolean; reverse?: boolean; min?: number; max?: number; format?: string; between?: string }) =>
-    `<c:${kind}>${v("axId", id)}<c:scaling>${v("orientation", o.reverse ? "maxMin" : "minMax")}${o.max !== undefined ? v("max", o.max) : ""}${o.min !== undefined ? v("min", o.min) : ""}</c:scaling>${v("delete", o.hidden ? 1 : 0)}${v("axPos", pos)}` +
-    `${o.grid ? '<c:majorGridlines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>' : ""}${title(o.title)}<c:numFmt formatCode="${esc(o.format ?? "General")}" sourceLinked="${o.format ? 0 : 1}"/>${v("majorTickMark", "out")}${v("minorTickMark", "none")}${v("tickLblPos", "low")}${v("crossAx", cross)}${v("crosses", o.far ? "max" : "autoZero")}` +
-    `${kind === "catAx" ? v("auto", 1) + v("lblOffset", 100) : v("crossBetween", o.between ?? "between")}</c:${kind}>`;
+  const axis = (kind: "catAx" | "valAx", id: number, cross: number, pos: string, a: { title?: string; grid?: boolean; hidden?: boolean; far?: boolean; reverse?: boolean; min?: number; max?: number; format?: string; between?: string }) =>
+    `<c:${kind}>${v("axId", id)}<c:scaling>${v("orientation", a.reverse ? "maxMin" : "minMax")}${a.max !== undefined ? v("max", a.max) : ""}${a.min !== undefined ? v("min", a.min) : ""}</c:scaling>${v("delete", a.hidden ? 1 : 0)}${v("axPos", pos)}` +
+    `${a.grid ? '<c:majorGridlines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>' : ""}${title(a.title)}<c:numFmt formatCode="${esc(a.format ?? "General")}" sourceLinked="${a.format ? 0 : 1}"/>${v("majorTickMark", "out")}${v("minorTickMark", "none")}${v("tickLblPos", "low")}${v("crossAx", cross)}${v("crosses", a.far ? "max" : "autoZero")}` +
+    `${kind === "catAx" ? v("auto", 1) + v("lblOffset", 100) : v("crossBetween", a.between ?? "between")}</c:${kind}>`;
   const ends = { min: chart.min, max: chart.max, format: chart.format };
   const seconds = chart.series.some((s) => s.second);
   const axes = isRound(type)
@@ -332,7 +345,7 @@ export function xlsxChartXml(chart: SheetChart, esc: (s: string) => string): str
   const plots = group(type, part(false, false), [1, 2]) + group("line", part(true, false), [1, 2]) + group(type, part(false, true), [3, 4]) + group("line", part(true, true), [3, 4]);
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-    `${v("roundedCorners", 0)}<c:chart>${title(chart.title, 1400)}${v("autoTitleDeleted", chart.title ? 0 : 1)}<c:plotArea><c:layout/>${plots}${axes}</c:plotArea>${chart.legend ? `<c:legend>${v("legendPos", chart.legend)}${v("overlay", 0)}</c:legend>` : ""}${v("plotVisOnly", 1)}${v("dispBlanksAs", "gap")}</c:chart></c:chartSpace>`
+    `${v("roundedCorners", 0)}<c:chart>${title(chart.title, 1400)}${v("autoTitleDeleted", chart.title ? 0 : 1)}<c:plotArea><c:layout/>${plots}${axes}</c:plotArea>${chart.legend ? `<c:legend>${v("legendPos", chart.legend)}${v("overlay", 0)}</c:legend>` : ""}${v("plotVisOnly", 1)}${v("dispBlanksAs", "gap")}</c:chart>${o.workbook ? `<c:externalData r:id="${o.workbook}">${v("autoUpdate", 0)}</c:externalData>` : ""}</c:chartSpace>`
   );
 }
 
@@ -356,6 +369,32 @@ const toAddress = (src: string | undefined): string | undefined => {
   const m = /^of:=\[(.*?\.)(\$?[A-Z]+\$?\d+)(?::\.(\$?[A-Z]+\$?\d+))?\]$/.exec(toOdf(src!));
   return m ? `${m[1]}${m[2]}${m[3] ? `:${m[1]}${m[3]}` : ""}` : undefined;
 };
+
+/** The values of the table a chart object brings with it, by the name of the table. */
+export function odfChartTable(doc: XNode): { name: string; at: (src: string) => (string | number | null)[] } | null {
+  const table = kid(doc, "document-content", "body", "chart", "chart", "table");
+  if (!table) return null;
+  const rows: (string | number | null)[][] = [];
+  const inside = (n: XNode, name: string): XNode[] => nodes(n).flatMap((c) => (local(c) === name ? [c] : /^table-(header-)?(rows|columns)$|^table-row-group$/.test(local(c)) ? inside(c, name) : []));
+  for (const r of inside(table, "table-row")) {
+    if (rows.length > MAX_OWN) break;
+    const line: (string | number | null)[] = [];
+    for (const c of nodes(r).filter((x) => /table-cell$/.test(local(x)))) {
+      const n = c.attrs["office:value"] !== undefined ? Number(c.attrs["office:value"]) : NaN;
+      const v = Number.isFinite(n) ? n : (tidyText(kids(c, "p").map(textIn).join(" ")) ?? null);
+      for (let k = Math.min(MAX_SERIES * 2, Number(c.attrs["table:number-columns-repeated"]) || 1); k > 0 && line.length <= MAX_SERIES * 2; k--) line.push(v);
+    }
+    rows.push(line);
+  }
+  return {
+    name: table.attrs["table:name"] ?? "local-table",
+    at: (src) => {
+      const a = chartRange(src);
+      if (!a) return [];
+      return rows.slice(a.top, a.bottom + 1).flatMap((line, r) => Array.from({ length: Math.min(a.right, MAX_SERIES * 2) - a.left + 1 }, (_, i) => (r >= 0 ? (line[a.left + i] ?? null) : null)));
+    },
+  };
+}
 
 /** A chart object's chart, or null. */
 export function readOdfChart(doc: XNode, sheets: ReadonlySet<string>): SheetChart | null {
@@ -424,7 +463,7 @@ export function readOdfChart(doc: XNode, sheets: ReadonlySet<string>): SheetChar
 export const chartAddresses = (chart: SheetChart): string => [...new Set(chart.series.flatMap((s) => [s.values, s.name, s.cats].flatMap((f) => toAddress(f) ?? [])))].join(" ");
 
 /** The content of a chart object in an ODS file; `text` gives what a title that points at a cell shows. Series that don't point at cells can't be held. */
-export function odfChartXml(chart: SheetChart, width: number, height: number, esc: (s: string) => string, text: (src: string) => string): string {
+export function odfChartXml(chart: SheetChart, width: number, height: number, esc: (s: string) => string, text: (src: string) => string, table?: { name: string; rows: (string | number)[][] }): string {
   const { type } = chart;
   const main = { column: "bar", bar: "bar", line: "line", area: "area", pie: "circle", doughnut: "ring", scatter: "scatter" }[type];
   const styles: string[] = [];
@@ -461,11 +500,17 @@ export function odfChartXml(chart: SheetChart, width: number, height: number, es
   const grid = style("", 'draw:stroke="solid" svg:stroke-color="#d9d9d9"');
   const legend = chart.legend ? `<chart:legend chart:legend-position="${{ l: "start", r: "end", t: "top", b: "bottom" }[chart.legend]}"/>` : "";
   const inch = (n: number) => `${(n / 96).toFixed(4)}in`;
+  // A chart outside a spreadsheet brings its values with it.
+  const cell = (v: string | number) => (v === "" ? "<table:table-cell/>" : typeof v === "number" ? `<table:table-cell office:value-type="float" office:value="${v}"><text:p>${v}</text:p></table:table-cell>` : `<table:table-cell office:value-type="string"><text:p>${esc(v)}</text:p></table:table-cell>`);
+  const row = (r: (string | number)[]) => `<table:table-row>${r.map(cell).join("")}</table:table-row>`;
+  const own = table
+    ? `<table:table table:name="${esc(table.name)}"><table:table-header-columns><table:table-column/></table:table-header-columns><table:table-columns><table:table-column table:number-columns-repeated="${Math.max(1, (table.rows[0]?.length ?? 1) - 1)}"/></table:table-columns><table:table-header-rows>${row(table.rows[0] ?? [])}</table:table-header-rows><table:table-rows>${table.rows.slice(1).map(row).join("")}</table:table-rows></table:table>`
+    : "";
   const NS = ["office", "style", "text", "table", "chart", "drawing:draw"].map((x) => `xmlns:${x.split(":").pop()}="urn:oasis:names:tc:opendocument:xmlns:${x.split(":")[0]}:1.0"`).join(" ");
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content ${NS} xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">` +
-    `<office:automatic-styles>${styles.join("")}</office:automatic-styles><office:body><office:chart><chart:chart svg:width="${inch(width)}" svg:height="${inch(height)}" xlink:href=".." xlink:type="simple" chart:class="chart:${main}">${title(chart.title)}${legend}` +
+    `<office:automatic-styles>${styles.join("")}</office:automatic-styles><office:body><office:chart><chart:chart svg:width="${inch(width)}" svg:height="${inch(height)}" xlink:href="${table ? "." : ".."}" xlink:type="simple" chart:class="chart:${main}">${title(chart.title)}${legend}` +
     `<chart:plot-area ${plot}><chart:axis chart:dimension="x" chart:name="primary-x" ${xLook}>${title(chart.xTitle)}${cats && type !== "scatter" ? `<chart:categories table:cell-range-address="${esc(cats)}"/>` : ""}</chart:axis>` +
-    `<chart:axis chart:dimension="y" chart:name="primary-y" ${yLook}>${title(chart.yTitle)}<chart:grid chart:class="major" ${grid}/></chart:axis>${chart.series.some((s) => s.second) ? '<chart:axis chart:dimension="y" chart:name="secondary-y"/>' : ""}${series}</chart:plot-area></chart:chart></office:chart></office:body></office:document-content>`
+    `<chart:axis chart:dimension="y" chart:name="primary-y" ${yLook}>${title(chart.yTitle)}<chart:grid chart:class="major" ${grid}/></chart:axis>${chart.series.some((s) => s.second) ? '<chart:axis chart:dimension="y" chart:name="secondary-y"/>' : ""}${series}</chart:plot-area>${own}</chart:chart></office:chart></office:body></office:document-content>`
   );
 }

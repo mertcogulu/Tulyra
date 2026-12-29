@@ -298,6 +298,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     if (e.encrypted) throw new ToolError("encrypted");
     return extractEntry(data, e);
   };
+  const sizeOf = (path: string) => byName.get(path.toLowerCase())?.size ?? 0;
   const xml = (path: string) => {
     const b = read(path);
     return b ? parseXml(utf8.decode(b)) : null;
@@ -308,9 +309,9 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     for (const r of doc ? children(first(doc, "Relationships") ?? doc, "Relationship") : []) map.set(r.attrs.Id ?? "", resolve(part, r.attrs.Target ?? ""));
     return map;
   };
-  const shelf = pictureShelf(read);
+  const shelf = pictureShelf(read, sizeOf);
   let chartTheme: string[] = [];
-  const chartAt = chartShelf(read, (bytes) =>
+  const chartAt = chartShelf(read, sizeOf, (bytes) =>
     readXlsxChart(parseXml(utf8.decode(bytes)), { sheets: new Set(children(first(wbRoot ?? undefined, "sheets"), "sheet").map((s) => (s.attrs.name ?? "").toLowerCase())), theme: chartTheme }),
   );
   const pkgRels = xml("_rels/.rels");

@@ -4,6 +4,7 @@
  * wrapping, bullets, numbering, indents, spacing and alignment. Layout is separate from drawing
  * (it takes a measuring function), so it can be tested without a canvas.
  */
+import { chartKey, keySvg } from "./chart-own";
 import type { Presentation } from "./pptx";
 import type { PptxLine, PptxParagraph, PptxPicture, PptxShape, PptxSlide, PptxTable, PptxTextBox } from "./pptx-writer";
 import { parseOutline, PRESET_SHAPES, type SubPath } from "./shape-geometry";
@@ -218,7 +219,18 @@ export function layoutText(paragraphs: PptxParagraph[], measure: Measure, o: Lay
 // --- Drawing ---------------------------------------------------------------------------------------
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type Pictures = Map<string, ImageBitmap | null>;
+export type Pictures = Map<string, ImageBitmap | HTMLImageElement | null>;
+
+/** What a picture on a slide is kept under among the decoded ones. */
+export const pictureKey = (s: PptxPicture) => (s.chart ? chartKey(s.chart, s.w, s.h) : s.media);
+
+/** A chart as an image that stays sharp at any size. */
+async function chartImage(svg: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await image.decode();
+  return image;
+}
 
 const hex = (c: string | undefined, fallback = "#000000") => (c && /^[0-9a-f]{6}$/i.test(c) ? `#${c}` : fallback);
 
@@ -228,6 +240,11 @@ export async function decodePictures(deck: Presentation, keys: Iterable<string>,
     if (cache.has(key)) continue;
     const bytes = deck.media.get(key);
     try {
+      const svg = keySvg(key, document.documentElement.lang || "en");
+      if (svg) {
+        cache.set(key, await chartImage(svg));
+        continue;
+      }
       cache.set(key, bytes ? await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>])) : null);
     } catch {
       cache.set(key, null);
@@ -236,7 +253,7 @@ export async function decodePictures(deck: Presentation, keys: Iterable<string>,
 }
 
 /** The pictures a slide uses. */
-export const slidePictures = (slide: PptxSlide) => [...(slide.background ? [slide.background] : []), ...slide.shapes.filter((s): s is PptxPicture => s.type === "picture").map((s) => s.media)];
+export const slidePictures = (slide: PptxSlide) => [...(slide.background ? [slide.background] : []), ...slide.shapes.filter((s): s is PptxPicture => s.type === "picture").map(pictureKey)];
 
 /** Moves the context so the shape's box is at the origin, rotated and flipped about its centre. */
 function place(ctx: Ctx, s: { x: number; y: number; w: number; h: number; rotation?: number; flipH?: boolean; flipV?: boolean }, scale: number, flips = true) {
@@ -338,7 +355,7 @@ function drawTextBox(ctx: Ctx, s: PptxTextBox, scale: number, measure: Measure, 
 }
 
 function drawPicture(ctx: Ctx, s: PptxPicture, scale: number, pics: Pictures) {
-  const img = pics.get(s.media);
+  const img = pics.get(pictureKey(s));
   if (!img) return;
   ctx.save();
   const { w, h } = place(ctx, s, scale);

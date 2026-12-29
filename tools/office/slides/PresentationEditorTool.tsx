@@ -187,7 +187,7 @@ function Thumb({ deck, slide, index, current, pics, version, font, label, onSele
         data-testid={`slide-thumb-${index}`}
       >
         <span className="text-muted w-5 shrink-0 text-end text-xs tabular-nums">{index + 1}</span>
-        <canvas ref={ref} className={`border-border w-full rounded-sm border ${slide.hidden ? "opacity-50" : ""}`} style={{ aspectRatio: `${deck.width} / ${deck.height}` }} aria-hidden="true" />
+        <canvas ref={ref} className={`border-border w-full min-w-0 rounded-sm border ${slide.hidden ? "opacity-50" : ""}`} style={{ aspectRatio: `${deck.width} / ${deck.height}` }} aria-hidden="true" />
       </button>
     </li>
   );
@@ -419,7 +419,7 @@ export function PresentationEditorTool({ slug, input, messages }: ToolUiProps<Fi
     const dy = (e.clientY - drag.startY) / scale;
     if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 3) return;
     if (!drag.moved) setDrag({ ...drag, moved: true });
-    setDraft(drag.handle ? resize(drag.start, drag.handle, dx, dy, e.shiftKey || drag.start.type === "picture") : moveBy(drag.start, dx, dy));
+    setDraft(drag.handle ? resize(drag.start, drag.handle, dx, dy, e.shiftKey || (drag.start.type === "picture" && !drag.start.chart)) : moveBy(drag.start, dx, dy));
   };
   const endDrag = (e: PointerEvent<HTMLElement>) => {
     if (!drag) return;
@@ -712,6 +712,7 @@ export function PresentationEditorTool({ slug, input, messages }: ToolUiProps<Fi
   const shapeLabel = (s: PptxShape, i: number) => {
     const full = s.type === "text" ? plainText(s.paragraphs).trim() : "";
     const text = full.length > 60 ? `${full.slice(0, 60)}\u2026` : full;
+    if (s.type === "picture" && s.chart) return format(ui.shapeChart!, { name: s.descr || s.chart.title || String(i + 1) });
     if (s.type === "picture") return format(ui.shapePicture!, { name: s.descr || s.name || String(i + 1) });
     if (s.type === "table") return ui.shapeTable!;
     if (s.type === "line") return ui.shapeLine!;

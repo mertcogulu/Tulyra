@@ -6,6 +6,8 @@
  * layout's own shapes (logos, bars) are drawn on each slide. Charts, media and embedded objects
  * are counted as left out; SmartArt is read from its saved drawing. Own code.
  */
+import { chartShelf } from "./sheet-pictures";
+import { readXlsxChart, SCHEME, type SheetChart } from "./sheet-charts";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
 import { isCfb, readCfb } from "./cfb";
@@ -338,6 +340,14 @@ export function readPptx(data: Uint8Array): Presentation {
   const media = new Map<string, Uint8Array>();
   const skipped: PresentationSkipped = { charts: 0, media: 0, objects: 0, pictures: 0 };
 
+  let chartTheme: string[] = [];
+  const chartAt = chartShelf(raw, (p) => byName.get(p)?.size ?? 0, (bytes) => readXlsxChart(parseXml(utf8.decode(bytes)), { sheets: new Set(), theme: chartTheme }));
+  /** A chart with the values the file has for it; null for kinds that can't be drawn. */
+  const chartOf = (id: string | undefined, part: Part, ctx: Ctx): SheetChart | null => {
+    const rel = id ? part.rels.get(id) : undefined;
+    chartTheme = SCHEME.map((name) => ctx.theme.colours.get(name) ?? "");
+    return rel && !rel.external ? chartAt(rel.target) : null;
+  };
   const themes = new Map<string, Theme>();
   const themeOf = (master: Part): Theme => {
     const rel = relOfType(master, "theme");
@@ -476,7 +486,12 @@ export function readPptx(data: Uint8Array): Presentation {
           if (uri.endsWith("/table")) {
             const table = readTable(kid(data, "tbl"), ctx, box, tableStyles, defaultText);
             if (table) out.shapes.push(table);
-          } else if (uri.endsWith("/chart") || uri.includes("chartex")) skipped.charts++;
+          } else if (uri.endsWith("/chart") || uri.includes("chartex")) {
+            const chart = chartOf(kid(data, "chart")?.attrs["r:id"], part, ctx);
+            const descr = path(el, "nvGraphicFramePr", "cNvPr")?.attrs.descr;
+            if (chart) out.shapes.push({ type: "picture", ...box, media: "", chart, ...(descr ? { descr } : {}) });
+            else skipped.charts++;
+          }
           else if (uri.endsWith("/diagram")) {
             // SmartArt: PowerPoint saves the drawn shapes beside the diagram's data, which names them.
             const dmRel = part.rels.get(kid(data, "relIds")?.attrs["r:dm"] ?? "");

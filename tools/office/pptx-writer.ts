@@ -3,6 +3,9 @@
  * pictures, with an optional picture as each slide's background, on one blank layout and a
  * complete default theme, as PowerPoint, Keynote, LibreOffice and Google Slides expect. Own code.
  */
+import { chartTable } from "./chart-own";
+import { xlsxChartXml, type SheetChart } from "./sheet-charts";
+import { writeXlsx } from "./xlsx";
 import { zipSync } from "fflate";
 import { parseOutline } from "./shape-geometry";
 
@@ -93,6 +96,8 @@ export interface PptxTextBox extends Box {
 }
 export interface PptxPicture extends Box {
   type: "picture";
+  /** A chart with values of its own in place of a file (`media` is empty). */
+  chart?: SheetChart;
   /** A key of the media map. */
   media: string;
   name?: string;
@@ -245,6 +250,10 @@ function textBoxXml(b: PptxTextBox, id: number, o: WritePptxOptions, rels: Rels)
   return `<p:sp>${nv}<p:spPr>${transform(b)}${custom || `<a:prstGeom prst="${geometry}"><a:avLst/></a:prstGeom>`}${b.fill ? colour(b.fill) : "<a:noFill/>"}${lineXml(b.line)}</p:spPr><p:txBody><a:bodyPr${b.vertical ? ' vert="vert"' : ""} wrap="${b.wrap ? "square" : "none"}" lIns="${int(l)}" tIns="${int(t)}" rIns="${int(r)}" bIns="${int(bt)}" rtlCol="0" anchor="${b.anchor ?? "t"}"><a:noAutofit/></a:bodyPr><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`;
 }
 
+function chartFrameXml(p: PptxPicture, id: number, rel: string): string {
+  return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="${esc(clean(p.name ?? `Chart ${id - 1}`))}"${p.descr ? ` descr="${esc(clean(p.descr))}"` : ""}/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${Math.round(p.x)}" y="${Math.round(p.y)}"/><a:ext cx="${Math.max(1, Math.round(p.w))}" cy="${Math.max(1, Math.round(p.h))}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${rel}"/></a:graphicData></a:graphic></p:graphicFrame>`;
+}
+
 function pictureXml(p: PptxPicture, id: number, rel: string): string {
   const c = p.crop?.map((v) => Math.round(Math.max(-1, Math.min(1, v)) * 100000));
   const crop = c && c.some((v) => v) ? `<a:srcRect l="${c[0]}" t="${c[1]}" r="${c[2]}" b="${c[3]}"/>` : "";
@@ -285,6 +294,7 @@ export function writePptx(slides: PptxSlide[], media: Map<string, Uint8Array>, o
   const files: Record<string, Uint8Array | string> = {};
   // Each picture is stored once, however many slides use it.
   const stored = new Map<string, string>();
+  let chartCount = 0;
   const store = (key: string): string | null => {
     const known = stored.get(key);
     if (known) return known;
@@ -336,6 +346,16 @@ export function writePptx(slides: PptxSlide[], media: Map<string, Uint8Array>, o
         if (s.type === "text") return s.paragraphs.some((p) => p.runs.some((r) => r.text)) || s.fill || s.line || s.geometry ? textBoxXml(s, id++, o, slideRels) : "";
         if (s.type === "line") return connectorXml(s, id++);
         if (s.type === "table") return s.columns.length && s.rows.length ? tableXml(s, id++, o, slideRels) : "";
+        if (s.chart) {
+          const n = ++chartCount;
+          rels.push(`<Relationship Id="rIdChart${n}" Type="${REL}/chart" Target="../charts/chart${n}.xml"/>`);
+          // The values go along in a small workbook, for PowerPoint to edit.
+          const table = chartTable(s.chart);
+          files[`ppt/charts/chart${n}.xml`] = xlsxChartXml(table.chart, (x) => esc(clean(x)), { valuesOf: table.valuesOf, workbook: "rId1" });
+          files[`ppt/charts/_rels/chart${n}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/package" Target="../embeddings/Microsoft_Excel_Sheet${n}.xlsx"/></Relationships>`;
+          files[`ppt/embeddings/Microsoft_Excel_Sheet${n}.xlsx`] = writeXlsx([{ name: table.name, rows: table.rows.map((r) => r.map(String)) }], { numbers: true, header: false, cell: (_, r, c) => (typeof table.rows[r]![c] === "string" && table.rows[r]![c] !== "" ? { text: String(table.rows[r]![c]) } : null) });
+          return chartFrameXml(s, id++, `rIdChart${n}`);
+        }
         const rel = slideRels.picture(s.media);
         return rel ? pictureXml(s, id++, rel) : "";
       })
@@ -375,6 +395,8 @@ export function writePptx(slides: PptxSlide[], media: Map<string, Uint8Array>, o
   const layout = (n: number, type: string, name: string, tree: string) => `${XML}<p:sldLayout ${NS} type="${type}" preserve="1"><p:cSld name="${name}"><p:spTree>${EMPTY_TREE}${tree}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`;
   const types = [
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>',
+    ...(chartCount ? [`<Default Extension="xlsx" ContentType="${CT}.spreadsheetml.sheet"/>`] : []),
+    ...Array.from({ length: chartCount }, (_, k) => `<Override PartName="/ppt/charts/chart${k + 1}.xml" ContentType="${CT}.drawingml.chart+xml"/>`),
     ...[...exts].map((e) => `<Default Extension="${e}" ContentType="image/${e === "jpg" ? "jpeg" : e}"/>`),
     `<Override PartName="/ppt/presentation.xml" ContentType="${CT}.presentationml.presentation.main+xml"/>`,
     `<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="${CT}.presentationml.slideMaster+xml"/>`,

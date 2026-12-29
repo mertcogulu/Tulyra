@@ -16,17 +16,17 @@ export interface ChartData {
   series: { name: string; values: (number | null)[]; xs: (number | null)[] }[];
 }
 
-/** The values, names and labels a chart's cells have now; hidden rows and columns are left out, as in Excel. */
-export function chartData(book: EditBook, calc: Calculator, chart: SheetChart, locale: string): ChartData {
+/** The values, names and labels a chart's cells have now (without a calculator, only values of its own); hidden rows and columns are left out, as in Excel. */
+export function chartData(book: EditBook, calc: Calculator | null, chart: SheetChart, locale: string): ChartData {
   const most = Math.max(1, Math.floor(MAX_POINTS / Math.max(1, chart.series.length)));
   const text = (si: number, r: number, c: number) => {
-    const [v, code] = [calc.value(si, r, c), book.sheets[si]!.styles?.[r]?.[c]?.numFmt];
-    return (typeof v === "number" && code && formatNumber(v, code, locale)?.text) || calc.display(si, r, c);
+    const [v, code] = [calc!.value(si, r, c), book.sheets[si]!.styles?.[r]?.[c]?.numFmt];
+    return (typeof v === "number" && code && formatNumber(v, code, locale)?.text) || calc!.display(si, r, c);
   };
   const cells = <T>(src: string | undefined, f: (si: number, r: number, c: number) => T): T[] | null => {
     const at = chartRange(src);
     const si = at ? book.sheets.findIndex((s) => s.name.toLowerCase() === at.sheet.toLowerCase()) : -1;
-    if (!at || si < 0) return null;
+    if (!at || si < 0 || !calc) return null;
     const s = book.sheets[si]!;
     const used = sheetSize(s);
     const [rows, cols] = [new Set(s.hiddenRows), new Set(s.hiddenCols)];
@@ -42,7 +42,7 @@ export function chartData(book: EditBook, calc: Calculator, chart: SheetChart, l
     return out;
   };
   const number = (si: number, r: number, c: number) => {
-    const v = calc.value(si, r, c);
+    const v = calc!.value(si, r, c);
     return typeof v === "number" ? v : null;
   };
   const numbers = (src: string | undefined) => cells(src, number) ?? readOwn(src)?.map((v) => (typeof v === "number" ? v : null)) ?? [];

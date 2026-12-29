@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readOdp } from "../../tools/office/odp";
 import { readPptx } from "../../tools/office/pptx";
+import type { SheetChart } from "../../tools/office/sheet-charts";
 import { writePptx, type PptxCell, type PptxShape, type PptxSlide, type PptxTable, type PptxTextBox } from "../../tools/office/pptx-writer";
 import { assertNoFileUpload, downloadResult, recordRequests } from "./helpers";
 
@@ -33,6 +34,22 @@ const texts = (slide: PptxSlide) => slide.shapes.filter((s): s is PptxTextBox =>
 const textBox = (slide: PptxSlide, text: string) => slide.shapes.find((s): s is PptxTextBox => s.type === "text" && s.paragraphs.some((p) => p.runs.some((r) => r.text === text)))!;
 
 test.describe("Presentation editor", () => {
+  test("keeps the charts of a file, moved and saved as PPTX and ODP", async ({ page }) => {
+    await page.goto("/en/tools/presentation-editor/");
+    const chart: SheetChart = { type: "column", title: "Drinks", legend: "b", series: [{ values: "={5,7,6}", name: "Tea", cats: '={"Jan","Feb","Mar"}', color: "0072B2" }] };
+    const deck = writePptx([{ shapes: [{ type: "picture", media: "", x: 914_400, y: 914_400, w: 5_486_400, h: 3_200_400, chart }] }], new Map(), { width: 12_192_000, height: 6_858_000, font: "Calibri" });
+    await page.getByTestId("file-input").setInputFiles({ name: "drinks.pptx", mimeType: PPTX_MIME, buffer: Buffer.from(deck) });
+    await expect(shape(page, 0)).toHaveAccessibleName("Chart: Drinks");
+    await shape(page, 0).click();
+    await page.keyboard.press("ArrowRight");
+    for (const [ext, read] of [["pptx", readPptx], ["odp", readOdp]] as const) {
+      await page.getByTestId("slides-format").selectOption(ext);
+      const saved = read(new Uint8Array(readFileSync((await downloadResult(page, `drinks.${ext}`)).path))).slides[0]!.shapes[0]!;
+      expect(saved).toMatchObject({ type: "picture", chart });
+      expect(saved.x).toBeGreaterThan(914_400);
+    }
+  });
+
   test("typing on a new deck, adding slides, shapes and a picture, then saving a PPTX, uploading nothing", async ({ page, baseURL }) => {
     const requests = recordRequests(page);
     await page.goto("/en/tools/presentation-editor/");

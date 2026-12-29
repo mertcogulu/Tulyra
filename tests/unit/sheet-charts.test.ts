@@ -97,8 +97,9 @@ describe("many charts in a file", () => {
       (path) => {
         reads++;
         if (path === "bad") throw new Error("damaged");
-        return new Uint8Array(path.startsWith("big") ? 30 * 1024 * 1024 : 10);
+        return new Uint8Array(10);
       },
+      () => 10,
       () => {
         parses++;
         return null;
@@ -108,8 +109,19 @@ describe("many charts in a file", () => {
     expect([reads, parses]).toEqual([2, 1]);
     for (let i = 0; i < 1000; i++) shelf(`c${i}`);
     expect(reads).toBe(500);
-    const large = chartShelf(() => new Uint8Array(30 * 1024 * 1024), () => ({ type: "line", series }));
-    expect([large("a"), large("b"), large("c")].map(Boolean)).toEqual([true, false, false]);
+    // Sizes count before unpacking, and also for parts that fail.
+    const unpacked: string[] = [];
+    const large = chartShelf(
+      (path) => {
+        unpacked.push(path);
+        if (path === "bad") throw new Error("damaged");
+        return new Uint8Array(1);
+      },
+      (path) => (path === "small" ? 1 : 30 * 1024 * 1024),
+      () => ({ type: "line", series }),
+    );
+    expect(["bad", "b", "c", "small"].map((p) => Boolean(large(p)))).toEqual([false, false, false, true]);
+    expect(unpacked).toEqual(["bad", "small"]);
   });
 });
 
