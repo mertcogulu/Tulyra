@@ -4189,3 +4189,8 @@ and ODS files.
   The foreground colour is read first, since the background may be black; both are written.
 - ODS has no colours in the standard, so they are written as LibreOffice does (`loext:data-type`). XLS files leave them out and
   the editor counts them. Filters by icon still aren't read.
+
+## D-234 — Sorting by several columns (2026-12-29)
+The editor's sort can go by up to 8 columns, each ascending or descending: the next one decides between rows equal in those before.
+With one column the two buttons sort at once, as before; with more there is one Sort button. Empty cells go last in every column.
+Sorting no longer drops the workbook's defined names, which it did by mistake.

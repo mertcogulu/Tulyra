@@ -17,6 +17,18 @@ describe("sorting ranges", () => {
     expect(sorted(col, range, 0, true).map((r) => r[0])).toEqual(["TRUE", "FALSE", "pear", "banana", "Apple", "apple", "10", "2", ""]);
   });
 
+  it("goes by several columns, each in its order, and keeps the workbook's names", () => {
+    const cells = [["b", "2", "x"], ["a", "1", "y"], ["B", "10", "z"], ["a", "", "w"], ["a", "1", "v"], ["", "5", "u"]];
+    const book: EditBook = { ...bookOf(cells), names: [{ name: "Rate", formula: "=0.5" }] };
+    const calc = new Calculator(book);
+    const by = (...keys: { col: number; descending?: boolean }[]) => sortRange(book, 0, { top: 0, bottom: 5, left: 0, right: 2 }, keys, false, (r, c) => calc.value(0, r, c), "en");
+    const last = (b: EditBook) => b.sheets[0]!.cells.map((r) => r[2]).join("");
+    expect(last(by({ col: 0 }, { col: 1 }))).toBe("yvwxzu");
+    expect(last(by({ col: 0 }, { col: 1, descending: true }))).toBe("yvwzxu");
+    expect(last(by({ col: 0, descending: true }, { col: 1, descending: true }, { col: 2 }))).toBe("zxvywu");
+    expect(by({ col: 1 }).names).toEqual(book.names);
+  });
+
   it("moves whole rows of the range only, by a formula's value, with formulas moved as if copied", () => {
     const cells = [
       ["Name", "Qty", "Price", "Total", "keep"],

@@ -111,7 +111,7 @@ import { xlsFilterLeft } from "../xls-filter";
 import { allows, entryDraft, listItems, MAX_OFFERED, setValidation, takesTwo, validationAt } from "./validate";
 import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, PrintTooLarge, sheetToPrintHtml, type PrintRange } from "./print";
-import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
+import { currentRegion, looksLikeHeader, MAX_SORT_KEYS, sortRange, type Range, type SortKey } from "./sort";
 import { firstShown } from "../tabs";
 import { xlsSave, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
 
@@ -315,7 +315,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   // The tables to print, attached to <body> as the only thing printed until printing ends.
   const [printHtml, setPrintHtml] = useState<string | null>(null);
   const printRef = useRef<() => void>(() => undefined);
-  const [sorting, setSorting] = useState<{ range: Range; header: boolean; key: number } | null>(null);
+  const [sorting, setSorting] = useState<{ range: Range; header: boolean; keys: SortKey[] } | null>(null);
   const sortFirstRef = useRef<HTMLSelectElement>(null);
   // The column width panel, or with axis "row" the row height panel.
   const [widthPanel, setWidthPanel] = useState<{ axis?: "row"; from: number; to: number; draft: string; invalid: boolean } | null>(null);
@@ -854,7 +854,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setNamesOpen(false);
     const range: Range = b.top === b.bottom && b.left === b.right ? currentRegion(cells, sel.row, sel.col) : { ...b };
     setSel({ row: range.top, col: range.left, row2: range.bottom, col2: range.right });
-    setSorting({ range, header: looksLikeHeader(cells, range, (r, c) => calc.value(sheet, r, c)), key: clamp(sel.col, range.left, range.right) });
+    setSorting({ range, header: looksLikeHeader(cells, range, (r, c) => calc.value(sheet, r, c)), keys: [{ col: clamp(sel.col, range.left, range.right) }] });
   };
   const closeSort = () => {
     setSorting(null);
@@ -862,15 +862,28 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   };
   // Rows with merged cells can't be sorted, as in Excel.
   const sortBlocked = !!sorting && (merges ?? []).some((m) => overlaps(m, sorting.header ? { ...sorting.range, top: sorting.range.top + 1 } : sorting.range));
-  const doSort = (descending: boolean) => {
+  /** Another column, the first one not used yet, to decide between equal rows. */
+  const addSortKey = () => {
     if (!sorting) return;
-    const { range, header, key } = sorting;
+    const { range, keys } = sorting;
+    const col = Array.from({ length: range.right - range.left + 1 }, (_, i) => range.left + i).find((c) => !keys.some((k) => k.col === c));
+    if (col !== undefined) setSorting({ ...sorting, keys: [...keys, { col }] });
+  };
+  const removeSortKey = (level: number) => {
+    if (sorting) setSorting({ ...sorting, keys: sorting.keys.filter((_, i) => i !== level) });
+    sortFirstRef.current?.focus();
+  };
+  /** Sorts by the chosen columns; `descending` is for a single one. */
+  const doSort = (descending?: boolean) => {
+    if (!sorting) return;
+    const { range, header } = sorting;
+    const keys = descending === undefined ? sorting.keys : [{ ...sorting.keys[0]!, descending }];
     const rows: Range = header ? { ...range, top: range.top + 1 } : range;
     if (sortBlocked) return;
     if (rows.bottom > rows.top && (rows.bottom - rows.top + 1) * (rows.right - rows.left + 1) <= MAX_BLOCK)
       apply((bk) => {
         const c = new Calculator(bk);
-        const sorted = sortRange(bk, sheet, rows, key, descending, (r, col) => c.value(sheet, r, col), locale);
+        const sorted = sortRange(bk, sheet, rows, keys, false, (r, col) => c.value(sheet, r, col), locale);
         // The rows a filter hides have moved.
         return sorted.sheets[sheet]!.filter?.columns.length ? refilter(sorted, sheet, new Calculator(sorted)) : sorted;
       });
@@ -3062,31 +3075,62 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <span className="font-medium" data-testid="sheet-sort-range">
               {format(ui.sortRange!, { range: `${cellName(sorting.range.top, sorting.range.left)}:${cellName(sorting.range.bottom, sorting.range.right)}` })}
             </span>
-            <label className="flex items-center gap-2">
-              {ui.sortBy}
-              <select ref={sortFirstRef} className="input min-h-9 w-auto py-1" value={sorting.key} onChange={(e) => setSorting({ ...sorting, key: Number(e.target.value) })} data-testid="sheet-sort-key">
-                {Array.from({ length: sorting.range.right - sorting.range.left + 1 }, (_, i) => {
-                  const c = sorting.range.left + i;
-                  const title = sorting.header ? displayValue(calc.value(sheet, sorting.range.top, c)) : "";
-                  return (
-                    <option key={c} value={c}>
-                      {title ? `${title} (${colName(c)})` : format(ui.sortColumn!, { col: colName(c) })}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
+            {sorting.keys.map((k, level) => {
+              const change = (next: Partial<SortKey>) => setSorting({ ...sorting, keys: sorting.keys.map((x, i) => (i === level ? { ...x, ...next } : x)) });
+              return (
+                <span key={level} className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-2">
+                    {level ? ui.sortThen : ui.sortBy}
+                    <select ref={level ? undefined : sortFirstRef} className="input min-h-9 w-auto max-w-60 py-1" value={k.col} onChange={(e) => change({ col: Number(e.target.value) })} data-testid={level ? `sheet-sort-key-${level + 1}` : "sheet-sort-key"}>
+                      {Array.from({ length: sorting.range.right - sorting.range.left + 1 }, (_, i) => {
+                        const c = sorting.range.left + i;
+                        const title = sorting.header ? displayValue(calc.value(sheet, sorting.range.top, c)) : "";
+                        return (
+                          <option key={c} value={c} disabled={sorting.keys.some((x, n) => n !== level && x.col === c)}>
+                            {title ? `${title} (${colName(c)})` : format(ui.sortColumn!, { col: colName(c) })}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                  {sorting.keys.length > 1 && (
+                    <>
+                      <select className="input min-h-9 w-auto py-1" aria-label={format(ui.sortOrder!, { n: level + 1 })} value={k.descending ? "desc" : "asc"} onChange={(e) => change({ descending: e.target.value === "desc" })} data-testid={`sheet-sort-order-${level + 1}`}>
+                        <option value="asc">{ui.sortAsc}</option>
+                        <option value="desc">{ui.sortDesc}</option>
+                      </select>
+                      <button type="button" className="btn btn-ghost min-h-9 min-w-9 px-2" onClick={() => removeSortKey(level)} aria-label={format(ui.sortRemove!, { n: level + 1 })} title={format(ui.sortRemove!, { n: level + 1 })} data-testid={`sheet-sort-remove-${level + 1}`}>
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
+                </span>
+              );
+            })}
+            {sorting.keys.length < Math.min(MAX_SORT_KEYS, sorting.range.right - sorting.range.left + 1) && (
+              <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={addSortKey} data-testid="sheet-sort-add">
+                <Plus size={16} aria-hidden="true" /> {ui.sortAdd}
+              </button>
+            )}
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={sorting.header} onChange={(e) => setSorting({ ...sorting, header: e.target.checked })} className="accent-[var(--color-accent)] size-4" data-testid="sheet-sort-header" />
               {ui.sortHeader}
             </label>
             <span className="flex flex-wrap gap-1">
-              <button type="button" className="btn btn-secondary min-h-9 gap-1.5 px-3 text-sm" onClick={() => doSort(false)} disabled={sortBlocked} data-testid="sheet-sort-asc">
-                <ArrowDownAZ size={16} aria-hidden="true" /> {ui.sortAsc}
-              </button>
-              <button type="button" className="btn btn-secondary min-h-9 gap-1.5 px-3 text-sm" onClick={() => doSort(true)} disabled={sortBlocked} data-testid="sheet-sort-desc">
-                <ArrowDownZA size={16} aria-hidden="true" /> {ui.sortDesc}
-              </button>
+              {sorting.keys.length > 1 ? (
+                <button type="button" className="btn btn-primary min-h-9 px-3 text-sm" onClick={() => doSort()} disabled={sortBlocked} data-testid="sheet-sort-go">
+                  {ui.sort}
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="btn btn-secondary min-h-9 gap-1.5 px-3 text-sm" onClick={() => doSort(false)} disabled={sortBlocked} data-testid="sheet-sort-asc">
+                    <ArrowDownAZ size={16} aria-hidden="true" /> {ui.sortAsc}
+                  </button>
+                  <button type="button" className="btn btn-secondary min-h-9 gap-1.5 px-3 text-sm" onClick={() => doSort(true)} disabled={sortBlocked} data-testid="sheet-sort-desc">
+                    <ArrowDownZA size={16} aria-hidden="true" /> {ui.sortDesc}
+                  </button>
+                </>
+              )}
               <button type="button" className="btn btn-ghost min-h-9 px-3 text-sm" onClick={closeSort} data-testid="sheet-sort-cancel">
                 {common.actions.cancel}
               </button>

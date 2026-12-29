@@ -312,6 +312,27 @@ test.describe("Spreadsheet editor", () => {
     await page.getByTestId("sheet-sort-asc").click();
     expect(await columnA()).toEqual(["Fruit", "Apple", "banana", "fig", "pear"]);
     await expect(cell(page, "D6")).toHaveText("19.5");
+    // By two columns, each in its own order.
+    await page.getByTestId("sheet-undo").click();
+    await clickCell(page, "B3");
+    await page.keyboard.type("3");
+    await page.keyboard.press("Enter");
+    await clickCell(page, "B3");
+    await page.getByTestId("sheet-sort-open").click();
+    await page.getByTestId("sheet-sort-add").click();
+    await expect(page.getByTestId("sheet-sort-key-2")).toHaveValue("0");
+    await expect(page.getByTestId("sheet-sort-asc")).toHaveCount(0);
+    await page.getByTestId("sheet-sort-order-1").selectOption("desc");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByTestId("sheet-sort-go").click();
+    expect(await columnA()).toEqual(["Fruit", "banana", "Apple", "pear", "fig"]);
+    await clickCell(page, "B3");
+    await page.getByTestId("sheet-sort-open").click();
+    await page.getByTestId("sheet-sort-add").click();
+    await page.getByTestId("sheet-sort-remove-1").click();
+    await expect(page.getByTestId("sheet-sort-key")).toHaveValue("0");
+    await page.getByTestId("sheet-sort-cancel").click();
     // Escape closes the panel without sorting.
     await page.getByTestId("sheet-sort-open").click();
     await page.keyboard.press("Escape");

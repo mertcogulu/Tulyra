@@ -22737,7 +22737,7 @@
         },
         {
           "q": "Can I sort rows?",
-          "a": "Yes. Select the rows to sort, or just one cell of a table, and choose Sort: pick the column and Ascending or Descending, and say whether the first row holds titles. Numbers come before text, text is sorted without regard to case, and empty cells go last; formulas that refer to their own row move with it. Undo puts the rows back."
+          "a": "Yes. Select the rows to sort, or just one cell of a table, and choose Sort: pick the column and Ascending or Descending, and say whether the first row holds titles. Add a column to sort rows that are equal in the first one by another, such as by city and then by date, each in its own order. Numbers come before text, text is sorted without regard to case, and empty cells go last; formulas that refer to their own row move with it. Undo puts the rows back."
         },
         {
           "q": "Can I filter rows?",
@@ -23245,7 +23245,11 @@
         "filterColor": "Colour",
         "filterNoFill": "No fill",
         "filterAutoColor": "Automatic (black)",
-        "filterColorHint": "Colours are compared as shown, with conditional formatting."
+        "filterColorHint": "Colours are compared as shown, with conditional formatting.",
+        "sortThen": "then by",
+        "sortAdd": "Add a column",
+        "sortOrder": "Order of column {n}",
+        "sortRemove": "Remove column {n} from the sort"
       }
     },
     "presentation-editor": {

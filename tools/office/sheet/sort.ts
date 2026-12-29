@@ -1,6 +1,6 @@
 /**
  * Sorting rows of a range in the spreadsheet editor (unit-tested), as Excel and LibreOffice do:
- * by the calculated value of one column, numbers before text before TRUE/FALSE before errors,
+ * by the calculated values of one or more columns, numbers before text before TRUE/FALSE before errors,
  * text compared without regard to case, equal rows kept in their order, and empty cells last
  * whichever way the sort goes. Formulas in moved cells are moved as if copied there, so a formula
  * that refers to its own row keeps doing so; references from elsewhere into the range keep
@@ -64,17 +64,26 @@ export function looksLikeHeader(cells: string[][], range: Range, value: (row: nu
   return true;
 }
 
+/** A column to sort by; the next one decides between rows equal in it. */
+export interface SortKey {
+  col: number;
+  descending?: boolean;
+}
+
+/** Most columns one sort goes by. */
+export const MAX_SORT_KEYS = 8;
+
 /**
  * The book with rows `range.top`..`range.bottom` of the range's columns reordered by the values of
- * column `key` (`value` gives a cell's calculated value). Returns the same book when the order
+ * column `key`, or of several columns with an order each (`value` gives a cell's calculated value). Returns the same book when the order
  * doesn't change.
  */
-export function sortRange(book: EditBook, sheet: number, range: Range, key: number, descending: boolean, value: (row: number, col: number) => Scalar, locale?: string): EditBook {
+export function sortRange(book: EditBook, sheet: number, range: Range, key: number | SortKey[], descending: boolean, value: (row: number, col: number) => Scalar, locale?: string): EditBook {
   const collator = new Intl.Collator(locale, { sensitivity: "accent" });
-  const rows: { src: number; v: Scalar }[] = [];
-  for (let r = range.top; r <= range.bottom; r++) rows.push({ src: r, v: value(r, key) });
-  const dir = descending ? -1 : 1;
-  const compare = (a: Scalar, b: Scalar): number => {
+  const keys: SortKey[] = typeof key === "number" ? [{ col: key, descending }] : key;
+  const rows: { src: number; v: Scalar[] }[] = [];
+  for (let r = range.top; r <= range.bottom; r++) rows.push({ src: r, v: keys.map((k) => value(r, k.col)) });
+  const compare = (a: Scalar, b: Scalar, dir: 1 | -1): number => {
     const blankA = a === null;
     const blankB = b === null;
     if (blankA || blankB) return blankA === blankB ? 0 : blankA ? 1 : -1;
@@ -86,7 +95,13 @@ export function sortRange(book: EditBook, sheet: number, range: Range, key: numb
     if (typeof a === "boolean" && typeof b === "boolean") return (Number(a) - Number(b)) * dir;
     return 0;
   };
-  const order = rows.slice().sort((x, y) => compare(x.v, y.v));
+  const order = rows.slice().sort((x, y) => {
+    for (let i = 0; i < keys.length; i++) {
+      const by = compare(x.v[i]!, y.v[i]!, keys[i]!.descending ? -1 : 1);
+      if (by) return by;
+    }
+    return 0;
+  });
   if (order.every((x, i) => x.src === rows[i]!.src)) return book;
 
   const s = book.sheets[sheet]!;
@@ -131,6 +146,7 @@ export function sortRange(book: EditBook, sheet: number, range: Range, key: numb
     styles = tidyStyles(grid);
   }
   return {
+    ...book,
     sheets: book.sheets.map((x, i) => {
       if (i !== sheet) return x;
       const next: EditSheet = { ...x, cells, ...(cached ? { cached } : {}) };

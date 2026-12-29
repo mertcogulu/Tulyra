@@ -22737,7 +22737,7 @@
         },
         {
           "q": "Satırları sıralayabilir miyim?",
-          "a": "Evet. Sıralanacak satırları ya da bir tablonun tek bir hücresini seçip Sırala'yı seçin: sütunu ve Artan veya Azalan'ı seçin, ilk satırın başlık olup olmadığını belirtin. Sayılar metinden önce gelir, metin büyük-küçük harf ayrımı yapılmadan sıralanır ve boş hücreler sona gider; kendi satırına başvuran formüller satırla birlikte taşınır. Geri al, satırları eski yerine koyar."
+          "a": "Evet. Sıralanacak satırları ya da bir tablonun tek bir hücresini seçip Sırala'yı seçin: sütunu ve Artan veya Azalan'ı seçin, ilk satırın başlık olup olmadığını belirtin. İlk sütunda eşit olan satırları başka bir sütuna göre sıralamak için sütun ekleyin: örneğin önce şehre, sonra tarihe göre, her biri kendi sırasında. Sayılar metinden önce gelir, metin büyük-küçük harf ayrımı yapılmadan sıralanır ve boş hücreler sona gider; kendi satırına başvuran formüller satırla birlikte taşınır. Geri al, satırları eski yerine koyar."
         },
         {
           "q": "Satırları süzebilir miyim?",
@@ -23245,7 +23245,11 @@
         "filterColor": "Renk",
         "filterNoFill": "Dolgu yok",
         "filterAutoColor": "Otomatik (siyah)",
-        "filterColorHint": "Renkler, koşullu biçimlendirmeyle birlikte göründükleri gibi karşılaştırılır."
+        "filterColorHint": "Renkler, koşullu biçimlendirmeyle birlikte göründükleri gibi karşılaştırılır.",
+        "sortThen": "sonra",
+        "sortAdd": "Sütun ekle",
+        "sortOrder": "{n}. sütunun sırası",
+        "sortRemove": "{n}. sütunu sıralamadan çıkar"
       }
     },
     "presentation-editor": {
