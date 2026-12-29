@@ -23381,7 +23381,7 @@
       "name": "XLSX to ODS",
       "short": "Convert an Excel workbook to an OpenDocument spreadsheet.",
       "metaTitle": "XLSX to ODS — convert Excel to OpenDocument, free and private",
-      "metaDescription": "Convert Excel XLSX workbooks to ODS for LibreOffice Calc in your browser. Every sheet, with numbers, dates and times kept as values. No upload.",
+      "metaDescription": "Convert Excel XLSX workbooks to ODS for LibreOffice Calc in your browser. Every sheet, with values, formulas and formatting. No upload.",
       "keywords": [
         "xlsx to ods",
         "excel to ods",
@@ -23405,7 +23405,7 @@
         },
         {
           "q": "What about formulas and formatting?",
-          "a": "Formulas are replaced by the values Excel last calculated. Fonts, colours, borders, number formats, merged cells, charts, images and comments are not carried over."
+          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros, conditional formatting and rotated text are not carried over. Untick the options to get plain values."
         },
         {
           "q": "Can it open old .xls files?",
@@ -23420,7 +23420,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold first row",
         "download": "Download ODS",
-        "note": "Converts every sheet's cell values. Formulas become their last calculated values; cell formatting, number formats, merged cells, charts and images are not carried over.",
+        "note": "Converts every sheet with its values, formulas and formatting. Charts, images, macros and conditional formatting are not carried over.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",
@@ -23429,14 +23429,18 @@
         "err_legacy": "{name} is password-protected or an old binary Excel 97–2003 (.xls) file. Convert an .xls file with XLS to XLSX first.",
         "err_encrypted": "{name} is password-protected. Remove the password first.",
         "err_corrupt": "{name} could not be read. It may be damaged.",
-        "err_too_big": "{name} has more cells than this tool can handle in the browser."
+        "err_too_big": "{name} has more cells than this tool can handle in the browser.",
+        "keepFormatting": "Keep formatting, links, merged cells, sizes and frozen panes",
+        "formulasNote": "Formula cells written as their last calculated values: {count}.",
+        "keepFormulas": "Keep formulas",
+        "formulasKept": "Formulas kept, with the results saved in the file: {count}."
       }
     },
     "ods-to-xlsx": {
       "name": "ODS to XLSX",
       "short": "Convert an OpenDocument spreadsheet to an Excel workbook.",
       "metaTitle": "ODS to XLSX — convert OpenDocument to Excel, free and private",
-      "metaDescription": "Convert ODS spreadsheets from LibreOffice Calc or OpenOffice to Excel XLSX in your browser. Every sheet, with numbers, dates and times kept as values. No upload.",
+      "metaDescription": "Convert ODS spreadsheets from LibreOffice Calc or OpenOffice to Excel XLSX in your browser. Every sheet, with values, formulas and formatting. No upload.",
       "keywords": [
         "ods to xlsx",
         "ods to excel",
@@ -23460,7 +23464,7 @@
         },
         {
           "q": "What about formulas and formatting?",
-          "a": "Formulas are replaced by the values LibreOffice last calculated. Fonts, colours, borders, number formats (such as percent or currency symbols), merged cells, charts, images and comments are not carried over."
+          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros, conditional formatting and rotated text are not carried over. Untick the options to get plain values."
         },
         {
           "q": "Is there a size limit?",
@@ -23475,7 +23479,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold first row",
         "download": "Download XLSX",
-        "note": "Converts every sheet's cell values. Formulas become their last calculated values; cell formatting, number formats, merged cells, charts and images are not carried over.",
+        "note": "Converts every sheet with its values, formulas and formatting. Charts, images, macros and conditional formatting are not carried over.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",
@@ -23484,7 +23488,11 @@
         "err_legacy": "{name} is password-protected or an old binary Excel 97–2003 (.xls) file, which can't be read here.",
         "err_encrypted": "{name} is password-protected. Remove the password first.",
         "err_corrupt": "{name} could not be read. It may be damaged.",
-        "err_too_big": "{name} has more cells than this tool can handle in the browser."
+        "err_too_big": "{name} has more cells than this tool can handle in the browser.",
+        "keepFormatting": "Keep formatting, links, merged cells, sizes and frozen panes",
+        "formulasNote": "Formula cells written as their last calculated values: {count}.",
+        "keepFormulas": "Keep formulas",
+        "formulasKept": "Formulas kept, with the results saved in the file: {count}."
       }
     },
     "fb2-to-epub": {
@@ -26908,7 +26916,7 @@
       "name": "XLS to XLSX",
       "short": "Convert old Excel 97–2003 (.xls) workbooks to modern Excel (.xlsx), every sheet.",
       "metaTitle": "XLS to XLSX converter — old Excel files to modern Excel, free and private",
-      "metaDescription": "Convert Excel 97–2003 (.xls) and Excel 5/95 workbooks to XLSX in your browser: every worksheet, text in any language, numbers, dates, times and TRUE/FALSE kept as typed values, formulas as their results. No upload.",
+      "metaDescription": "Convert Excel 97–2003 (.xls) and Excel 5/95 workbooks to XLSX in your browser: every worksheet, text in any language, numbers, dates, times and TRUE/FALSE kept as typed values, formulas and formatting. No upload.",
       "keywords": [
         "xls to xlsx",
         "convert xls to xlsx",
@@ -26928,7 +26936,7 @@
         },
         {
           "q": "What about formulas?",
-          "a": "An .xls file stores each formula's last calculated result, and that value is written. The formulas themselves aren't converted; the tool says how many cells had one."
+          "a": "They are kept, with the results saved in the file. Formulas of Excel 5/95 files, and ones that point to other files or fill several cells, are written as their results; the page says how many."
         },
         {
           "q": "Are dates and times kept?",
@@ -26936,7 +26944,7 @@
         },
         {
           "q": "What isn't carried over?",
-          "a": "Cell formatting, number formats other than dates and times, merged cells (values stay in the top-left cell), comments, charts, images and macros. Password-protected files must be opened and saved without a password first."
+          "a": "Charts, images, macros, conditional formatting, pattern fills and rotated text. Fonts, colours and borders of Excel 5/95 files aren't read either. Password-protected files must be opened and saved without a password first."
         },
         {
           "q": "Is my file uploaded?",
@@ -26951,7 +26959,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold, frozen first row",
         "download": "Download XLSX",
-        "note": "Converts every worksheet's cell values. Formulas become their last calculated values; cell formatting, merged cells, comments, charts, images and macros are not carried over.",
+        "note": "Converts every sheet with its values, formulas and formatting. Charts, images, macros and conditional formatting are not carried over.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",
@@ -26963,14 +26971,17 @@
         "err_too_big": "{name} has more cells than this tool can handle in the browser.",
         "formulasNote": "Formula cells written as their last calculated values: {count}.",
         "mergedNote": "Merged ranges (values stay in their top-left cell): {count}.",
-        "skippedNote": "Chart and macro sheets left out: {count}."
+        "skippedNote": "Chart and macro sheets left out: {count}.",
+        "keepFormatting": "Keep formatting, links, merged cells, sizes and frozen panes",
+        "keepFormulas": "Keep formulas",
+        "formulasKept": "Formulas kept, with the results saved in the file: {count}."
       }
     },
     "xlsx-to-xls": {
       "name": "XLSX to XLS",
       "short": "Save a modern Excel (.xlsx) workbook as Excel 97–2003 (.xls) for older programs.",
       "metaTitle": "XLSX to XLS converter — save Excel as 97–2003 format, free and private",
-      "metaDescription": "Convert XLSX to the Excel 97–2003 .xls format in your browser: every sheet, text in any language, numbers, dates, times and TRUE/FALSE as typed values, an optional bold frozen first row, with clear warnings about the format's limits. No upload.",
+      "metaDescription": "Convert XLSX to the Excel 97–2003 .xls format in your browser: every sheet, text in any language, numbers, dates, times and TRUE/FALSE as typed values, formatting, with clear warnings about the format's limits. No upload.",
       "keywords": [
         "xlsx to xls",
         "convert xlsx to xls",
@@ -26994,7 +27005,7 @@
         },
         {
           "q": "What about formulas?",
-          "a": "Formulas become their last calculated values, as stored in the XLSX file. Cell formatting other than dates, times and a bold first row, merged cells, comments, charts and images are not carried over."
+          "a": "Formulas become their last calculated values, as stored in the XLSX file. Fonts, colours, borders, number formats, links, merged cells, sizes and frozen panes are kept, with at most 56 different colours, which is all the old format holds. Notes, charts, images and conditional formatting are not carried over."
         },
         {
           "q": "Is the file checked?",
@@ -27013,7 +27024,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold, frozen first row",
         "download": "Download XLS",
-        "note": "Converts every sheet's cell values. Formulas become their last calculated values; cell formatting, merged cells, comments, charts and images are not carried over.",
+        "note": "Converts every sheet with its values and formatting. Formulas become their last calculated values; notes, charts, images and conditional formatting are not carried over.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",
@@ -27025,7 +27036,9 @@
         "err_too_big": "{name} has more cells than this tool can handle in the browser.",
         "limitRows": "Rows past 65,536 will be left out: {count}.",
         "limitCols": "Columns past 256 will be left out: up to {count} in a row.",
-        "limitText": "Cells longer than 32,767 characters will be cut: {count}."
+        "limitText": "Cells longer than 32,767 characters will be cut: {count}.",
+        "keepFormatting": "Keep formatting, links, merged cells, sizes and frozen panes",
+        "formulasNote": "Formula cells written as their last calculated values: {count}."
       }
     },
     "doc-to-docx": {

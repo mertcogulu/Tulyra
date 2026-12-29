@@ -1,6 +1,6 @@
 "use client";
 
-/** XLSX ⇄ ODS and XLS ⇄ XLSX (own code): cell values with their types, every sheet. */
+/** XLSX ⇄ ODS and XLS ⇄ XLSX (own code): every sheet with its values, formulas and formatting. */
 import { CircleAlert, Download } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -15,6 +15,7 @@ import type { ToolUiProps } from "@/tools/types";
 import { readOds, writeOds } from "./ods";
 import { readXls, writeXls, xlsLimits, type XlsInfo } from "./xls";
 import { readXlsx, writeXlsx, type XlsxBook } from "./xlsx";
+import { convertSheets } from "./sheet/convert";
 
 type Ui = Record<string, string>;
 const PREVIEW_ROWS = 30;
@@ -23,12 +24,14 @@ const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const ODS_MIME = "application/vnd.oasis.opendocument.spreadsheet";
 const XLS_MIME = "application/vnd.ms-excel";
 
+const ALL = { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true };
+
 type Direction = { read: (b: Uint8Array) => XlsxBook & { info?: XlsInfo }; ext: ".ods" | ".xlsx" | ".xls"; mime: string; legacyIn: boolean };
 const DIRECTIONS: Record<string, Direction> = {
-  "xlsx-to-ods": { read: (b) => readXlsx(b), ext: ".ods", mime: ODS_MIME, legacyIn: false },
-  "ods-to-xlsx": { read: (b) => readOds(b), ext: ".xlsx", mime: XLSX_MIME, legacyIn: false },
-  "xls-to-xlsx": { read: (b) => readXls(b), ext: ".xlsx", mime: XLSX_MIME, legacyIn: true },
-  "xlsx-to-xls": { read: (b) => readXlsx(b), ext: ".xls", mime: XLS_MIME, legacyIn: false },
+  "xlsx-to-ods": { read: (b) => readXlsx(b, ALL), ext: ".ods", mime: ODS_MIME, legacyIn: false },
+  "ods-to-xlsx": { read: (b) => readOds(b, ALL), ext: ".xlsx", mime: XLSX_MIME, legacyIn: false },
+  "xls-to-xlsx": { read: (b) => readXls(b, ALL), ext: ".xlsx", mime: XLSX_MIME, legacyIn: true },
+  "xlsx-to-xls": { read: (b) => readXlsx(b, ALL), ext: ".xls", mime: XLS_MIME, legacyIn: false },
 };
 
 export function SheetConvertTool({ slug, input, messages }: ToolUiProps<FileInputSpec>) {
@@ -40,6 +43,8 @@ export function SheetConvertTool({ slug, input, messages }: ToolUiProps<FileInpu
   const [sheet, setSheet] = useState(0);
   const [types, setTypes] = useState(true);
   const [header, setHeader] = useState(false);
+  const [formatting, setFormatting] = useState(true);
+  const [formulas, setFormulas] = useState(true);
   const nf = new Intl.NumberFormat(locale);
 
   const load = useCallback(
@@ -56,7 +61,7 @@ export function SheetConvertTool({ slug, input, messages }: ToolUiProps<FileInpu
         recordRecent(slug);
       } catch (e) {
         const code = e instanceof ToolError ? e.code : "";
-        const key = code === "encrypted" || code === "encrypted_entry" ? "err_encrypted" : code === "wrong_format" ? "err_wrong_format" : code === "too_many_entries" ? "err_too_big" : "err_corrupt";
+        const key = code === "encrypted" || code === "encrypted_entry" ? "err_encrypted" : code === "wrong_format" ? "err_wrong_format" : code === "too_many_entries" || code === "output_too_large" ? "err_too_big" : "err_corrupt";
         setError(format(ui[key]!, { name: f.name }));
       }
     },
@@ -74,10 +79,18 @@ export function SheetConvertTool({ slug, input, messages }: ToolUiProps<FileInpu
   }, [file]);
   const limits = useMemo(() => (file && dir.ext === ".xls" ? xlsLimits(file.book.sheets) : null), [file, dir]);
   const info = file?.book.info;
+  const to = dir.ext === ".ods" ? "ods" : dir.ext === ".xls" ? "xls" : "xlsx";
+  // Without typed values every cell is text, so there is nothing for formulas to calculate with.
+  const out = useMemo(() => (file ? convertSheets(file.book.sheets, to, { formulas: formulas && types, formatting, header, freeze: to !== "ods" }) : null), [file, to, formulas, types, formatting, header]);
 
   function download() {
-    if (!file) return;
-    const bytes = dir.ext === ".ods" ? writeOds(file.book.sheets, { types, header }) : dir.ext === ".xls" ? writeXls(file.book.sheets, { types, header }) : writeXlsx(file.book.sheets, { numbers: types, dates: types, booleans: types, header });
+    if (!file || !out) return;
+    const bytes =
+      to === "ods"
+        ? writeOds(out.sheets, { types, header: false, formula: out.formula })
+        : to === "xls"
+          ? writeXls(out.sheets, { types, header: false, styles: true })
+          : writeXlsx(out.sheets, { numbers: types, dates: types, booleans: types, header: false, cell: out.cell });
     const ext = dir.ext;
     const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: dir.mime }));
     const a = document.createElement("a");
@@ -112,15 +125,26 @@ export function SheetConvertTool({ slug, input, messages }: ToolUiProps<FileInpu
               <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={header} onChange={(e) => setHeader(e.target.checked)} data-testid="ss-header" />
               <span>{ui.boldHeader}</span>
             </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={formatting} onChange={(e) => setFormatting(e.target.checked)} data-testid="ss-formatting" />
+              <span>{ui.keepFormatting}</span>
+            </label>
+            {to !== "xls" && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={formulas && types} disabled={!types} onChange={(e) => setFormulas(e.target.checked)} data-testid="ss-formulas" />
+                <span>{ui.keepFormulas}</span>
+              </label>
+            )}
           </div>
           <button type="button" className="btn btn-primary min-h-11 px-4" onClick={download} data-testid="download-link">
             <Download size={18} aria-hidden="true" /> {ui.download}
           </button>
           <p className="text-muted text-xs">{ui.note}</p>
-          {(info?.formulas || info?.skippedSheets || info?.merged || (limits && (limits.rows || limits.columns || limits.longText))) && (
+          {(out?.kept || out?.left || info?.skippedSheets || (!formatting && info?.merged) || (limits && (limits.rows || limits.columns || limits.longText))) && (
             <ul className="text-muted list-disc space-y-1 ps-5 text-xs" data-testid="ss-notes">
-              {info?.formulas ? <li>{format(ui.formulasNote!, { count: nf.format(info.formulas) })}</li> : null}
-              {info?.merged ? <li>{format(ui.mergedNote!, { count: nf.format(info.merged) })}</li> : null}
+              {out?.kept ? <li>{format(ui.formulasKept!, { count: nf.format(out.kept) })}</li> : null}
+              {out?.left ? <li>{format(ui.formulasNote!, { count: nf.format(out.left) })}</li> : null}
+              {!formatting && info?.merged ? <li>{format(ui.mergedNote!, { count: nf.format(info.merged) })}</li> : null}
               {info?.skippedSheets ? <li>{format(ui.skippedNote!, { count: nf.format(info.skippedSheets) })}</li> : null}
               {limits?.rows ? <li className="text-danger">{format(ui.limitRows!, { count: nf.format(limits.rows) })}</li> : null}
               {limits?.columns ? <li className="text-danger">{format(ui.limitCols!, { count: nf.format(limits.columns) })}</li> : null}

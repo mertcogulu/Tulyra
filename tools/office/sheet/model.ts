@@ -492,7 +492,7 @@ export class Calculator {
  * The readers give dates as year-month-day text and leave that format out, since a date cell shows it
  * anyway. A formula's result is a number again once it is calculated, so its cell needs the format.
  */
-function formulaDates(s: Sheet): StyleGrid | undefined {
+export function formulaDates(s: Sheet): StyleGrid | undefined {
   if (!s.formulas) return s.styles;
   let out: StyleGrid | null = null;
   s.formulas.forEach((line, r) =>

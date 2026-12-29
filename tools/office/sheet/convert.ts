@@ -1,0 +1,114 @@
+/**
+ * What the spreadsheet converters carry over besides values: formulas, with the results the file was
+ * saved with (nothing is calculated again), and formatting. Own code, unit-tested.
+ */
+import { asNumber, isoToSerial, sheetName, type Sheet, type XlsxCell } from "../xlsx";
+import { mapReferences, needsArray, parseFormula, spanText, unknownFunctions, usesNames, type ErrorCode, type Node } from "./formula";
+import { fileFormula, typedFormula } from "./functions";
+import { formulaDates } from "./model";
+import { toOdf } from "./odf-formula";
+
+export interface ConvertOptions {
+  /** Keep the formulas; else, and where one can't be carried over, its result is written. */
+  formulas: boolean;
+  /** Keep fonts, colours, borders, number formats, links, notes, merged cells, sizes, hidden lines and frozen panes. */
+  formatting: boolean;
+  /** Make the first row bold; `freeze` also keeps it in view. */
+  header: boolean;
+  freeze: boolean;
+}
+
+export interface Converted {
+  sheets: Sheet[];
+  /** For writeXlsx. */
+  cell: (sheet: number, row: number, col: number) => XlsxCell | null;
+  /** For writeOds. */
+  formula: (sheet: number, row: number, col: number) => { formula: string; array?: boolean } | null;
+  /** Formulas carried over, and ones written as their results. */
+  kept: number;
+  left: number;
+}
+
+/** Functions that only the other format's programs have. */
+const FOREIGN = { xlsx: /^(ORG|COM)\./i, ods: /^_XL/i };
+const ERROR = /^#(DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!)$/;
+
+/** A formula's result as the file gives it, for the cell it is stored in. */
+function resultOf(text: string): string | number | boolean | { error: ErrorCode } {
+  const n = asNumber(text);
+  if (n !== null) return n;
+  if (text === "TRUE" || text === "FALSE") return text === "TRUE";
+  if (ERROR.test(text)) return { error: text as ErrorCode };
+  return isoToSerial(text)?.serial ?? text;
+}
+
+/** Sheets read with their formulas and formatting, made ready for a writer of `to`. */
+export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: ConvertOptions): Converted {
+  // Writers change names Excel doesn't take; formulas follow.
+  const used = new Set<string>();
+  const renamed = new Map<string, string>();
+  for (const s of input) {
+    const name = sheetName(s.name, used);
+    const key = s.name.toLowerCase();
+    if (name !== s.name && !renamed.has(key)) renamed.set(key, name);
+  }
+  const follow = (src: string) =>
+    renamed.size ? mapReferences(src, (span) => (span.sheet !== undefined && renamed.has(span.sheet.toLowerCase()) ? spanText({ ...span, sheet: renamed.get(span.sheet.toLowerCase())! }) : null)) : src;
+
+  let kept = 0;
+  let left = 0;
+  const formulas = input.map((s) => {
+    const out = new Map<number, Map<number, { src: string; array: boolean }>>();
+    s.formulas?.forEach((line, r) =>
+      line.forEach((f, c) => {
+        if (!f) return;
+        let node: Node | null = null;
+        if (o.formulas && to !== "xls") {
+          try {
+            node = parseFormula(typedFormula(f));
+          } catch {
+            // Written as its result.
+          }
+        }
+        const unknown = node ? unknownFunctions(node) : [];
+        if (!node || to === "xls" || usesNames(node) || unknown.some((x) => FOREIGN[to].test(x))) return void left++;
+        kept++;
+        // Newer functions this site doesn't know may give arrays to others.
+        const array = needsArray(node) || (to === "xlsx" && unknown.length > 0 && /_xlfn\./i.test(f));
+        if (!out.has(r)) out.set(r, new Map());
+        out.get(r)!.set(c, { src: follow(typedFormula(f)), array });
+      }),
+    );
+    return out;
+  });
+
+  const sheets = input.map((s, si): Sheet => {
+    const base: Sheet = o.formatting ? { ...s } : { name: s.name, rows: s.rows };
+    delete base.formulas;
+    // A formula's date needs its format beside it; values have the writers' own.
+    const lines = formulas[si]!;
+    const dated = lines.size ? formulaDates({ ...base, formulas: s.formulas!.map((line, r) => line.map((_, c) => (lines.get(r)?.has(c) ? "=" : ""))) }) : base.styles;
+    if (dated) base.styles = dated;
+    if (o.header && s.rows.length) {
+      const first = base.styles?.[0] ?? [];
+      base.styles = [s.rows[0]!.map((v, c) => (v !== "" || first[c] ? { ...first[c], bold: true as const } : undefined)), ...(base.styles ?? []).slice(1)];
+      if (o.freeze && s.rows.length > 1) base.freeze ??= { rows: 1, cols: 0 };
+    }
+    return base;
+  });
+
+  const at = (si: number, r: number, c: number) => formulas[si]?.get(r)?.get(c);
+  return {
+    sheets,
+    kept,
+    left,
+    cell: (si, r, c) => {
+      const f = at(si, r, c);
+      return f ? { formula: fileFormula(f.src.replace(/^=/, "")), ...(f.array ? { array: true } : {}), value: resultOf(sheets[si]!.rows[r]?.[c] ?? "") } : null;
+    },
+    formula: (si, r, c) => {
+      const f = at(si, r, c);
+      return f ? { formula: toOdf(f.src), ...(f.array ? { array: true } : {}) } : null;
+    },
+  };
+}

@@ -23381,7 +23381,7 @@
       "name": "XLSX'ten ODS'ye",
       "short": "Excel çalışma kitabını OpenDocument hesap tablosuna dönüştürün.",
       "metaTitle": "XLSX'ten ODS'ye — Excel'i OpenDocument'e dönüştür, ücretsiz ve gizli",
-      "metaDescription": "Excel XLSX çalışma kitaplarını tarayıcınızda LibreOffice Calc için ODS'ye dönüştürün. Tüm sayfalar; sayılar, tarihler ve saatler değer olarak korunur. Yükleme yok.",
+      "metaDescription": "Excel XLSX çalışma kitaplarını tarayıcınızda LibreOffice Calc için ODS'ye dönüştürün. Tüm sayfalar; değerler, formüller ve biçimlendirme korunur. Yükleme yok.",
       "keywords": [
         "xlsx ods dönüştürme",
         "excel ods dönüştürme",
@@ -23405,7 +23405,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "Formüllerin yerini Excel'in son hesapladığı değerler alır. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri, birleştirilmiş hücreler, grafikler, görseller ve yorumlar aktarılmaz."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar, koşullu biçimlendirme ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Eski .xls dosyalarını açabilir mi?",
@@ -23420,7 +23420,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap",
         "download": "ODS indir",
-        "note": "Her sayfanın hücre değerlerini dönüştürür. Formüller son hesaplanan değerlerine dönüşür; hücre biçimlendirmesi, sayı biçimleri, birleştirilmiş hücreler, grafikler ve görseller aktarılmaz.",
+        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller, makrolar ve koşullu biçimlendirme aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
@@ -23429,14 +23429,18 @@
         "err_legacy": "{name} parolayla korunuyor ya da eski ikili Excel 97–2003 (.xls) dosyası. .xls dosyasını önce XLS'ten XLSX'e aracıyla dönüştürün.",
         "err_encrypted": "{name} parolayla korunuyor. Önce parolayı kaldırın.",
         "err_corrupt": "{name} okunamadı. Hasarlı olabilir.",
-        "err_too_big": "{name}, bu aracın tarayıcıda işleyebileceğinden fazla hücre içeriyor."
+        "err_too_big": "{name}, bu aracın tarayıcıda işleyebileceğinden fazla hücre içeriyor.",
+        "keepFormatting": "Biçimlendirmeyi, bağlantıları, birleştirilmiş hücreleri, boyutları ve sabit bölmeleri koru",
+        "formulasNote": "Son hesaplanan değeriyle yazılan formül hücreleri: {count}.",
+        "keepFormulas": "Formülleri koru",
+        "formulasKept": "Dosyadaki sonuçlarıyla korunan formüller: {count}."
       }
     },
     "ods-to-xlsx": {
       "name": "ODS'den XLSX'e",
       "short": "OpenDocument hesap tablosunu Excel çalışma kitabına dönüştürün.",
       "metaTitle": "ODS'den XLSX'e — OpenDocument'i Excel'e dönüştür, ücretsiz ve gizli",
-      "metaDescription": "LibreOffice Calc veya OpenOffice ODS hesap tablolarını tarayıcınızda Excel XLSX'e dönüştürün. Tüm sayfalar; sayılar, tarihler ve saatler değer olarak korunur. Yükleme yok.",
+      "metaDescription": "LibreOffice Calc veya OpenOffice ODS hesap tablolarını tarayıcınızda Excel XLSX'e dönüştürün. Tüm sayfalar; değerler, formüller ve biçimlendirme korunur. Yükleme yok.",
       "keywords": [
         "ods xlsx dönüştürme",
         "ods excel dönüştürme",
@@ -23460,7 +23464,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "Formüllerin yerini LibreOffice'in son hesapladığı değerler alır. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri (yüzde veya para simgeleri gibi), birleştirilmiş hücreler, grafikler, görseller ve yorumlar aktarılmaz."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar, koşullu biçimlendirme ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Boyut sınırı var mı?",
@@ -23475,7 +23479,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap",
         "download": "XLSX indir",
-        "note": "Her sayfanın hücre değerlerini dönüştürür. Formüller son hesaplanan değerlerine dönüşür; hücre biçimlendirmesi, sayı biçimleri, birleştirilmiş hücreler, grafikler ve görseller aktarılmaz.",
+        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller, makrolar ve koşullu biçimlendirme aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
@@ -23484,7 +23488,11 @@
         "err_legacy": "{name} parolayla korunuyor ya da eski ikili Excel 97–2003 (.xls) dosyası; burada okunamaz.",
         "err_encrypted": "{name} parolayla korunuyor. Önce parolayı kaldırın.",
         "err_corrupt": "{name} okunamadı. Hasarlı olabilir.",
-        "err_too_big": "{name}, bu aracın tarayıcıda işleyebileceğinden fazla hücre içeriyor."
+        "err_too_big": "{name}, bu aracın tarayıcıda işleyebileceğinden fazla hücre içeriyor.",
+        "keepFormatting": "Biçimlendirmeyi, bağlantıları, birleştirilmiş hücreleri, boyutları ve sabit bölmeleri koru",
+        "formulasNote": "Son hesaplanan değeriyle yazılan formül hücreleri: {count}.",
+        "keepFormulas": "Formülleri koru",
+        "formulasKept": "Dosyadaki sonuçlarıyla korunan formüller: {count}."
       }
     },
     "fb2-to-epub": {
@@ -26908,7 +26916,7 @@
       "name": "XLS'ten XLSX'e",
       "short": "Eski Excel 97–2003 (.xls) çalışma kitaplarını tüm sayfalarıyla modern Excel'e (.xlsx) dönüştürün.",
       "metaTitle": "XLS'ten XLSX'e dönüştürücü — eski Excel dosyalarını modern Excel'e çevirin, ücretsiz ve gizli",
-      "metaDescription": "Excel 97–2003 (.xls) ve Excel 5/95 çalışma kitaplarını tarayıcınızda XLSX'e çevirin: tüm sayfalar, her dilde metin, türleri korunan sayılar, tarihler, saatler ve DOĞRU/YANLIŞ değerleri, formüller sonuçlarıyla. Yükleme yok.",
+      "metaDescription": "Excel 97–2003 (.xls) ve Excel 5/95 çalışma kitaplarını tarayıcınızda XLSX'e çevirin: tüm sayfalar, her dilde metin, türleri korunan sayılar, tarihler, saatler ve DOĞRU/YANLIŞ değerleri, formüller ve biçimlendirme. Yükleme yok.",
       "keywords": [
         "xls xlsx çevirme",
         "xls'i xlsx yapma",
@@ -26928,7 +26936,7 @@
         },
         {
           "q": "Formüllere ne oluyor?",
-          "a": ".xls dosyası her formülün son hesaplanan sonucunu saklar ve bu değer yazılır. Formüllerin kendisi dönüştürülmez; araç kaç hücrede formül olduğunu söyler."
+          "a": "Dosyadaki sonuçlarıyla birlikte korunur. Excel 5/95 dosyalarının formülleri ve başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller sonuçlarıyla yazılır; sayfa bunların sayısını söyler."
         },
         {
           "q": "Tarihler ve saatler korunuyor mu?",
@@ -26936,7 +26944,7 @@
         },
         {
           "q": "Neler aktarılmıyor?",
-          "a": "Hücre biçimlendirmesi, tarih ve saat dışındaki sayı biçimleri, birleştirilmiş hücreler (değerler sol üst hücrede kalır), açıklamalar, grafikler, görseller ve makrolar. Parolalı dosyalar önce açılıp parolasız kaydedilmelidir."
+          "a": "Grafikler, görseller, makrolar, koşullu biçimlendirme, desenli dolgular ve döndürülmüş metin. Excel 5/95 dosyalarının yazı tipleri, renkleri ve kenarlıkları da okunmaz. Parola korumalı dosyalar önce açılıp parolasız kaydedilmelidir."
         },
         {
           "q": "Dosyam yükleniyor mu?",
@@ -26951,7 +26959,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap ve sabitle",
         "download": "XLSX indir",
-        "note": "Her sayfanın hücre değerlerini dönüştürür. Formüller son hesaplanan değerlerine dönüşür; hücre biçimlendirmesi, birleştirilmiş hücreler, açıklamalar, grafikler, görseller ve makrolar aktarılmaz.",
+        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller, makrolar ve koşullu biçimlendirme aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
@@ -26961,16 +26969,19 @@
         "err_encrypted": "{name} parolayla korunuyor. Önce parolayı kaldırın.",
         "err_corrupt": "{name} okunamadı. Hasarlı olabilir.",
         "err_too_big": "{name}, bu aracın tarayıcıda işleyebileceğinden fazla hücre içeriyor.",
-        "formulasNote": "Son hesaplanan değeriyle yazılan formül hücresi: {count}.",
+        "formulasNote": "Son hesaplanan değeriyle yazılan formül hücreleri: {count}.",
         "mergedNote": "Birleştirilmiş aralık (değerler sol üst hücrede kalır): {count}.",
-        "skippedNote": "Alınmayan grafik ve makro sayfası: {count}."
+        "skippedNote": "Alınmayan grafik ve makro sayfası: {count}.",
+        "keepFormatting": "Biçimlendirmeyi, bağlantıları, birleştirilmiş hücreleri, boyutları ve sabit bölmeleri koru",
+        "keepFormulas": "Formülleri koru",
+        "formulasKept": "Dosyadaki sonuçlarıyla korunan formüller: {count}."
       }
     },
     "xlsx-to-xls": {
       "name": "XLSX'ten XLS'e",
       "short": "Modern Excel (.xlsx) çalışma kitabını eski programlar için Excel 97–2003 (.xls) olarak kaydedin.",
       "metaTitle": "XLSX'ten XLS'e dönüştürücü — Excel'i 97–2003 biçiminde kaydedin, ücretsiz ve gizli",
-      "metaDescription": "XLSX'i tarayıcınızda Excel 97–2003 .xls biçimine çevirin: tüm sayfalar, her dilde metin, türleri korunan sayılar, tarihler, saatler ve DOĞRU/YANLIŞ değerleri, isteğe bağlı kalın ve sabit ilk satır, biçimin sınırları için açık uyarılar. Yükleme yok.",
+      "metaDescription": "XLSX'i tarayıcınızda Excel 97–2003 .xls biçimine çevirin: tüm sayfalar, her dilde metin, türleri korunan sayılar, tarihler, saatler ve DOĞRU/YANLIŞ değerleri, biçimlendirme, biçimin sınırları için açık uyarılar. Yükleme yok.",
       "keywords": [
         "xlsx xls çevirme",
         "xlsx'i xls yapma",
@@ -26994,7 +27005,7 @@
         },
         {
           "q": "Formüllere ne oluyor?",
-          "a": "Formüller, XLSX dosyasında saklandığı gibi son hesaplanan değerlerine dönüşür. Tarih, saat ve kalın ilk satır dışındaki hücre biçimlendirmesi, birleştirilmiş hücreler, açıklamalar, grafikler ve görseller aktarılmaz."
+          "a": "Formüller, XLSX dosyasında saklanan son hesaplanan değerlerine dönüşür. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri, bağlantılar, birleştirilmiş hücreler, boyutlar ve sabit bölmeler korunur; eski biçim en fazla 56 farklı renk tutar. Notlar, grafikler, görseller ve koşullu biçimlendirme aktarılmaz."
         },
         {
           "q": "Dosya denetleniyor mu?",
@@ -27013,7 +27024,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap ve sabitle",
         "download": "XLS indir",
-        "note": "Her sayfanın hücre değerlerini dönüştürür. Formüller son hesaplanan değerlerine dönüşür; hücre biçimlendirmesi, birleştirilmiş hücreler, açıklamalar, grafikler ve görseller aktarılmaz.",
+        "note": "Her sayfayı değerleri ve biçimlendirmesiyle dönüştürür. Formüller son hesaplanan değerlerine dönüşür; notlar, grafikler, görseller ve koşullu biçimlendirme aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
@@ -27025,7 +27036,9 @@
         "err_too_big": "{name}, bu aracın tarayıcıda işleyebileceğinden fazla hücre içeriyor.",
         "limitRows": "65.536'yı aşan satırlar alınmayacak: {count}.",
         "limitCols": "256'yı aşan sütunlar alınmayacak: bir satırda en çok {count}.",
-        "limitText": "32.767 karakterden uzun hücreler kısaltılacak: {count}."
+        "limitText": "32.767 karakterden uzun hücreler kısaltılacak: {count}.",
+        "keepFormatting": "Biçimlendirmeyi, bağlantıları, birleştirilmiş hücreleri, boyutları ve sabit bölmeleri koru",
+        "formulasNote": "Son hesaplanan değeriyle yazılan formül hücreleri: {count}."
       }
     },
     "doc-to-docx": {
