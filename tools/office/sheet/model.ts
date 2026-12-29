@@ -9,7 +9,7 @@ import { roundHeight } from "../row-height";
 import { growToMerges, overlaps, shiftMerges, type MergedRange } from "../merges";
 import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell, type Freeze, tidyFreeze, tidyHidden } from "../xlsx";
 import { fileFormula, typedFormula } from "./functions";
-import { displayValue, err, evaluate, isError, moveReferences, numberText, parseFormula, renameSheetReferences, shiftFormula, unknownFunctions, usesNames, type EvalContext, type Node, type Scalar, MAX_COLS, MAX_ROWS } from "./formula";
+import { displayValue, err, evaluate, isError, moveReferences, needsArray, numberText, parseFormula, renameSheetReferences, shiftFormula, unknownFunctions, usesNames, type EvalContext, type Node, type Scalar, MAX_COLS, MAX_ROWS } from "./formula";
 
 export interface EditSheet {
   name: string;
@@ -534,7 +534,11 @@ export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[];
     const note = calc.note(si, r, c);
     if (note === "syntax") return { text: raw };
     const v = calc.value(si, r, c);
-    return { formula: fileFormula(raw.slice(1)), value: isError(v) && (v.error === "#CIRC!" || v.error === "#ERROR!") ? null : v };
+    const formula = fileFormula(raw.slice(1));
+    const node = parsed(raw);
+    // Newer functions the editor doesn't know may give arrays to others.
+    const array = (node && needsArray(node)) || (note !== null && typeof note === "object" && /_xlfn\./i.test(raw));
+    return { formula, ...(array ? { array } : {}), value: isError(v) && (v.error === "#CIRC!" || v.error === "#ERROR!") ? null : v };
   };
   return { sheets, cell };
 }

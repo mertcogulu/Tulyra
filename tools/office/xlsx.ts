@@ -452,7 +452,8 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
         }
         let formula = "";
         const f = o.formulas ? first(c, "f") : undefined;
-        if (f && f.attrs.t !== "dataTable") {
+        // An array formula for several cells can't be kept in one: they keep their values.
+        if (f && f.attrs.t !== "dataTable" && !(f.attrs.t === "array" && (f.attrs.ref ?? "").includes(":"))) {
           const body = f.children.filter((x) => typeof x === "string").join("");
           if (body) {
             formula = "=" + body;
@@ -646,7 +647,7 @@ export interface WriteXlsxOptions {
   cell?: (sheet: number, row: number, col: number) => XlsxCell | null;
 }
 
-export type XlsxCell = { formula: string; value: number | string | boolean | { error: string } | null } | { text: string };
+export type XlsxCell = { formula: string; /** An array formula in this cell. */ array?: boolean; value: number | string | boolean | { error: string } | null } | { text: string };
 
 const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
 const ISO_TIME_ONLY = /^(\d{1,3}):(\d{2})(?::(\d{2}))?$/;
@@ -810,7 +811,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
         }
         if (custom) {
           anyFormula = true;
-          const f = `<f>${esc(clean(custom.formula))}</f>`;
+          const f = `<f${custom.array ? ` t="array" ref="${ref}"` : ""}>${esc(clean(custom.formula))}</f>`;
           const v = custom.value;
           const sa = sAttr(0, st);
           if (typeof v === "number" && Number.isFinite(v)) cells.push(`<c r="${ref}"${sa}>${f}<v>${v}</v></c>`);

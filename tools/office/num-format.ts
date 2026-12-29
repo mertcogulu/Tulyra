@@ -157,6 +157,8 @@ function round(n: number, d: number): number {
   return Math.round(Number(`${v}e${d}`)) / 10 ** d;
 }
 
+const MAX_DECIMALS = 30;
+
 function formatSection(value: number, s: Section): string | null {
   const { tokens } = s;
   if (s.unsupported) return null;
@@ -197,7 +199,8 @@ function formatSection(value: number, s: Section): string | null {
       }
     }
   }
-  if (v >= 1e21) return null;
+  // Excel shows up to 30 decimal places; a damaged file can ask for more than numbers have.
+  if (!(v < 1e21) || decimals.length > MAX_DECIMALS) return null;
   const rounded = round(v, decimals.length);
   const [intText, fracText = ""] = rounded.toFixed(decimals.length).split(".");
   // Decimal places: 0 always shows, # drops trailing zeros, ? turns them into spaces.

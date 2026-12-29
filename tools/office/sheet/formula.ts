@@ -14,7 +14,10 @@ export interface FormulaError {
 }
 export type Scalar = number | string | boolean | FormulaError | null;
 /** A range's values, row by row. */
-export type Matrix = Scalar[][];
+export type Matrix = Scalar[][] & {
+  /** The size as written, when the empty end of a range is left out of the values. */
+  size?: { rows: number; cols: number };
+};
 type Value = Scalar | Matrix;
 
 export const err = (error: ErrorCode): FormulaError => ({ error });
@@ -37,6 +40,8 @@ export type Node =
   | { t: "missing" }
   /** A defined name, which the editor doesn't have. */
   | { t: "name"; v: string }
+  /** An array typed in a formula ({1,2;3,4}), or a value already worked out. */
+  | { t: "val"; v: Scalar | Matrix }
   | { t: "ref"; ref: CellRef }
   | { t: "range"; from: CellRef; to: CellRef }
   | { t: "neg"; a: Node }
@@ -88,6 +93,7 @@ type Tok =
   | { k: "ref"; v: CellRef }
   | { k: "whole"; v: string; from: CellRef; to: CellRef }
   | { k: "name"; v: string }
+  | { k: "array"; v: string; values: Matrix }
   | { k: "func"; v: string }
   | { k: "op"; v: string }
   | { k: "("; v: "(" }
@@ -97,6 +103,10 @@ type Tok =
 export class FormulaSyntaxError extends Error {}
 
 const ERRORS: ErrorCode[] = ["#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
+
+/** A value inside a typed array, and the whole array. */
+const ITEM = '"(?:[^"]|"")*"|[-+]?\\s*(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[-+]?\\d+)?|true|false|#(?:div/0!|n/a|name\\?|null!|num!|ref!|value!)';
+const ARRAY = new RegExp(`^\\{\\s*(?:${ITEM})\\s*(?:[,;]\\s*(?:${ITEM})\\s*)*\\}`, "i");
 
 function tokenize(src: string): Tok[] {
   const out: Tok[] = [];
@@ -217,6 +227,21 @@ function tokenize(src: string): Tok[] {
       i++;
       continue;
     }
+    if (c === "{") {
+      const m = ARRAY.exec(src.slice(i));
+      const values: Matrix = [[]];
+      if (!m) throw new FormulaSyntaxError("bad array");
+      for (const item of m[0].slice(1, -1).matchAll(new RegExp(`(${ITEM})\\s*([,;]?)`, "gi"))) {
+        const t = item[1]!;
+        const e = ERRORS.find((x) => x === t.toUpperCase());
+        values[values.length - 1]!.push(t[0] === '"' ? t.slice(1, -1).replace(/""/g, '"') : e ? err(e) : /^[tf]/i.test(t) ? t.toUpperCase() === "TRUE" : Number(t.replace(/\s/g, "")));
+        if (item[2] === ";") values.push([]);
+      }
+      if (values.some((r) => r.length !== values[0]!.length)) throw new FormulaSyntaxError("rows of an array differ in length");
+      out.push({ k: "array", v: m[0], values });
+      i += m[0].length;
+      continue;
+    }
     if (c === "(" || c === ")") {
       out.push({ k: c, v: c } as Tok);
       i++;
@@ -265,6 +290,8 @@ export function parseFormula(src: string): Node {
       case "name":
         if (t.v === "TRUE" || t.v === "FALSE") return { t: "bool", v: t.v === "TRUE" };
         return { t: "name", v: t.v };
+      case "array":
+        return { t: "val", v: t.values };
       case "whole":
         return { t: "range", from: t.from, to: t.to };
       case "func": {
@@ -562,7 +589,7 @@ export function displayValue(v: Scalar): string {
   return v;
 }
 
-const NUMERIC = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*%?\s*$/;
+const NUMERIC = /^\s*[-+]?(\d+(?:\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*%?\s*$/;
 
 /** A typed-in cell's value: numbers and TRUE/FALSE are recognised; anything else is text. */
 export function literalValue(raw: string): Scalar {
@@ -654,7 +681,150 @@ function rangeValues(from: CellRef, to: CellRef, ctx: EvalContext): Matrix | For
     for (let c = c0; c <= cEnd; c++) row.push(ctx.cell(sheet, r, c));
     out.push(row);
   }
+  if (rEnd < r1 || cEnd < c1) out.size = { rows: r1 - r0 + 1, cols: c1 - c0 + 1 };
   return out;
+}
+
+/** The size of a matrix as written. */
+export const sizeOf = (m: Matrix) => m.size ?? { rows: m.length, cols: m[0]?.length ?? 0 };
+
+/** Ranges up to this many cells are worked out with their empty end; longer ones (whole columns) only as far as the sheet goes. */
+const PADDED = 100_000;
+const MAX_ARRAY = 5_000_000;
+const MAX_WORK = 100_000_000;
+
+/**
+ * Works out `f` for each place of arrays laid over each other, as Excel does: a single row, column
+ * or value is repeated, and places that a shorter array doesn't have give #N/A.
+ */
+function overlay(values: Value[], f: (xs: Scalar[]) => Scalar): Value {
+  const parts = values.map((v) => {
+    const m: Matrix = isMatrix(v) ? v : [[v]];
+    return { m, ...sizeOf(m) };
+  });
+  const rows = Math.max(...parts.map((p) => p.rows));
+  const cols = Math.max(...parts.map((p) => p.cols));
+  let [toRow, toCol] = [rows, cols];
+  if (rows * cols > PADDED) {
+    toRow = Math.max(...parts.map((p) => (p.rows === 1 ? 1 : p.m.length)));
+    toCol = Math.max(...parts.map((p) => (p.cols === 1 ? 1 : (p.m[0]?.length ?? 0))));
+  }
+  if (toRow * toCol > MAX_ARRAY) return err("#NUM!");
+  const out: Matrix = [];
+  for (let r = 0; r < toRow; r++) {
+    const line: Scalar[] = [];
+    for (let c = 0; c < toCol; c++)
+      line.push(
+        f(
+          parts.map((p) => {
+            const [y, x] = [p.rows === 1 ? 0 : r, p.cols === 1 ? 0 : c];
+            return y >= p.rows || x >= p.cols ? err("#N/A") : (p.m[y]?.[x] ?? null);
+          }),
+        ),
+      );
+    out.push(line);
+  }
+  if (rows === 1 && cols === 1) return out[0]![0]!;
+  if (toRow < rows || toCol < cols) out.size = { rows, cols };
+  return out;
+}
+
+const all = () => true;
+const at =
+  (...places: number[]) =>
+  (i: number) =>
+    places.includes(i);
+/** Functions that take one value in some places, and are worked out for each value of an array given there. */
+const EACH = new Map<string, (i: number) => boolean>([
+  ..."ABS INT SIGN SQRT POWER MOD ROUND ROUNDUP ROUNDDOWN CEILING FLOOR TRUNC EVEN ODD EXP LN LOG LOG10 SIN COS TAN ASIN ACOS ATAN ATAN2 RADIANS DEGREES FACT COMBIN PERMUT NOT IF IFERROR IFNA ISBLANK ISERROR ISERR ISNA ISNUMBER ISTEXT ISNONTEXT ISLOGICAL LEN UPPER LOWER PROPER TRIM CLEAN LEFT RIGHT MID REPT EXACT FIND SEARCH SUBSTITUTE REPLACE VALUE TEXT CHAR CODE UNICHAR UNICODE TEXTBEFORE TEXTAFTER DATE YEAR MONTH DAY TIME HOUR MINUTE SECOND WEEKDAY ISOWEEKNUM DAYS DATEDIF"
+    .split(" ")
+    .map((name): [string, (i: number) => boolean] => [name, all]),
+  ["COUNTIF", at(1)],
+  ["SUMIF", at(1)],
+  ["AVERAGEIF", at(1)],
+  ["COUNTIFS", (i) => i % 2 === 1],
+  ["SUMIFS", (i) => i > 0 && i % 2 === 0],
+  ["AVERAGEIFS", (i) => i > 0 && i % 2 === 0],
+  ["MATCH", at(0)],
+  ["XMATCH", at(0)],
+  ["XLOOKUP", at(0)],
+  ["VLOOKUP", at(0, 2)],
+  ["HLOOKUP", at(0, 2)],
+  ["LARGE", at(1)],
+  ["SMALL", at(1)],
+  ["PERCENTILE", at(1)],
+  ["QUARTILE", at(1)],
+  ["RANK", at(0)],
+]);
+
+const spanOf = (n: Node & { t: "range" }) => ({ rows: Math.abs(n.to.row - n.from.row) + 1, cols: Math.abs(n.to.col - n.from.col) + 1 });
+/** Whether a part of a formula gives several values; with `cells`, only when they come from a range of cells. */
+function several(n: Node | undefined, cells = false): boolean {
+  if (!n) return false;
+  switch (n.t) {
+    case "range":
+      return spanOf(n).rows > 1 || spanOf(n).cols > 1;
+    case "val":
+      return !cells && Array.isArray(n.v) && (n.v.length > 1 || n.v[0]!.length > 1);
+    case "neg":
+    case "pct":
+      return several(n.a, cells);
+    case "bin":
+      return several(n.a, cells) || several(n.b, cells);
+    case "call": {
+      const each = EACH.get(n.name);
+      if (each) return n.args.some((a, i) => each(i) && several(a, cells));
+      const a = n.args[0];
+      return a?.t === "range" && ((n.name === "ROW" && spanOf(a).rows > 1) || (n.name === "COLUMN" && spanOf(a).cols > 1));
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * Whether Excel works a formula out differently unless the file calls it an array formula: when it
+ * calculates with every cell of a range outside SUMPRODUCT.
+ */
+export function needsArray(node: Node): boolean {
+  if (several(node, true)) return false;
+  const walk = (n: Node, plain: boolean): boolean => {
+    const own = (n.t === "bin" || n.t === "neg" || n.t === "pct" || (n.t === "call" && EACH.has(n.name))) && several(n, true);
+    // SUMPRODUCT takes arrays anyway, but not those that IF gives it.
+    if (own && (!plain || (n.t === "call" && n.name === "IF"))) return true;
+    if (n.t === "neg" || n.t === "pct") return walk(n.a, plain);
+    if (n.t === "bin") return walk(n.a, plain) || walk(n.b, plain);
+    return n.t === "call" && n.args.some((a) => walk(a, plain || n.name === "SUMPRODUCT"));
+  };
+  return walk(node, false);
+}
+
+/** A function called for each value of the arrays among its arguments. */
+function forEach(name: string, each: (i: number) => boolean, args: Node[], ctx: EvalContext): Value {
+  const places: number[] = [];
+  const arrays: Value[] = [];
+  let size = 1;
+  const fixed = args.map((a, i): Node => {
+    if (a.t === "missing" || a.t === "ref") return a;
+    const v = evalNode(a, ctx);
+    if (each(i) && isMatrix(v)) {
+      places.push(i);
+      arrays.push(v);
+    } else if (isMatrix(v)) size += v.length * (v[0]?.length ?? 0);
+    return { t: "val", v };
+  });
+  const known = places.length === 1 && size > 1 ? new Map<string, Scalar>() : null;
+  let work = 0;
+  return overlay(arrays, (xs) => {
+    const x = xs[0]!;
+    const key = known && `${typeof x}${isError(x) ? x.error : x}`;
+    if (key && known.has(key)) return known.get(key)!;
+    if ((work += size) > MAX_WORK) return err("#NUM!");
+    places.forEach((i, k) => (fixed[i] = { t: "val", v: xs[k]! }));
+    const v = scalar(call(name, fixed, ctx));
+    if (key) known.set(key, v);
+    return v;
+  });
 }
 
 function evalNode(n: Node, ctx: EvalContext): Value {
@@ -671,6 +841,8 @@ function evalNode(n: Node, ctx: EvalContext): Value {
       return null;
     case "name":
       return err("#NAME?");
+    case "val":
+      return n.v;
     case "ref": {
       const sheet = n.ref.sheet ?? ctx.sheet;
       if (!ctx.extent(sheet)) return err("#REF!");
@@ -679,15 +851,25 @@ function evalNode(n: Node, ctx: EvalContext): Value {
     case "range":
       return rangeValues(n.from, n.to, ctx);
     case "neg": {
-      const v = toNumber(scalar(evalNode(n.a, ctx)));
-      return isError(v) ? v : -v;
+      const minus = (x: Scalar) => {
+        const v = toNumber(x);
+        return isError(v) ? v : -v;
+      };
+      const v = evalNode(n.a, ctx);
+      return isMatrix(v) ? overlay([v], ([x]) => minus(x!)) : minus(v);
     }
     case "pct": {
-      const v = toNumber(scalar(evalNode(n.a, ctx)));
-      return isError(v) ? v : v / 100;
+      const hundredth = (x: Scalar) => {
+        const v = toNumber(x);
+        return isError(v) ? v : v / 100;
+      };
+      const v = evalNode(n.a, ctx);
+      return isMatrix(v) ? overlay([v], ([x]) => hundredth(x!)) : hundredth(v);
     }
-    case "bin":
-      return binary(n.op, scalar(evalNode(n.a, ctx)), scalar(evalNode(n.b, ctx)));
+    case "bin": {
+      const [a, b] = [evalNode(n.a, ctx), evalNode(n.b, ctx)];
+      return isMatrix(a) || isMatrix(b) ? overlay([a, b], ([x, y]) => binary(n.op, x!, y!)) : binary(n.op, a, b);
+    }
     case "call":
       return call(n.name, n.args, ctx);
   }
@@ -800,9 +982,69 @@ export function roundTo(x: number, digits: number, mode: "round" | "up" | "down"
   return (Math.sign(x) * r) / f;
 }
 
-/** The source of a regular expression for text with Excel's wildcards: ? for one character, * for any, ~ before a real one. */
-export const wildcard = (s: string) =>
-  s.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/~\*/g, "\u0001").replace(/~\?/g, "\u0002").replace(/\*/g, "[\\s\\S]*").replace(/\?/g, "[\\s\\S]").replace(/\u0001/g, "\\*").replace(/\u0002/g, "\\?");
+/** Lower case letter by letter, so that places in the text stay the same (İ would become two). */
+const fold = (s: string) =>
+  s.replace(/[^\0-@[-`{-\x7f]/g, (c) => {
+    const low = c.toLowerCase();
+    return low.length === 1 ? low : c;
+  });
+const ANY = "\0?";
+/** The longest text with wildcards that is looked for, as in Excel's criteria. */
+const MAX_PATTERN = 255;
+
+/**
+ * Text with Excel's wildcards (? for one character, * for any, ~ before a real one) as the parts
+ * between its stars, in lower case. Matched without regular expressions, whose time could grow without
+ * end with many stars in a file's formula.
+ */
+function wildParts(pattern: string): string[][] {
+  const parts: string[][] = [[]];
+  const src = fold(pattern);
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!;
+    const last = parts[parts.length - 1]!;
+    if (c === "~" && (src[i + 1] === "*" || src[i + 1] === "?")) last.push(src[++i]!);
+    else if (c === "*") {
+      if (last.length || parts.length === 1) parts.push([]);
+    } else last.push(c === "?" ? ANY : c);
+  }
+  return parts;
+}
+function partAt(text: string, part: string[], at: number): boolean {
+  if (at < 0 || at + part.length > text.length) return false;
+  for (let i = 0; i < part.length; i++) if (part[i] !== ANY && part[i] !== text[at + i]) return false;
+  return true;
+}
+function findPart(text: string, part: string[], from: number): number {
+  if (!part.includes(ANY)) return text.indexOf(part.join(""), from);
+  for (let at = from; at + part.length <= text.length; at++) if (partAt(text, part, at)) return at;
+  return -1;
+}
+
+/** A test for whole texts against text with wildcards, in any case. */
+export function wildTest(pattern: string): (text: string) => boolean {
+  const parts = wildParts(pattern);
+  const [head, tail] = [parts[0]!, parts[parts.length - 1]!];
+  if (parts.length === 1 && !head.includes(ANY)) {
+    const whole = head.join("");
+    return (text) => text.length === whole.length && fold(text) === whole;
+  }
+  if (pattern.length > MAX_PATTERN) return () => false;
+  return (raw) => {
+    const text = fold(raw);
+    if (parts.length === 1) return text.length === head.length && partAt(text, head, 0);
+    const end = text.length - tail.length;
+    if (end < head.length || !partAt(text, head, 0) || !partAt(text, tail, end)) return false;
+    // The parts between, each at its first place after the one before.
+    let at = head.length;
+    for (const part of parts.slice(1, -1)) {
+      const found = findPart(text, part, at);
+      if (found < 0) return false;
+      at = found + part.length;
+    }
+    return at <= end;
+  };
+}
 
 /** A COUNTIF-style criterion as a test. */
 export function criterion(c: Scalar): (v: Scalar) => boolean {
@@ -823,8 +1065,8 @@ export function criterion(c: Scalar): (v: Scalar) => boolean {
   }
   if (op === "=" || op === "<>") {
     if (rest === "") return op === "=" ? (v) => v === null || v === "" : (v) => !(v === null || v === "");
-    const pattern = new RegExp("^" + wildcard(rest) + "$", "i");
-    return op === "=" ? (v) => typeof v === "string" && pattern.test(v) : (v) => !(typeof v === "string" && pattern.test(v));
+    const matches = wildTest(rest);
+    return op === "=" ? (v) => typeof v === "string" && matches(v) : (v) => !(typeof v === "string" && matches(v));
   }
   return (v) => {
     if (typeof v !== "string") return false;
@@ -835,8 +1077,18 @@ export function criterion(c: Scalar): (v: Scalar) => boolean {
 
 /** Where a text with wildcards is found, in any case; -1 when it isn't. */
 function searchFrom(hay: string, needle: string, start: number): number {
-  const at = hay.slice(start).search(new RegExp(wildcard(needle), "i"));
-  return at < 0 ? -1 : at + Math.trunc(start);
+  const parts = wildParts(needle);
+  if (needle.length > MAX_PATTERN && (parts.length > 1 || parts[0]!.includes(ANY))) return -1;
+  const text = fold(hay);
+  let first = -1;
+  let at = Math.trunc(start);
+  for (const part of parts) {
+    const found = findPart(text, part, at);
+    if (found < 0) return -1;
+    if (first < 0) first = found;
+    at = found + part.length;
+  }
+  return first;
 }
 
 function ifs(args: Args, ctx: EvalContext, kind: "sum" | "average"): Scalar {
@@ -875,7 +1127,8 @@ function lookup(args: Args, ctx: EvalContext, horizontal: boolean): Scalar {
   if (k < 0) return err("#VALUE!");
   if (k >= width) return err("#REF!");
   let found = -1;
-  if (!approx) found = lines.findIndex((v) => v !== null && criterionEquals(v, key));
+  const same = sameAs(key);
+  if (!approx) found = lines.findIndex((v) => v !== null && same(v));
   else {
     for (let i = 0; i < lines.length; i++) {
       const v = lines[i]!;
@@ -887,9 +1140,10 @@ function lookup(args: Args, ctx: EvalContext, horizontal: boolean): Scalar {
   if (found < 0) return err("#N/A");
   return (horizontal ? table[k]?.[found] : table[found]?.[k]) ?? null;
 }
-function criterionEquals(v: Scalar, key: Scalar): boolean {
-  if (typeof key === "string") return criterion(key.replace(/^([<>=])/, "=$1"))(v);
-  return compare(v, key) === 0 && typeof v === typeof key;
+/** A test for the value a lookup looks for (with wildcards in text). */
+function sameAs(key: Scalar): (v: Scalar) => boolean {
+  if (typeof key === "string") return criterion(key.replace(/^([<>=])/, "=$1"));
+  return (v) => compare(v, key) === 0 && typeof v === typeof key;
 }
 
 /** Serial number of a date (1900 date system, as Excel counts it). */
@@ -933,6 +1187,8 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
     const ns = numbers(args, ctx);
     return isError(ns) ? ns : f(ns);
   };
+  const each = EACH.get(name);
+  if (each && args.some((a, i) => each(i) && several(a))) return forEach(name, each, args, ctx);
   switch (name) {
     case "SUM":
       return agg((ns) => ns.reduce((a, b) => a + b, 0));
@@ -941,9 +1197,9 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
     case "AVERAGE":
       return agg((ns) => (ns.length ? ns.reduce((a, b) => a + b, 0) / ns.length : err("#DIV/0!")));
     case "MIN":
-      return agg((ns) => (ns.length ? Math.min(...ns) : 0));
+      return agg((ns) => (ns.reduce((a, b) => (b < a ? b : a), ns[0] ?? 0)));
     case "MAX":
-      return agg((ns) => (ns.length ? Math.max(...ns) : 0));
+      return agg((ns) => (ns.reduce((a, b) => (b > a ? b : a), ns[0] ?? 0)));
     case "MEDIAN":
       return agg((ns) => {
         if (!ns.length) return err("#NUM!");
@@ -968,9 +1224,8 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
     case "COUNTBLANK": {
       const m = matrixArg(args, 0, ctx);
       if (isError(m)) return m;
-      const node = args[0]!;
-      let total = 1;
-      if (node.t === "range") total = (Math.abs(node.to.row - node.from.row) + 1) * (Math.abs(node.to.col - node.from.col) + 1);
+      const { rows, cols } = sizeOf(m);
+      const total = rows * cols;
       const filled = m.flat().filter((v) => v !== null && v !== "").length;
       return total - filled;
     }
@@ -988,9 +1243,11 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
         ms.push(m);
       }
       if (!ms.length) return err("#VALUE!");
-      const rows = ms[0]!.length;
-      const cols = ms[0]![0]?.length ?? 0;
-      if (ms.some((m) => m.length !== rows || (m[0]?.length ?? 0) !== cols)) return err("#VALUE!");
+      const size = sizeOf(ms[0]!);
+      if (ms.some((m) => sizeOf(m).rows !== size.rows || sizeOf(m).cols !== size.cols)) return err("#VALUE!");
+      // Past the end of any of them there are only empty cells, which count as 0.
+      const rows = ms.reduce((n, m) => Math.min(n, m.length), Infinity);
+      const cols = ms.reduce((n, m) => Math.min(n, m[0]?.length ?? 0), Infinity);
       let total = 0;
       for (let r = 0; r < rows; r++)
         for (let c = 0; c < cols; c++) {
@@ -1223,9 +1480,7 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
       if (isError(c)) return c;
       let row = Math.trunc(r);
       let col = Math.trunc(c);
-      const node = args[0]!;
-      const rows = node.t === "range" ? Math.abs(node.to.row - node.from.row) + 1 : m.length;
-      const cols = node.t === "range" ? Math.abs(node.to.col - node.from.col) + 1 : m[0]?.length ?? 0;
+      const { rows, cols } = sizeOf(m);
       if (rows === 1 && col === 0) [row, col] = [1, row];
       if (row === 0) row = 1;
       if (col === 0) col = 1;
@@ -1241,7 +1496,8 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
       if (isError(type)) return type;
       const line = m.length === 1 ? m[0]! : m.map((r) => r[0] ?? null);
       if (type === 0) {
-        const i = line.findIndex((v) => v !== null && criterionEquals(v, key));
+        const same = sameAs(key);
+        const i = line.findIndex((v) => v !== null && same(v));
         return i < 0 ? err("#N/A") : i + 1;
       }
       let found = -1;
@@ -1292,12 +1548,13 @@ function scalarOr(v: Value): Scalar {
 }
 
 /**
- * Evaluates a parsed formula to one value: a range result gives its top-left value (as without
- * array formulas), and an empty result is 0, as Excel shows =A1 for an empty A1.
+ * Evaluates a parsed formula to one value: several values give #VALUE!, and an empty result is 0, as Excel shows =A1 for an empty A1.
  */
 export function evaluate(node: Node, ctx: EvalContext): Scalar {
   const v = evalNode(node, ctx);
-  const one = isMatrix(v) ? (node.t === "range" || node.t === "ref" ? scalar(v) : (v[0]?.[0] ?? null)) : v;
+  // A row XLOOKUP finds, and the numbers of a range's rows, show their first; other arrays need more cells.
+  const first = node.t === "call" && ["XLOOKUP", "ROW", "COLUMN"].includes(node.name);
+  const one = isMatrix(v) ? (first ? (v[0]?.[0] ?? null) : scalar(v)) : v;
   return one ?? 0;
 }
 

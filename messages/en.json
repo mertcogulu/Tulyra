@@ -22729,7 +22729,7 @@
         },
         {
           "q": "Which formulas work?",
-          "a": "Arithmetic with + - * / ^ and %, joining text with &, comparisons, references like A1, $B$2, A1:C10, whole columns (A:A) and Sheet2!A1, and 160 functions including SUM, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS and PMT. The full list is under the editor."
+          "a": "Arithmetic with + - * / ^ and %, joining text with &, comparisons, references like A1, $B$2, A1:C10, whole columns (A:A) and Sheet2!A1, and 160 functions including SUM, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS and PMT. Functions can also calculate with whole ranges and typed arrays, as in =SUM(B2:B9*C2:C9) or =SUM(LARGE(A1:A9,{1,2,3})); a result that would fill several cells shows #VALUE!. The full list is under the editor."
         },
         {
           "q": "What is kept when I save?",
@@ -22753,7 +22753,7 @@
         },
         {
           "q": "What if a file uses a function the editor doesn't know?",
-          "a": "The cell keeps its formula and shows the value the file was saved with, and the status line names the function. The formula is saved unchanged, so Excel calculates it again. Names defined in an XLSX file are replaced by the cells they stand for. A formula the editor can't read, such as one for an Excel table or another file, is saved as its last value."
+          "a": "The cell keeps its formula and shows the value the file was saved with, and the status line names the function. The formula is saved unchanged, so Excel calculates it again. Names defined in an XLSX file are replaced by the cells they stand for. A formula the editor can't read, such as one for an Excel table or another file, is saved as its last value, and so is an array formula that fills several cells."
         },
         {
           "q": "Is my work saved if I close the page?",
