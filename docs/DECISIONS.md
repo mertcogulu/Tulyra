@@ -3952,3 +3952,18 @@ Copying, cutting and filling cells in the spreadsheet editor carried only their 
 - **Values only:** Ctrl+Shift+V, and text from other programs, which leaves the look of the cells as it is.
 - One copied cell pasted on a merged cell fills it without splitting it, or writing into the cells it covers.
 - Only formatting copied in this tab is known: the clipboard itself gets plain text.
+
+## D-212 — Series and filling by the selection's corner (2026-12-29)
+Cells of the spreadsheet editor can be filled by dragging the selection's corner, and series go on
+(`tools/office/sheet/series.ts`, own code).
+
+- **Series:** two or more numbers (evenly spaced ones by their step, others along the straight line nearest to them),
+  dates by days or by months (the last day of a month stays the last day), times, names of months and weekdays in the
+  site's three languages (from the browser's own `Intl`), and text with a number at its end or start. Everything else is
+  repeated; one number alone too, as in Excel.
+- **The corner** is for a mouse: up, down, left or right, or a double click to fill down beside filled cells. Touch
+  screens don't show it, since it would be in the way of tapping cells.
+- **Continue series**, a button, does the same from the keyboard and on phones: the filled cells at the start of the
+  selection go on into the empty ones after them.
+- Formatting, merged cells and rules are repeated with the cells (D-211). Dragging inwards does nothing, where Excel
+  would clear cells.

@@ -22765,7 +22765,11 @@
         },
         {
           "q": "Does copying keep formatting?",
-          "a": "Yes. Copy and paste, and Fill down and Fill right, take along fonts, colours, borders, number formats, links, notes, merged cells and rules as well as the contents; cutting moves them. Ctrl+Shift+V (Cmd+Shift+V on a Mac) pastes only the values, and so does pasting from other programs."
+          "a": "Yes. Copy and paste, and Fill down and Fill right, take along fonts, colours, borders, number formats, links, notes and rules as well as the contents; copying takes merged cells along too, and cutting moves all of it. Ctrl+Shift+V (Cmd+Shift+V on a Mac) pastes only the values, and so does pasting from other programs."
+        },
+        {
+          "q": "Can I fill a series such as 1, 2, 3 or Monday, Tuesday?",
+          "a": "Yes. Drag the small square at the selection's corner with a mouse, in any direction, or double-click it to fill down as far as the cells beside it go. On a touch screen or with the keyboard, select the filled cells together with the empty ones after them and choose Continue series. Two or more numbers go on in their steps, and so do dates (also by months), times, names of months and weekdays in English, Turkish and Russian, and text with a number such as Item 1; formulas move with their cells, and anything else is repeated. One number alone is repeated, as in Excel; Fill down and Fill right always copy the first cells."
         },
         {
           "q": "Can I keep the header row in view while scrolling?",
@@ -22806,6 +22810,8 @@
         "deleteCols": "Delete column",
         "fillDown": "Fill down",
         "fillRight": "Fill right",
+        "fillSeries": "Continue series",
+        "fillHandle": "Drag to fill; double-click to fill down beside the filled cells",
         "clear": "Clear",
         "bold": "Bold",
         "italic": "Italic",

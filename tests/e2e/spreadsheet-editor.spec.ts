@@ -1384,6 +1384,42 @@ test.describe("Spreadsheet editor", () => {
     await expect(grid.locator('[data-fill="C2"]')).toHaveCount(1);
   });
 
+  test("fills series by the selection's corner and with the button", async ({ page, isMobile }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await clickCell(page, "A1");
+    await paste(page, "1\tMon\t=A1*2\n3\tTue\t=A2*2");
+    // The button: the selection's empty rows go on from its filled ones.
+    await clickCell(page, "A1");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowDown");
+    for (let i = 0; i < 2; i++) await page.keyboard.press("Shift+ArrowRight");
+    await page.getByTestId("sheet-fill-series").click();
+    await expect(cell(page, "A5")).toHaveText("9");
+    await expect(cell(page, "B5")).toHaveText("Fri");
+    await expect(cell(page, "C5")).toHaveText("18");
+    await page.getByTestId("sheet-undo").click();
+    await expect(cell(page, "A3")).toHaveCount(0);
+    const handle = page.getByTestId("sheet-fill-handle");
+    if (isMobile) return expect(handle).toBeHidden();
+    // Dragging the corner down by two rows.
+    await clickCell(page, "A1");
+    await page.keyboard.press("Shift+ArrowDown");
+    const at = (await handle.boundingBox())!;
+    await page.mouse.move(at.x + 5, at.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(at.x - 20, at.y + 45, { steps: 4 });
+    await page.mouse.up();
+    await expect(cell(page, "A3")).toHaveText("5");
+    await expect(cell(page, "A4")).toHaveText("7");
+    await expect(cell(page, "A5")).toHaveCount(0);
+    // A double click fills down beside the filled cells.
+    await clickCell(page, "B1");
+    await page.keyboard.press("Shift+ArrowDown");
+    await handle.dblclick();
+    await expect(cell(page, "B4")).toHaveText("Thu");
+    await expect(cell(page, "B5")).toHaveCount(0);
+    await expect(page.getByTestId("sheet-cell-input")).toHaveCount(0);
+  });
+
   test("adds, changes and removes conditional formatting rules", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const grid = page.getByTestId("sheet-grid");

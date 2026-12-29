@@ -1,5 +1,5 @@
 /** What goes along with copied cells besides their contents: formatting, merged cells and rules of conditional formatting. Own code, unit-tested. */
-import { anchorOf, mapRule, MAX_RULES, type CondRule } from "../conditional";
+import { anchorOf, mapRule, MAX_RANGES, MAX_RULES, type CondRule } from "../conditional";
 import { overlaps, type MergedRange } from "../merges";
 import { shiftFormula } from "./formula";
 import { setStyles, type EditBook, type EditSheet } from "./model";
@@ -69,24 +69,36 @@ function withParts(book: EditBook, sheet: number, conditional: CondRule[], merge
 }
 
 /**
- * The look of copied cells given to those of `to`, in place of their own. A copy one row high or one
- * column wide is repeated to fill `to`; otherwise `to` is as big as the copy.
+ * The look of copied cells given to those of `to`, in place of their own, over and over when `to` is
+ * bigger than the copy. `origin` is where one of the copies starts (the top left of `to` when not given).
  */
-export function pasteLook(book: EditBook, sheet: number, { sheet: from, box }: CopiedLook, to: MergedRange, keepMerges = false): EditBook {
+export function pasteLook(book: EditBook, sheet: number, { sheet: from, box }: CopiedLook, to: MergedRange, keepMerges = false, origin = { row: to.top, col: to.left }): EditBook {
   const [high, wide] = [box.bottom - box.top + 1, box.right - box.left + 1];
-  const styled = from.styles || book.sheets[sheet]!.styles ? setStyles(book, sheet, to.top, to.left, to.bottom, to.right, (_, r, c) => from.styles?.[box.top + ((r - to.top) % high)]?.[box.left + ((c - to.left) % wide)]) : book;
+  const place = (i: number, start: number, size: number) => (((i - start) % size) + size) % size;
+  const styled = from.styles || book.sheets[sheet]!.styles ? setStyles(book, sheet, to.top, to.left, to.bottom, to.right, (_, r, c) => from.styles?.[box.top + place(r, origin.row, high)]?.[box.left + place(c, origin.col, wide)]) : book;
   const s = styled.sheets[sheet]!;
-  const there = (m: MergedRange): MergedRange | null =>
-    within(
-      {
-        top: to.top + (high === 1 ? 0 : m.top - box.top),
-        bottom: high === 1 ? to.bottom : to.top + m.bottom - box.top,
-        left: to.left + (wide === 1 ? 0 : m.left - box.left),
-        right: wide === 1 ? to.right : to.left + m.right - box.left,
-      },
-      to,
+  /** Where lines a to b of the copy (counted in it) come to lie between `first` and `last`; all of the copy's lines make one long piece when `whole`. */
+  const pieces = (a: number, b: number, size: number, start: number, first: number, last: number, whole: boolean): [number, number][] => {
+    if (whole && a === 0 && b === size - 1) return [[first, last]];
+    const out: [number, number][] = [];
+    for (let at = first - place(first, start, size); at <= last; at += size) if (at + b >= first && at + a <= last) out.push([at + a, at + b]);
+    return out;
+  };
+  const spread = (m: MergedRange, whole: boolean) =>
+    pieces(m.top - box.top, m.bottom - box.top, high, origin.row, to.top, to.bottom, whole).flatMap(([top, bottom]) =>
+      pieces(m.left - box.left, m.right - box.left, wide, origin.col, to.left, to.right, whole).map(([left, right]): MergedRange => ({ top, left, bottom, right })),
     );
-  const placed = (list: MergedRange[]) => list.flatMap((m) => within(m, box) ?? []).flatMap((m) => there(m) ?? []);
+  /** Where ranges of the copied sheet come to lie; none when they'd be too many pieces. */
+  const placed = (list: MergedRange[]) => {
+    const out: MergedRange[] = [];
+    for (const m of list) {
+      const part = within(m, box);
+      if (!part) continue;
+      for (const p of spread(part, true)) out.push(within(p, to)!);
+      if (out.length > MAX_RANGES) return [];
+    }
+    return out;
+  };
   // Rules: out of the cells pasted over, then the copied cells' ones; a rule already on this sheet gets more cells.
   const kept = rulesOutside(s.conditional, to);
   // The same rule may have got other cells since they were copied: its formulas are compared as for the same cell.
@@ -100,7 +112,11 @@ export function pasteLook(book: EditBook, sheet: number, { sheet: from, box }: C
     else kept[at] = { from: rule, rule: ruleFor(rule, joinRanges([...(kept[at]!.rule?.ranges ?? []), ...ranges])) };
   }
   const rules = [...added, ...kept.flatMap((k) => k.rule ?? [])].slice(0, MAX_RULES);
-  const merges = keepMerges ? (s.merges ?? []) : [...(s.merges ?? []).filter((m) => !overlaps(m, to)), ...(high === 1 && wide === 1 ? [] : (from.merges ?? []).filter((m) => m.top >= box.top && m.bottom <= box.bottom && m.left >= box.left && m.right <= box.right).flatMap((m) => there(m) ?? []))];
+  const merges = keepMerges ? (s.merges ?? []) : [...(s.merges ?? []).filter((m) => !overlaps(m, to)), ...(from.merges ?? [])
+          .filter((m) => m.top >= box.top && m.bottom <= box.bottom && m.left >= box.left && m.right <= box.right)
+          .flatMap((m) => spread(m, false))
+          // Only whole ones.
+          .filter((m) => m.top >= to.top && m.bottom <= to.bottom && m.left >= to.left && m.right <= to.right)];
   if (!rules.length && !s.conditional && !merges.length && !s.merges) return styled;
   return withParts(styled, sheet, rules, merges);
 }
