@@ -3,6 +3,7 @@
  * that keep formulas pointing at the same cells (as Excel does when rows, columns or sheets
  * change), and recalculation on demand with circular references reported.
  */
+import { inlineNames, type DefinedName } from "./names";
 import { styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from "../cell-style";
 import { roundWidth, tidyWidths } from "../col-width";
 import { roundHeight } from "../row-height";
@@ -43,6 +44,8 @@ export interface EditSheet {
 }
 export interface EditBook {
   sheets: EditSheet[];
+  /** Names for cells and values, used in formulas on every sheet. */
+  names?: DefinedName[];
 }
 
 export const isFormula = (raw: string) => raw.length > 1 && raw.startsWith("=");
@@ -108,12 +111,14 @@ export function setCells(book: EditBook, sheet: number, edits: CellEdit[]): Edit
     line[col] = raw;
     if (cached?.[row] && col < cached[row]!.length) cached[row]![col] = "";
   }
-  return { sheets: book.sheets.map((x, i) => (i === sheet ? { ...x, cells, cached } : x)) };
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? { ...x, cells, cached } : x)) };
 }
 
 /** Every formula in the book rewritten by `f` (given the sheet the formula is on). */
 function rewriteFormulas(book: EditBook, f: (src: string, here: string) => string): EditBook {
   return {
+    ...book,
+    ...(book.names ? { names: book.names.map((x) => ({ ...x, formula: f(x.formula, "") })) } : {}),
     sheets: book.sheets.map((s) => {
       let changed = false;
       const cells = s.cells.map((row) => {
@@ -196,6 +201,7 @@ export function insertDelete(book: EditBook, sheet: number, axis: "row" | "col",
     return tidyWidths(out);
   };
   return {
+    ...moved,
     sheets: moved.sheets.map((s, i) => {
       if (i !== sheet) return s;
       const next: EditSheet = { ...s, cells: splice(s.cells)!, cached: splice(s.cached) };
@@ -250,7 +256,7 @@ export function setWidths(book: EditBook, sheet: number, from: number, to: numbe
   const next: EditSheet = { ...s };
   if (tidy) next.widths = tidy;
   else delete next.widths;
-  return { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
 }
 
 /** Hides rows or columns `from` to `to`, or shows the hidden ones among them. */
@@ -265,7 +271,7 @@ export function setHidden(book: EditBook, sheet: number, axis: "row" | "col", fr
   const next: EditSheet = { ...s };
   if (list) next[key] = list;
   else delete next[key];
-  return { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
 }
 
 /** Freezes the rows above and the columns left of a cell (none of either with 0), or unfreezes with both 0. */
@@ -276,7 +282,7 @@ export function setFreeze(book: EditBook, sheet: number, rows: number, cols: num
   const next: EditSheet = { ...s };
   if (f) next.freeze = f;
   else delete next.freeze;
-  return { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
 }
 
 /** Rows `from` to `to` given a height in points, or the default height with 0. */
@@ -290,7 +296,7 @@ export function setHeights(book: EditBook, sheet: number, from: number, to: numb
   const next: EditSheet = { ...s };
   if (tidy) next.heights = tidy;
   else delete next.heights;
-  return { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
 }
 
 /** A sheet name that is valid and not taken: Excel's rules (31 characters, none of []:*?/\). */
@@ -331,7 +337,7 @@ export function setStyles(
   const tidy = tidyStyles(grid);
   if (tidy) next.styles = tidy;
   else delete next.styles;
-  return { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
 }
 
 export function freeSheetName(book: EditBook, wanted: string, except = -1): string {
@@ -342,7 +348,7 @@ export function addSheet(book: EditBook, base: string): { book: EditBook; index:
   let n = book.sheets.length + 1;
   const taken = new Set(book.sheets.map((s) => s.name.toLowerCase()));
   while (taken.has(`${base}${n}`.toLowerCase())) n++;
-  return { book: { sheets: [...book.sheets, { name: `${base}${n}`, cells: [] }] }, index: book.sheets.length };
+  return { book: { ...book, sheets: [...book.sheets, { name: `${base}${n}`, cells: [] }] }, index: book.sheets.length };
 }
 
 export function renameSheet(book: EditBook, sheet: number, wanted: string): EditBook {
@@ -350,13 +356,13 @@ export function renameSheet(book: EditBook, sheet: number, wanted: string): Edit
   const name = freeSheetName(book, wanted, sheet);
   if (name === old) return book;
   const renamed = rewriteFormulas(book, (src) => renameSheetReferences(src, old, name));
-  return { sheets: renamed.sheets.map((s, i) => (i === sheet ? { ...s, name } : s)) };
+  return { ...renamed, sheets: renamed.sheets.map((s, i) => (i === sheet ? { ...s, name } : s)) };
 }
 
 export function deleteSheet(book: EditBook, sheet: number): EditBook {
   if (book.sheets.length < 2) return book;
   const old = book.sheets[sheet]!.name;
-  const rest = { sheets: book.sheets.filter((_, i) => i !== sheet) };
+  const rest = { ...book, sheets: book.sheets.filter((_, i) => i !== sheet) };
   return rewriteFormulas(rest, (src) => renameSheetReferences(src, old, null));
 }
 
@@ -417,6 +423,8 @@ export class Calculator {
   private names: Map<string, number>;
   private extents: { rows: number; cols: number }[];
   private ctxs: EvalContext[];
+  private inline: ReturnType<typeof inlineNames>;
+  private inlined = new Map<string, string>();
   private hidden = new Map<EditSheet, { all: Set<number>; filter: Set<number> }>();
 
   constructor(
@@ -425,6 +433,7 @@ export class Calculator {
   ) {
     this.names = new Map(book.sheets.map((s, i) => [s.name.toLowerCase(), i]));
     this.extents = book.sheets.map((s) => ({ rows: s.cells.length, cols: s.cells.reduce((w, r) => Math.max(w, r.length), 0) }));
+    this.inline = inlineNames(new Map(book.names?.map((x) => [`|${x.name.toLowerCase()}`, x.formula.slice(1)])));
     const budget = { left: 1_000_000_000 };
     this.ctxs = book.sheets.map((s) => ({
       sheet: s.name,
@@ -438,16 +447,34 @@ export class Calculator {
         const i = this.names.get(name.toLowerCase());
         return i === undefined ? err("#REF!") : this.inner(i, r, c);
       },
+      nameOf: (name) => {
+        const found = book.names?.find((x) => x.name.toLowerCase() === name.toLowerCase());
+        return found ? parsed(found.formula) : null;
+      },
       hidden: (name, r) => {
         const rows = this.hiddenRows(this.names.get(name.toLowerCase()));
         return rows.filter.has(r) ? "filter" : rows.all.has(r) ? "hand" : null;
       },
       subtotal: (name, r, c) => {
         const raw = book.sheets[this.names.get(name.toLowerCase()) ?? -1]?.cells[r]?.[c] ?? "";
-        const node = isFormula(raw) && /(SUBTOTAL|AGGREGATE)\s*\(/i.test(raw) ? parsed(raw) : null;
+        const node = isFormula(raw) && /(SUBTOTAL|AGGREGATE)\s*\(/i.test(raw) ? this.node(raw) : null;
         return !!node && hasTotal(node);
       },
     }));
+  }
+
+  /** A formula with what the book's names stand for in their place. */
+  plain(src: string): string {
+    if (!this.inline) return src;
+    let out = this.inlined.get(src);
+    if (out === undefined) this.inlined.set(src, (out = this.inline(src, 0, 0, 0)));
+    return out;
+  }
+
+  /** A formula read, names worked out; null when it can't be. */
+  node(src: string): Node | null {
+    const node = parsed(src);
+    return node && this.inline && usesNames(node) ? parsed(this.plain(src)) : node;
   }
 
   private hiddenRows(sheet: number | undefined) {
@@ -476,7 +503,7 @@ export class Calculator {
 
   /** The result of a formula as if it stood in a cell, for conditional formatting; what is in the cell doesn't matter. */
   test(sheet: number, row: number, col: number, src: string): Scalar {
-    const node = parsed(src);
+    const node = this.node(src);
     if (!node) return err("#ERROR!");
     for (;;) {
       try {
@@ -521,7 +548,7 @@ export class Calculator {
   note(sheet: number, row: number, col: number): CellNote {
     const raw = this.book.sheets[sheet]?.cells[row]?.[col] ?? "";
     if (!isFormula(raw)) return null;
-    const node = parsed(raw);
+    const node = this.node(raw);
     const saved = this.saved(sheet, row, col) !== null;
     if (saved && (!node || usesNames(node))) return "kept";
     if (!node) return "syntax";
@@ -541,7 +568,7 @@ export class Calculator {
     if (known !== undefined) return known;
     if (this.busy.has(key)) return err("#CIRC!");
     if (this.depth >= MAX_DEPTH) throw new TooDeep(key);
-    const node = parsed(raw);
+    const node = this.node(raw);
     const saved = this.saved(sheet, row, col);
     let v: Scalar;
     if (saved !== null && (!node || usesNames(node) || unknownFunctions(node).length)) v = saved === "" ? "" : literalCell(saved);
@@ -595,20 +622,22 @@ export function formulaDates(s: Sheet): StyleGrid | undefined {
  * A file's rules of conditional formatting, with formulas as they are typed. Ones with formulas the editor can't
  * read, such as those that point to other files, would break the file they are saved in: they are left out.
  */
-export function readableRules<T extends Pick<CondRule, "ranges" | "formulas" | "steps">>(rules: T[] | undefined): T[] | undefined {
+export function readableRules<T extends Pick<CondRule, "ranges" | "formulas" | "steps">>(rules: T[] | undefined, names?: ReadonlySet<string>): T[] | undefined {
   const out = rules
     ?.map((rule) => mapRule(rule, typedFormula))
     .filter((rule) =>
       [...rule.formulas, ...(rule.steps ?? []).flatMap((x) => (x.val?.startsWith("=") ? [x.val] : []))].every((f) => {
         const node = parsed(f);
-        return node && !usesNames(node);
+        return node && !usesNames(node, names);
       }),
     );
   return out?.length ? out : undefined;
 }
 
-export function bookFromSheets(sheets: Sheet[]): EditBook {
+export function bookFromSheets(sheets: Sheet[], names?: DefinedName[]): EditBook {
+  const known = nameSet(names);
   return {
+    ...(names?.length ? { names: names.map((x) => ({ ...x, formula: typedFormula(x.formula) })) } : {}),
     sheets: sheets.map((s) => {
       const cells = s.rows.map((row, r) =>
         row.map((v, c) => {
@@ -626,9 +655,9 @@ export function bookFromSheets(sheets: Sheet[]): EditBook {
       const styles = formulaDates(s);
       if (styles) sheet.styles = styles;
       if (s.merges) sheet.merges = s.merges;
-      const rules = readableRules(s.conditional);
+      const rules = readableRules(s.conditional, known);
       if (rules) sheet.conditional = rules;
-      const validations = readableRules(s.validations);
+      const validations = readableRules(s.validations, known);
       if (validations) sheet.validations = validations;
       if (s.filter) sheet.filter = s.filter;
       return sheet;
@@ -650,7 +679,7 @@ function trimmed(cells: string[][]): string[][] {
 const foreign = (note: CellNote, names: RegExp) => note !== null && typeof note === "object" && note.unknown.some((x) => names.test(x));
 
 /** Sheets for the XLSX writer, with the cell override that stores formulas with their values and forced text as text. */
-export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; cell: (sheet: number, row: number, col: number) => XlsxCell | null } {
+export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; names?: DefinedName[]; cell: (sheet: number, row: number, col: number) => XlsxCell | null } {
   const sheets = book.sheets.map(
     (s, si): Sheet => ({
       name: s.name,
@@ -669,30 +698,33 @@ export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[];
     if (note === "syntax") return { text: raw };
     const v = calc.value(si, r, c);
     const formula = fileFormula(raw.slice(1));
-    const node = parsed(raw);
+    const node = calc.node(raw);
     // Newer functions the editor doesn't know may give arrays to others.
     const array = (node && needsArray(node)) || (note !== null && typeof note === "object" && /_xlfn\./i.test(raw));
     return { formula, ...(array ? { array } : {}), value: isError(v) && (v.error === "#CIRC!" || v.error === "#ERROR!") ? null : v };
   };
-  return { sheets, cell };
+  return { sheets, cell, names: book.names?.map((x) => ({ ...x, formula: `=${fileFormula(x.formula.slice(1))}` })) };
 }
 
 /** Sheets of shown values for the ODS writer, with the formulas behind them. */
-export function odsSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; formula: (sheet: number, row: number, col: number) => { formula: string; array?: boolean } | null } {
+export function odsSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; names?: DefinedName[]; formula: (sheet: number, row: number, col: number) => { formula: string; array?: boolean } | null } {
   const formula = (si: number, r: number, c: number) => {
     const raw = book.sheets[si]?.cells[r]?.[c] ?? "";
     if (!isFormula(raw)) return null;
     const note = calc.note(si, r, c);
-    const node = parsed(raw);
+    const node = calc.node(raw);
     if (!node || note === "kept" || foreign(note, /^_XL/i)) return null;
     return { formula: toOdf(raw), ...(needsArray(node) ? { array: true } : {}) };
   };
-  return { sheets: ruledSheets(book, calc), formula };
+  return { sheets: ruledSheets(book, calc), formula, names: book.names };
 }
 
-/** The sheets with their values, as below, and their rules of conditional formatting. */
-export function ruledSheets(book: EditBook, calc: Calculator): Sheet[] {
-  return valueSheets(book, calc).map((s, i) => ({ ...s, ...(book.sheets[i]!.conditional ? { conditional: book.sheets[i]!.conditional } : {}), ...(book.sheets[i]!.validations ? { validations: book.sheets[i]!.validations } : {}), ...(book.sheets[i]!.filter ? { filter: book.sheets[i]!.filter } : {}) }));
+/** The defined names of a book in capitals, as parsed formulas have them. */
+export const nameSet = (names: DefinedName[] | undefined): ReadonlySet<string> | undefined => (names?.length ? new Set(names.map((x) => x.name.toUpperCase())) : undefined);
+
+/** The sheets with their values, as below, and their rules of conditional formatting; `plain` for files saved without names. */
+export function ruledSheets(book: EditBook, calc: Calculator, plain = false): Sheet[] {
+  return valueSheets(book, calc).map((s, i) => ({ ...s, ...(book.sheets[i]!.conditional ? { conditional: plain ? book.sheets[i]!.conditional!.map((rule) => mapRule(rule, (f) => calc.plain(f))) : book.sheets[i]!.conditional } : {}), ...(book.sheets[i]!.validations ? { validations: book.sheets[i]!.validations } : {}), ...(book.sheets[i]!.filter ? { filter: book.sheets[i]!.filter } : {}) }));
 }
 
 /** Sheets of shown values, for formats saved without formulas (XLS, CSV). */
@@ -730,7 +762,7 @@ export function mergeCells(book: EditBook, sheet: number, box: MergedRange): Edi
       return line;
     });
   const next: EditSheet = { ...s, cells: clear(s.cells)!, cached: clear(s.cached), merges: [...(s.merges ?? []).filter((x) => !overlaps(x, m)), m] };
-  const merged = { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+  const merged = { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
   return setStyles(merged, sheet, m.top, m.left, m.top, m.left, (st) => ({ ...st, align: "center" }));
 }
 
@@ -742,5 +774,5 @@ export function unmergeCells(book: EditBook, sheet: number, box: MergedRange): E
   const next: EditSheet = { ...s };
   if (kept.length) next.merges = kept;
   else delete next.merges;
-  return { sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
 }

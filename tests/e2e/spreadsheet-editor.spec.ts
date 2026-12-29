@@ -1476,6 +1476,49 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.getByTestId("sheet-validation-note")).toBeVisible();
   });
 
+  test("gives cells names, uses them in formulas and saves them", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const rows = [["1"], ["2"], ["4"]];
+    await page.getByTestId("file-input").setInputFiles({ name: "names.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(writeXlsx([{ name: "S", rows }], { numbers: true, header: false })) });
+    await expect(cell(page, "A3")).toHaveText("4");
+    const box = page.getByTestId("sheet-namebox");
+    await box.fill("A1:A3");
+    await box.press("Enter");
+    // A new name in the box is given to the selected cells, and the panel shows it.
+    await box.fill("Sales");
+    await box.press("Enter");
+    const list = page.getByTestId("sheet-names-list").getByRole("listitem");
+    await expect(list).toHaveText(["Sales =S!$A$1:$A$3"]);
+    await expect(box).toHaveValue("Sales");
+    await page.getByTestId("sheet-names-name").fill("Tax rate");
+    await page.getByTestId("sheet-names-cells").fill("0.5");
+    await page.getByTestId("sheet-names-save").click();
+    await expect(page.getByTestId("sheet-names").getByRole("alert")).toContainText("no spaces");
+    await page.getByTestId("sheet-names-name").fill("Rate");
+    await page.getByTestId("sheet-names-save").click();
+    await expect(list).toHaveText(["Rate =0.5", "Sales =S!$A$1:$A$3"]);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(axe.violations).toEqual([]);
+    await page.getByTestId("sheet-names").press("Escape");
+    await expect(page.getByTestId("sheet-names")).toHaveCount(0);
+    await clickCell(page, "C1");
+    await page.keyboard.type("=SUM(Sales)*Rate");
+    await page.keyboard.press("Enter");
+    await expect(cell(page, "C1")).toHaveText("3.5");
+    await box.fill("sales");
+    await box.press("Enter");
+    await expect(box).toHaveValue("Sales");
+    const read = { names: true, formulas: true };
+    const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "names.xlsx")).path)), read);
+    expect([saved.names, saved.sheets[0]!.formulas![0]![2]]).toEqual([[{ name: "Rate", formula: "=0.5" }, { name: "Sales", formula: "=S!$A$1:$A$3" }], "=SUM(Sales)*Rate"]);
+    await page.getByTestId("sheet-format").selectOption("xls");
+    await expect(page.getByTestId("sheet-names-note")).toBeVisible();
+    await page.getByTestId("sheet-names-open").click();
+    await page.getByRole("button", { name: "Remove the name Rate" }).click();
+    await expect(cell(page, "C1")).toHaveText("#NAME?");
+  });
+
   test("filters rows, leaves hidden ones alone and saves the filter in XLSX", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const rows = [["Name", "Qty"], ["apple", "5"], ["pear", "12"], ["apple", "7"], ["fig", "12"]];

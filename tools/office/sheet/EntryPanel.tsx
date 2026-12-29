@@ -7,7 +7,7 @@ import type { Validation } from "../validation";
 import { OPERATORS } from "../validation";
 import { ENTRY_TYPES, entryDraft, entryRule, takesTwo, type EntryDraft, type EntryProblem } from "./validate";
 
-export function EntryPanel({ ui, rule, row, col, onChange, onClose }: { ui: Record<string, string>; rule: Validation | undefined; row: number; col: number; onChange: (rule: Omit<Validation, "ranges"> | null) => void; onClose: () => void }) {
+export function EntryPanel({ ui, rule, names, row, col, onChange, onClose }: { ui: Record<string, string>; rule: Validation | undefined; names?: ReadonlySet<string>; row: number; col: number; onChange: (rule: Omit<Validation, "ranges"> | null) => void; onClose: () => void }) {
   const [draft, setDraft] = useState<EntryDraft>(() => entryDraft(rule, row, col));
   const [problem, setProblem] = useState<EntryProblem | null>(null);
   const firstRef = useRef<HTMLSelectElement>(null);
@@ -17,7 +17,7 @@ export function EntryPanel({ ui, rule, row, col, onChange, onClose }: { ui: Reco
     setProblem(null);
   };
   const save = () => {
-    const next = entryRule(draft, rule);
+    const next = entryRule(draft, rule, names);
     if (typeof next === "string") return setProblem(next);
     // Anything allowed, and no hint: no rule.
     onChange(next.type === "none" && !next.prompt ? null : next);

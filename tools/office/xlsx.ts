@@ -21,7 +21,7 @@ import { filterXml, readFilter, type SheetFilter } from "./filter";
 import { readValidations, validationsXml, type Validation } from "./validation";
 import { anchorOf, conditionalXml, mapRule, readConditional, type CondRule } from "./conditional";
 import { shiftFormula } from "./sheet/formula";
-import { inlineNames } from "./sheet/names";
+import { inlineNames, keptNames, type DefinedName } from "./sheet/names";
 import { elements, find, localName, parseXml, type XNode } from "./xml";
 
 /** Rows at the top and columns at the left kept in view while the rest scrolls. */
@@ -86,6 +86,8 @@ export interface Sheet {
 }
 export interface XlsxBook {
   sheets: Sheet[];
+  /** The names kept, with `names`; others are replaced in formulas by what they stand for. */
+  names?: DefinedName[];
 }
 
 const utf8 = new TextDecoder();
@@ -216,6 +218,8 @@ export interface ReadOptions {
   filter?: boolean;
   /** Show dates as ISO text (default) or as Excel serial numbers. */
   dates?: "iso" | "serial";
+  /** Keep defined names in formulas (with `formulas`), and return them. */
+  names?: boolean;
   /** Also return each cell's formula (shared formulas expanded to every cell). */
   formulas?: boolean;
   /** Also return the sheets' column widths. */
@@ -233,14 +237,20 @@ export interface ReadOptions {
 }
 
 /** The workbook's defined names, for `inlineNames`. */
-function definedNames(wbRoot: XNode): Map<string, string> {
+function definedNames(wbRoot: XNode): { texts: Map<string, string>; labels: Map<string, string> } {
   const texts = new Map<string, string>();
+  const labels = new Map<string, string>();
   for (const d of children(first(wbRoot, "definedNames"), "definedName")) {
     const name = d.attrs.name ?? "";
     const text = d.children.filter((x) => typeof x === "string").join("").trim();
-    if (name && text && !/^_xlnm\./i.test(name)) texts.set(`${d.attrs.localSheetId ?? ""}|${name.toLowerCase()}`, text);
+    if (!name || !text || /^_xlnm\./i.test(name)) continue;
+    const key = `${d.attrs.localSheetId ?? ""}|${name.toLowerCase()}`;
+    texts.set(key, text);
+    // Hidden names and those for macros can't be listed.
+    if (!/^(1|true)$/i.test(d.attrs.hidden ?? "") && !/^(1|true)$/i.test(d.attrs.function ?? "")) labels.set(key, name);
+    else labels.delete(key);
   }
-  return texts;
+  return { texts, labels };
 }
 
 export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
@@ -384,7 +394,9 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     }
   }
 
-  const inline = o.formulas ? inlineNames(definedNames(wbRoot)) : null;
+  const defined = o.formulas ? definedNames(wbRoot) : null;
+  const kept = defined && o.names ? keptNames(defined.texts, defined.labels, children(first(wbRoot, "sheets"), "sheet").map((s) => s.attrs.name ?? "")) : [];
+  const inline = defined ? inlineNames(defined.texts) : null;
   let cells = 0;
   const sheets: Sheet[] = [];
   for (const [sheetIndex, s] of children(first(wbRoot, "sheets"), "sheet").entries()) {
@@ -619,7 +631,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format");
-  return { sheets };
+  return { sheets, ...(kept.length ? { names: kept } : {}) };
 }
 
 /* ---------- writing ---------- */
@@ -639,6 +651,8 @@ function notesXml(notes: { r: number; c: number; note: string }[], sheet: number
 }
 
 export interface WriteXlsxOptions {
+  /** Defined names, with formulas as the file has them. */
+  names?: DefinedName[];
   /** Store number-looking cells as numbers (leading zeros and very long digit strings stay text). */
   numbers: boolean;
   /** Bold, frozen first row. */
@@ -910,6 +924,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length ? '<sheetPr filterMode="1"/>' : ""}${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s))) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${legacyDrawing}</worksheet>`;
   });
   // Excel also names each filter's table.
+  const definedXml = (o.names ?? []).map((x) => `<definedName name="${esc(x.name)}">${esc(clean(x.formula.slice(1)))}</definedName>`).join("");
   const filterNames = sheets
     .map((s, i) => (s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${esc(`'${names[i]!.replace(/'/g, "''")}'!${rangeRef(s.filter.range).replace(/([A-Z]+)(\d+)/g, "$$$1$$$2")}`)}</definedName>` : ""))
     .join("");
@@ -920,7 +935,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets>${filterNames ? `<definedNames>${filterNames}</definedNames>` : ""}${anyFormula ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : ""}</workbook>`,
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets>${filterNames || definedXml ? `<definedNames>${filterNames}${definedXml}</definedNames>` : ""}${anyFormula ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : ""}</workbook>`,
     "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${sheets.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`,
     "xl/styles.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

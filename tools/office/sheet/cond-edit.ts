@@ -71,9 +71,9 @@ export function parseRanges(text: string): MergedRange[] | null {
   return out.length && out.length <= 1000 ? out : null;
 }
 
-const works = (f: string) => {
+const works = (f: string, names?: ReadonlySet<string>) => {
   try {
-    return !usesNames(parseFormula(f));
+    return !usesNames(parseFormula(f), names);
   } catch {
     return false;
   }
@@ -81,16 +81,20 @@ const works = (f: string) => {
 
 /** A typed value as a rule's formula: a number, a date, text, or a formula as it is; null when it can't be used. */
 export function valueFormula(text: string): string | null {
+  return formulaReader()(text);
+}
+/** The same, taking formulas with the workbook's names (in capitals). */
+export const formulaReader = (names?: ReadonlySet<string>) => (text: string): string | null => {
   const t = text.trim();
   if (t === "") return null;
-  if (t.startsWith("=")) return t.length > 1 && works(t) ? t : null;
+  if (t.startsWith("=")) return t.length > 1 && works(t, names) ? t : null;
   const n = asNumber(/^-?\d+,\d+$/.test(t) ? t.replace(",", ".") : t);
   if (n !== null) return `=${n}`;
   const d = isoToSerial(t);
   if (d) return `=${d.serial}`;
   if (/^(true|false)$/i.test(t)) return `=${t.toUpperCase()}`;
   return t.length > 255 ? null : `=${quote(t)}`;
-}
+};
 export function valueText(f: string): string {
   const t = /^="((?:[^"]|"")*)"$/.exec(f);
   if (t) return t[1]!.replace(/""/g, '"');
@@ -98,7 +102,7 @@ export function valueText(f: string): string {
 }
 
 /** A rule from the panel's fields; `from` is the rule being changed. */
-export function ruleOf(d: CondDraft, from?: CondRule): CondRule | CondProblem {
+export function ruleOf(d: CondDraft, from?: CondRule, names?: ReadonlySet<string>): CondRule | CondProblem {
   const ranges = parseRanges(d.range);
   if (!ranges) return "range";
   const c = d.condition;
@@ -149,10 +153,10 @@ export function ruleOf(d: CondDraft, from?: CondRule): CondRule | CondProblem {
     }
     case "formula": {
       const f = d.a.trim().replace(/^=?/, "=");
-      return f.length > 1 && works(f) ? { ...styled, type: "expression", formulas: [f] } : "formula";
+      return f.length > 1 && works(f, names) ? { ...styled, type: "expression", formulas: [f] } : "formula";
     }
     default: {
-      const formulas = [d.a, ...(valuesOf(c) === 2 ? [d.b] : [])].map(valueFormula);
+      const formulas = [d.a, ...(valuesOf(c) === 2 ? [d.b] : [])].map(formulaReader(names));
       if (!formulas.every((f) => f !== null)) return [d.a, d.b].some((x) => x.trim().startsWith("=")) ? "formula" : "value";
       return { ...styled, type: "cellIs", attrs: { operator: c }, formulas };
     }

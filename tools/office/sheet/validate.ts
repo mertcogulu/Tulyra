@@ -2,9 +2,9 @@
 import { anchorOf } from "../conditional";
 import type { MergedRange } from "../merges";
 import type { Validation } from "../validation";
-import { valueFormula, valueText } from "./cond-edit";
+import { formulaReader, valueText } from "./cond-edit";
 import { outside } from "./copy";
-import { isError, parseFormula, shiftFormula, type Node } from "./formula";
+import { isError, shiftFormula, type Node } from "./formula";
 import { Calculator, fileText, isFormula, normalizeInput, setCells, type EditBook, type EditSheet } from "./model";
 
 /** The most items looked at, and offered in a cell's list. */
@@ -25,12 +25,8 @@ function formulaFor(v: Validation, i: number, row: number, col: number): string 
 export function listItems(book: EditBook, calc: Calculator, sheet: number, row: number, col: number, max = MAX_ITEMS): string[] | null {
   const v = validationAt(book.sheets[sheet], row, col);
   if (v?.type !== "list") return null;
-  let node: Node | null;
-  try {
-    node = parseFormula(formulaFor(v, 0, row, col));
-  } catch {
-    return null;
-  }
+  let node: Node | null = calc.node(formulaFor(v, 0, row, col));
+  if (!node) return null;
   if (node.t === "str") return node.v.split(",").map((s) => normalizeInput(s.trim())).filter((s) => s !== "").slice(0, max);
   node = calc.cells(sheet, row, col, node);
   if (node?.t !== "ref" && node?.t !== "range") return null;
@@ -154,8 +150,9 @@ function serialText(t: string, type: "date" | "time"): string {
   return type === "time" ? iso.slice(11, 19) : Number.isInteger(n) ? iso.slice(0, 10) : iso.slice(0, 19).replace("T", " ");
 }
 
-/** A rule from the panel's fields, its formulas written for the selection's first cell; `from` is the one the cell had. */
-export function entryRule(d: EntryDraft, from?: Validation): Omit<Validation, "ranges"> | EntryProblem {
+/** A rule from the panel's fields, its formulas written for the selection's first cell; `from` is the one the cell had, `names` the workbook's in capitals. */
+export function entryRule(d: EntryDraft, from?: Validation, names?: ReadonlySet<string>): Omit<Validation, "ranges"> | EntryProblem {
+  const valueFormula = formulaReader(names);
   const [error, prompt] = [d.error.trim().slice(0, 255), d.prompt.trim().slice(0, 255)];
   // What the panel has no fields for stays as it came.
   const base = {

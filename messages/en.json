@@ -22744,6 +22744,10 @@
           "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, or set one or two conditions such as contains or greater than. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values and conditions in XLSX and ODS files are read and saved. Filters by colour or for the top values are not kept: the rows they hid stay hidden. XLS and CSV files are saved without the filter."
         },
         {
+          "q": "Can I give cells a name?",
+          "a": "Yes. Select them and type a name in the box left of the formula bar, or choose Names. Then use it in formulas, as in =SUM(Sales), in lists of entries (=Cities) and in rules, on any sheet; a name can also stand for a value such as a tax rate. Names follow their cells when rows and columns are inserted or deleted, and are saved in XLSX and ODS files."
+        },
+        {
           "q": "Can I find and replace?",
           "a": "Yes. Choose Find, or press Ctrl+F (Cmd+F on a Mac) in the grid; Ctrl+H opens it with Replace. It searches what is typed in the cells of the sheet you are on, formulas included, row by row; Enter goes to the next match and Shift+Enter to the previous one. Replace all is one step of undo."
         },
@@ -22757,7 +22761,7 @@
         },
         {
           "q": "What if a file uses a function the editor doesn't know?",
-          "a": "The cell keeps its formula and shows the value the file was saved with, and the status line names the function. The formula is saved unchanged, so Excel calculates it again. Names defined in an XLSX or ODS file are replaced by the cells they stand for. A formula the editor can't read, such as one for an Excel table or another file, is saved as its last value, and so is an array formula that fills several cells."
+          "a": "The cell keeps its formula and shows the value the file was saved with, and the status line names the function. The formula is saved unchanged, so Excel calculates it again. Names defined in the file are kept, except those of a single sheet and a few others, which are replaced by the cells they stand for. A formula the editor can't read, such as one for an Excel table or another file, is saved as its last value, and so is an array formula that fills several cells."
         },
         {
           "q": "Is my work saved if I close the page?",
@@ -23160,7 +23164,18 @@
         "fl_greaterThanOrEqual": "is greater than or equal to",
         "fl_lessThan": "is less than",
         "fl_lessThanOrEqual": "is less than or equal to",
-        "filterTooMany": "This column has more than {count} different values, and rows with the others would be hidden: filter by a condition instead."
+        "filterTooMany": "This column has more than {count} different values, and rows with the others would be hidden: filter by a condition instead.",
+        "names": "Names",
+        "namesTitle": "Names for cells and values",
+        "nameField": "Name",
+        "nameCells": "Cells or value",
+        "nameSave": "Save name",
+        "nameRemove": "Remove the name {name}",
+        "nameClose": "Close names",
+        "nameNone": "No names yet. Give the selected cells one and use it in formulas, as in =SUM(Sales).",
+        "nameBad": "A name starts with a letter or _, has no spaces, and can’t look like a cell such as A1.",
+        "nameCellsBad": "Enter cells such as A1:B9, a value, or a formula without other names.",
+        "nameNote": "Names are kept only in .xlsx and .ods files; this format gets the values."
       }
     },
     "presentation-editor": {

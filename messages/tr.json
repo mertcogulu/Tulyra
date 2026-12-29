@@ -22744,6 +22744,10 @@
           "a": "Evet. Başlık satırı olan bir tablodan hücre seçip Süz'e basın: bir sütunda gösterilecek değerleri işaretleyin ya da içerir, büyüktür gibi bir veya iki koşul koyun. Birden çok sütun birlikte süzebilir. Satırlar süzülüyken silme, kopyalama, biçimlendirme ve doldurma, Excel'deki gibi gizli satırlara dokunmaz; bir hücre bloğu yapıştırmak ise onların üzerine de yazar. Hücreleri değiştirdikten sonra Yeniden uygula'yı kullanın. XLSX ve ODS dosyalarındaki değer ve koşul süzgeçleri okunur ve kaydedilir. Renge veya en yüksek değerlere göre süzgeçler korunmaz: gizledikleri satırlar gizli kalır. XLS ve CSV dosyaları süzgeç olmadan kaydedilir."
         },
         {
+          "q": "Hücrelere ad verebilir miyim?",
+          "a": "Evet. Hücreleri seçip formül çubuğunun solundaki kutuya bir ad yazın ya da Adlar düğmesini kullanın. Ardından adı her sayfada formüllerde (=SUM(Satislar)), açılır listelerde (=Sehirler) ve kurallarda kullanabilirsiniz; ad, vergi oranı gibi bir değeri de gösterebilir. Satır ve sütun eklendiğinde ya da silindiğinde adlar hücrelerini izler; XLSX ve ODS dosyalarına kaydedilir."
+        },
+        {
           "q": "Bul ve değiştir var mı?",
           "a": "Evet. Bul'u seçin ya da tabloda Ctrl+F'ye (Mac'te Cmd+F) basın; Ctrl+H onu Değiştir ile açar. Bulunduğunuz sayfanın hücrelerine yazılanı, formüller dahil, satır satır arar; Enter sonraki eşleşmeye, Shift+Enter öncekine gider. Tümünü değiştir tek bir geri alma adımıdır."
         },
@@ -22757,7 +22761,7 @@
         },
         {
           "q": "Dosya düzenleyicinin bilmediği bir işlev kullanıyorsa?",
-          "a": "Hücre formülünü korur ve dosyanın kaydedildiği değeri gösterir; durum satırı işlevin adını söyler. Formül değiştirilmeden kaydedilir, böylece Excel onu yeniden hesaplar. XLSX veya ODS dosyasında tanımlanmış adların yerine gösterdikleri hücreler yazılır. Düzenleyicinin okuyamadığı formüller (örneğin bir Excel tablosuna veya başka bir dosyaya ait olanlar) ve birden çok hücreyi dolduran dizi formülleri son değerleriyle kaydedilir."
+          "a": "Hücre formülünü korur ve dosyanın kaydedildiği değeri gösterir; durum satırı işlevin adını söyler. Formül değiştirilmeden kaydedilir, böylece Excel onu yeniden hesaplar. Dosyada tanımlanmış adlar korunur; yalnızca tek bir sayfaya ait olanların ve birkaç başka türün yerine gösterdikleri hücreler yazılır. Düzenleyicinin okuyamadığı formüller (örneğin bir Excel tablosuna veya başka bir dosyaya ait olanlar) ve birden çok hücreyi dolduran dizi formülleri son değerleriyle kaydedilir."
         },
         {
           "q": "Sayfayı kapatırsam çalışmam kaydedilir mi?",
@@ -23160,7 +23164,18 @@
         "fl_greaterThanOrEqual": "büyük veya eşittir",
         "fl_lessThan": "küçüktür",
         "fl_lessThanOrEqual": "küçük veya eşittir",
-        "filterTooMany": "Bu sütunda {count} değerden fazlası var ve diğerlerinin satırları gizlenir: bunun yerine koşulla süzün."
+        "filterTooMany": "Bu sütunda {count} değerden fazlası var ve diğerlerinin satırları gizlenir: bunun yerine koşulla süzün.",
+        "names": "Adlar",
+        "namesTitle": "Hücreler ve değerler için adlar",
+        "nameField": "Ad",
+        "nameCells": "Hücreler ya da değer",
+        "nameSave": "Adı kaydet",
+        "nameRemove": "{name} adını kaldır",
+        "nameClose": "Adları kapat",
+        "nameNone": "Henüz ad yok. Seçili hücrelere bir ad verin ve formüllerde kullanın: =SUM(Satislar) gibi.",
+        "nameBad": "Ad bir harfle ya da _ ile başlar, boşluk içermez ve A1 gibi bir hücreye benzeyemez.",
+        "nameCellsBad": "A1:B9 gibi hücreler, bir değer ya da başka ad içermeyen bir formül girin.",
+        "nameNote": "Adlar yalnızca .xlsx ve .ods dosyalarında korunur; bu biçime değerler kaydedilir."
       }
     },
     "presentation-editor": {

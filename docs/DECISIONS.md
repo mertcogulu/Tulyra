@@ -4038,3 +4038,14 @@ The spreadsheet editor calculates these four, 168 functions in all.
   that looks one up in text keeps its saved value, with the note that says so.
 - HYPERLINK shows its text; it can't be clicked.
 - **Left out:** ranges put together with a function, such as A1:INDEX(A:A,5).
+
+## D-219 — Defined names in the spreadsheet editor (2026-12-29)
+Names are kept, calculated, edited and saved in XLSX and ODS files, instead of being replaced when a file is opened
+(D-197). They work in formulas, conditional formatting, lists of entries and INDIRECT.
+
+- A name is typed in the box left of the formula bar, as in Excel, or in the Names panel. It stands for cells, a value
+  or a formula; its references are always fixed ($) and name their sheet.
+- **Still replaced on opening:** names of a single sheet or hidden ones, those with references that move, those that use
+  other names or functions not known here, and all after the first 2,000. The converters replace all names, as before.
+- XLS and CSV files get values, and XLS rules what the names stand for. The page says so.
+- Checked by reading written files back; not opened in Excel or LibreOffice.

@@ -15,7 +15,7 @@ import { DEFAULT_ICONS } from "./icons";
 const LISTED = 100;
 const EMPTY: CondRule[] = [];
 
-export function ConditionalPanel({ ui, rules = EMPTY, selection, onChange, onClose }: { ui: Record<string, string>; rules?: CondRule[]; selection: string; onChange: (rules: CondRule[]) => void; onClose: () => void }) {
+export function ConditionalPanel({ ui, rules = EMPTY, names, selection, onChange, onClose }: { ui: Record<string, string>; rules?: CondRule[]; names?: ReadonlySet<string>; selection: string; onChange: (rules: CondRule[]) => void; onClose: () => void }) {
   const fresh = (): CondDraft => ({ range: selection, condition: "greaterThan", a: "", b: "", look: "red" });
   const [draft, setDraft] = useState<CondDraft>(fresh);
   // The rule being changed, itself: the list may change under the panel (undo).
@@ -59,7 +59,7 @@ export function ConditionalPanel({ ui, rules = EMPTY, selection, onChange, onClo
     setDraft(fresh());
   };
   const save = () => {
-    const rule = ruleOf(draft, from);
+    const rule = ruleOf(draft, from, names);
     if (typeof rule === "string") return setProblem(rule);
     // A new rule comes first, as in Excel.
     onChange(from ? rules.map((r, i) => (i === at ? rule : r)) : [rule, ...rules]);

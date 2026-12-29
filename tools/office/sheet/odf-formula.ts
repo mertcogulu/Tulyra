@@ -99,3 +99,12 @@ export function odfNameText(range: string | undefined, expression: string | unde
   // A place above or left of the base cell can't be written for A1.
   return moved.includes("#REF!") && !text.includes("#REF!") ? null : moved.slice(1);
 }
+
+/** A defined name as the file has it: a range of cells, or an expression. */
+export function odfNameXml({ name, formula }: { name: string; formula: string }, sheet: string, esc: (s: string) => string): string {
+  const text = toOdf(formula);
+  const base = /\[([\s\S]*)\]/.exec(toOdf(`=${spanText({ sheet, from: { row: 0, col: 0, absRow: true, absCol: true } })}`))![1]!;
+  const cells = /^of:=\[([^[\]]*\.\$[A-Z]+\$\d+(?::\.\$[A-Z]+\$\d+)?)\]$/.exec(text);
+  const start = `table:name="${esc(name)}" table:base-cell-address="${esc(base)}"`;
+  return cells ? `<table:named-range ${start} table:cell-range-address="${esc(cells[1]!)}"/>` : `<table:named-expression ${start} table:expression="${esc(text)}"/>`;
+}

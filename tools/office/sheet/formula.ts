@@ -669,6 +669,8 @@ export interface EvalContext {
   now?: () => number;
   /** The cell being worked out (for ROW and COLUMN without a reference). */
   at?: { row: number; col: number };
+  /** What a defined name stands for, for INDIRECT. */
+  nameOf?: (name: string) => Node | null;
   /** Called when INDIRECT is given what may be a defined name, which isn't known here. */
   named?: () => void;
   /** What calculating with arrays may still cost, in cells and characters, for all formulas together. */
@@ -865,7 +867,11 @@ function namedCells(src: string, a1: boolean, ctx: EvalContext): Node {
   try {
     const node = parseFormula(`=${dotted ? `${dotted[1]!.startsWith("'") ? dotted[1]! : sheetPrefix(dotted[1]!).slice(0, -1)}!${dotted[2]!}` : src}`);
     if (node.t === "ref" || node.t === "range") return node;
-    if (node.t === "name") ctx.named?.();
+    if (node.t === "name") {
+      const known = ctx.nameOf?.(src);
+      if (known?.t === "ref" || known?.t === "range") return known;
+      if (!known) ctx.named?.();
+    }
   } catch {
     // Not a reference.
   }
@@ -1688,12 +1694,12 @@ export function evaluate(node: Node, ctx: EvalContext): Scalar {
   return one ?? 0;
 }
 
-/** Whether a parsed formula uses a defined name. */
-export function usesNames(node: Node): boolean {
-  if (node.t === "name") return true;
-  if (node.t === "call") return node.args.some(usesNames);
-  if (node.t === "neg" || node.t === "pct") return usesNames(node.a);
-  return node.t === "bin" && (usesNames(node.a) || usesNames(node.b));
+/** Whether a parsed formula uses a defined name, other than the known ones (in capitals). */
+export function usesNames(node: Node, known?: ReadonlySet<string>): boolean {
+  if (node.t === "name") return !known?.has(node.v);
+  if (node.t === "call") return node.args.some((a) => usesNames(a, known));
+  if (node.t === "neg" || node.t === "pct") return usesNames(node.a, known);
+  return node.t === "bin" && (usesNames(node.a, known) || usesNames(node.b, known));
 }
 
 /** The formula text with defined names replaced: `f` gets each name and returns what stands for it, or null to keep it. */
