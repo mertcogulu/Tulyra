@@ -50,6 +50,8 @@ test.describe("Dedicated QR generators", () => {
   });
 
   test("E-mail, SMS and phone codes", async ({ page }) => {
+    // Three tools, each scanned back: over the default minute when the whole suite runs at once.
+    test.setTimeout(180_000);
     await page.goto("/en/tools/email-qr-generator/");
     await page.getByLabel("To", { exact: true }).fill("hello@example.com");
     await page.getByLabel("Subject (optional)").fill("Order 42");
