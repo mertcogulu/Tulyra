@@ -22537,6 +22537,10 @@
           "a": "Evet. Kaydetmeden önce kağıdı (A4, A5, Letter veya Legal), dikey ya da yatay yönü ve Word'ün normal, dar, orta veya geniş kenar boşluklarını seçin. Açtığınız dosya, bunlardan biri olmasa bile kendi kağıdını ve kenar boşluklarını korur. Bunlar DOCX ve ODT dosyalarına kaydedilir; kaydedilen HTML dosyası bu kağıda bu kenar boşluklarıyla yazdırılır. Ekrandaki sayfanın genişliği değişmez."
         },
         {
+          "q": "Belgeyi PDF olarak kaydedebilir miyim?",
+          "a": "Evet. Yazdır veya PDF kaydet'i seçin (ya da sayfada Ctrl+P'ye basın), sonra yazıcı olarak “PDF olarak kaydet”i seçin. PDF'yi tarayıcınız, kaydetmek için seçilen kağıda ve kenar boşluklarıyla, her sayfa sonunda yeni bir sayfa başlatarak oluşturur. Hiçbir şey yüklenmez."
+        },
+        {
           "q": "Açtığım dosyalardan neler korunur?",
           "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları ve PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst ve alt bilgiler, dipnotlar, yorumlar, izlenen değişiklikler ve metin kutuları gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır."
         },
@@ -22637,7 +22641,7 @@
         "tableInsert": "Ekle",
         "editor": "Belge",
         "stats": "{words} kelime · {characters} karakter",
-        "keys": "Ctrl+B, Ctrl+I ve Ctrl+U metni biçimlendirir, Ctrl+K bağlantı ekler, Ctrl+F bulur ve Ctrl+H değiştirir, Ctrl+Enter yeni sayfa başlatır, Ctrl+Z geri alır, Tab liste öğesini girintiler. Resimler sayfaya yapıştırılabilir veya sürüklenebilir.",
+        "keys": "Ctrl+B, Ctrl+I ve Ctrl+U metni biçimlendirir, Ctrl+K bağlantı ekler, Ctrl+F bulur ve Ctrl+H değiştirir, Ctrl+Enter yeni sayfa başlatır, Ctrl+P yazdırır, Ctrl+Z geri alır, Tab liste öğesini girintiler. Resimler sayfaya yapıştırılabilir veya sürüklenebilir.",
         "docTitle": "Belge başlığı (isteğe bağlı)",
         "saveAs": "Farklı kaydet",
         "fmtDocx": "Word belgesi (.docx)",
@@ -22665,6 +22669,8 @@
         "fontDocument": "Belge yazı tipi ({font})",
         "points": "{size} pt",
         "download": "İndir",
+        "print": "Yazdır veya PDF kaydet",
+        "printNote": "Belgeyi tek başına, yukarıdaki kağıda ve kenar boşluklarıyla yazdırır. PDF için yazıcı olarak “PDF olarak kaydet”i seçin.",
         "note": "Sayfa, dosyanın içereceğini gösterir: metnin yazı tipleri ve boyutları; üst ve alt bilgiler, dipnotlar ve yorumlar olmadan.",
         "defaultName": "belge"
       }
@@ -22949,6 +22955,10 @@
           "a": "PowerPoint (.pptx) ve OpenDocument (.odp): PowerPoint, Keynote, LibreOffice Impress ve Google Slaytlar açar."
         },
         {
+          "q": "Slaytları PDF olarak kaydedebilir miyim?",
+          "a": "Evet. Yazdır veya PDF kaydet'i seçin (ya da Ctrl+P'ye basın), sonra yazıcı olarak “PDF olarak kaydet”i seçin. Gösterideki her slayt, slayt boyutunda bir sayfa olur; gizli slaytlar dışarıda kalır. Slaytlar resim olarak çizildiği için PDF'deki metin seçilemez ve aranamaz. Hiçbir şey yüklenmez."
+        },
+        {
           "q": "Tablolardaki metni düzenleyebilir miyim?",
           "a": "Evet. Bir tabloyu seçmek için tıklayın, ardından yazmak için bir hücreye tıklayın; Sekme ve Shift+Sekme sonraki veya önceki hücreye geçer, metin araçları seçili hücrede çalışır. Tablo araçlarıyla seçili hücrenin üstüne, altına veya yanına satır ve sütun eklenir ve kaldırılır; birleştirilmiş hücreler bozulmaz. Seçili hücre sağındaki veya altındaki hücrelerle birleştirilebilir, yeniden bölünebilir ve renklendirilebilir. Yeni tablolar araç çubuğundan eklenir. Tablolar ayrıca taşınabilir, boyutlandırılabilir, öne veya arkaya alınabilir ve silinebilir."
         },
@@ -23024,13 +23034,16 @@
         "promptText": "Metin eklemek için tıklayın",
         "editText": "Slayt metni",
         "cellText": "Tablo hücresi, {row}. satır, {col}. sütun",
-        "keys": "Bir şekli seçmek için tıklayın, yazmak için yeniden tıklayın (tabloda hücreye tıklayın; Sekme sonrakine geçer); taşımak için sürükleyin, boyutlandırmak için bir tutamacı sürükleyin (Shift şeklin oranlarını korur). Ok tuşları kaydırır, Delete siler, Ctrl+D çoğaltır, Ctrl+Z geri alır; resimler yapıştırılabilir.",
+        "keys": "Bir şekli seçmek için tıklayın, yazmak için yeniden tıklayın (tabloda hücreye tıklayın; Sekme sonrakine geçer); taşımak için sürükleyin, boyutlandırmak için bir tutamacı sürükleyin (Shift şeklin oranlarını korur). Ok tuşları kaydırır, Delete siler, Ctrl+D çoğaltır, Ctrl+Z geri alır, Ctrl+P yazdırır; resimler yapıştırılabilir.",
         "notes": "Konuşmacı notları",
         "docTitle": "Sunu başlığı (isteğe bağlı)",
         "saveAs": "Farklı kaydet",
         "fmtPptx": "PowerPoint (.pptx)",
         "fmtOdp": "OpenDocument sunusu (.odp)",
         "download": "İndir",
+        "print": "Yazdır veya PDF kaydet",
+        "printPreparing": "Slaytlar hazırlanıyor…",
+        "printNote": "Gösteride yer alan her slaytı (gizli olanlar dışarıda kalır) slayt boyutunda bir sayfaya resim olarak yazdırır. PDF için yazıcı olarak “PDF olarak kaydet”i seçin.",
         "note": "Açılan dosyalardaki animasyonlar, geçişler, grafikler, video ve ses korunmaz; boş metin kutuları kaydedilirken dışarıda bırakılır.",
         "defaultName": "sunu"
       }

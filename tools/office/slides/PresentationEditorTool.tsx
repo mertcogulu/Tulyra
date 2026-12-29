@@ -30,6 +30,7 @@ import {
   Minus,
   PaintBucket,
   Plus,
+  Printer,
   Redo2,
   Rows2,
   SendToBack,
@@ -44,6 +45,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { useI18n } from "@/components/layout/I18nProvider";
 import { FileDropzone } from "@/components/tool-ui/FileDropzone";
 import { takeHandedOffFiles } from "@/lib/artifacts/handoff";
@@ -132,6 +134,8 @@ function textMeasure(): Measure {
 
 const HISTORY = 100;
 const THUMB_W = 136;
+/** Width in pixels slides are drawn at for printing (about 180 dpi on a 13.33-inch slide). */
+const PRINT_W = 2400;
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const HANDLE_POS: Record<Handle, [number, number]> = { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] };
 const MIME: Record<SaveFormat, string> = {
@@ -241,7 +245,8 @@ function CellEditor({ editRef, box, table, scale, background, label, lang, onCom
           e.preventDefault();
           onTab(e.shiftKey ? -1 : 1);
         }
-        e.stopPropagation();
+        // Ctrl+P goes on to the editor, which prints the slides instead of the whole page.
+        if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p")) e.stopPropagation();
       }}
       data-testid="slides-text-editor"
     />
@@ -268,6 +273,10 @@ export function PresentationEditorTool({ slug, input, messages }: ToolUiProps<Fi
   const [dirty, setDirty] = useState(false);
   const [saveFormat, setSaveFormat] = useState<SaveFormat>("pptx");
   const [pics] = useState<Pictures>(() => new Map());
+  // Printing: pictures of the slides, attached to <body> as the only thing printed until printing ends.
+  const [printCopy, setPrintCopy] = useState<{ urls: string[]; w: number; h: number } | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const printRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const editRef = useRef<HTMLDivElement>(null);
@@ -589,7 +598,57 @@ export function PresentationEditorTool({ slug, input, messages }: ToolUiProps<Fi
       setSelected(slide.shapes.length);
     }
   };
+  /**
+   * Prints each slide shown in the show (hidden ones are left out) as a picture filling a page of the
+   * slide's own size, so "Save as PDF" in the print dialog makes a PDF of the slides.
+   */
+  async function printSlides() {
+    if (preparing) return;
+    const edited = fromEditor();
+    commitEdit();
+    const all = edited && edited !== slide.shapes[selected] ? replaceSlide(deck, slideIndex, replaceShape(slide, selected, edited)).slides : deck.slides;
+    const shown = all.filter((s) => !s.hidden).map(visibleShapes);
+    if (!shown.length) return;
+    setPreparing(true);
+    const urls: string[] = [];
+    try {
+      const pres = deck as unknown as Presentation;
+      for (const s of shown) {
+        await decodePictures(pres, slidePictures(s), pics);
+        const c = document.createElement("canvas");
+        c.width = PRINT_W;
+        c.height = Math.max(1, Math.round((PRINT_W * deck.height) / deck.width));
+        const ctx = c.getContext("2d");
+        if (ctx) drawSlide(ctx, pres, s, PRINT_W, pics, font);
+        const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, "image/png"));
+        c.width = 0;
+        c.height = 0;
+        if (blob) urls.push(URL.createObjectURL(blob));
+      }
+    } finally {
+      setPreparing(false);
+    }
+    printCopy?.urls.forEach((u) => URL.revokeObjectURL(u));
+    // EMU to millimetres.
+    flushSync(() => setPrintCopy({ urls, w: deck.width / 36_000, h: deck.height / 36_000 }));
+    await Promise.all([...(printRef.current?.querySelectorAll("img") ?? [])].map((img) => img.decode().catch(() => undefined)));
+    window.addEventListener(
+      "afterprint",
+      () => {
+        urls.forEach((u) => URL.revokeObjectURL(u));
+        setPrintCopy((c) => (c?.urls === urls ? null : c));
+      },
+      { once: true },
+    );
+    window.print();
+  }
+
   const onRootKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p" && !(e.target as HTMLElement).closest("input, textarea, select")) {
+      e.preventDefault();
+      void printSlides();
+      return;
+    }
     if (editing || !(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest("input, textarea, select")) return;
     const k = e.key.toLowerCase();
     if (k === "z" && !e.shiftKey) {
@@ -1030,7 +1089,7 @@ export function PresentationEditorTool({ slug, input, messages }: ToolUiProps<Fi
                               commitEdit();
                               (e.currentTarget.parentElement as HTMLElement).focus();
                             }
-                            e.stopPropagation();
+                            if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p")) e.stopPropagation();
                           }}
                           data-testid="slides-text-editor"
                         />
@@ -1102,10 +1161,28 @@ export function PresentationEditorTool({ slug, input, messages }: ToolUiProps<Fi
             </select>
           </label>
         </div>
-        <button type="button" className="btn btn-primary min-h-11 px-4" onClick={download} data-testid="download-link">
-          <Download size={18} aria-hidden="true" /> {ui.download}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-primary min-h-11 px-4" onClick={download} data-testid="download-link">
+            <Download size={18} aria-hidden="true" /> {ui.download}
+          </button>
+          <button type="button" className="btn btn-secondary min-h-11 px-4" onClick={() => void printSlides()} disabled={preparing} aria-busy={preparing} data-testid="slides-print">
+            <Printer size={18} aria-hidden="true" /> {preparing ? ui.printPreparing : ui.print}
+          </button>
+        </div>
         <p className="text-muted text-xs">{ui.note}</p>
+        <p className="text-muted text-xs">{ui.printNote}</p>
+        {printCopy &&
+          createPortal(
+            <div data-print-root="" ref={printRef} data-testid="slides-print-copy">
+              <style>{`@page{size:${printCopy.w.toFixed(1)}mm ${printCopy.h.toFixed(1)}mm;margin:0}`}</style>
+              {printCopy.urls.map((u, i) => (
+                // A hair under the page's height, so rounding never pushes a slide onto a page of its own.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={u} src={u} alt="" className="slide-print" style={{ width: `${printCopy.w.toFixed(1)}mm`, height: `${(printCopy.h - 0.5).toFixed(1)}mm`, objectFit: "contain", breakAfter: i < printCopy.urls.length - 1 ? "page" : "auto" }} />
+              ))}
+            </div>,
+            document.body,
+          )}
       </div>
     </div>
   );

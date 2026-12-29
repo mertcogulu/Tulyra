@@ -24,6 +24,7 @@ import {
   Link2,
   List,
   ListOrdered,
+  Printer,
   Redo2,
   RemoveFormatting,
   Search,
@@ -36,6 +37,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
+import { createPortal, flushSync } from "react-dom";
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
 import { FileDropzone } from "@/components/tool-ui/FileDropzone";
@@ -101,6 +103,8 @@ interface Formats {
 
 const FONTS = ["Calibri", "Arial", "Times New Roman", "Georgia", "Verdana", "Courier New"];
 const SIZES = [10, 11, 12, 14];
+/** The @page rule of a document's paper and margins, for saved HTML and printing. */
+const pageRule = (p: PageSetup) => `@page{size:${mm(p.width)}mm ${mm(p.height)}mm;margin:${mm(p.top)}mm ${mm(p.right)}mm ${mm(p.bottom)}mm ${mm(p.left)}mm}`;
 const PAPER_NAMES: Record<PaperName, string> = { a4: "A4", a5: "A5", letter: "Letter", legal: "Legal" };
 const MIME: Record<SaveFormat, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -227,6 +231,9 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
   const [size, setSize] = useState(11);
   // Paper and margins: A4 with normal margins, or an opened file's own.
   const [page, setPage] = useState<PageSetup>(DEFAULT_PAGE);
+  // A copy of the document to print, attached to <body> as the only thing printed until printing ends.
+  const [printHtml, setPrintHtml] = useState<string | null>(null);
+  const printRef = useRef<HTMLDivElement>(null);
   const [dirty, setDirty] = useState(false);
   const lang = { tr: "tr-TR", ru: "ru-RU" }[locale as string] ?? "en-US";
 
@@ -572,6 +579,17 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
       else if (text) run("insertText", text);
     }
   };
+  // Printing makes the copy from the same model as a saved file, so it shows what a file would hold.
+  // It is in the page before the print dialog opens, and goes when printing ends.
+  const printDocument = async () => {
+    const model = editorHtmlToModel(editorRef.current!.innerHTML);
+    const html = blocksToEditorHtml(model.blocks, (p) => model.media.get(p) ?? null);
+    flushSync(() => setPrintHtml(html));
+    await Promise.all([...(printRef.current?.querySelectorAll("img") ?? [])].map((img) => img.decode().catch(() => undefined)));
+    window.addEventListener("afterprint", () => setPrintHtml(null), { once: true });
+    window.print();
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "k") {
@@ -583,6 +601,9 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     } else if (mod && !e.altKey && !e.shiftKey && e.key === "Enter") {
       e.preventDefault();
       insertPageBreak();
+    } else if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p") {
+      e.preventDefault();
+      void printDocument();
     } else if (e.key === "Tab" && (formats.insertOrderedList || formats.insertUnorderedList)) {
       e.preventDefault();
       run(e.shiftKey ? "outdent" : "indent");
@@ -647,7 +668,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     else if (saveFormat === "txt") data = docxToText({ title: docTitle ?? "", blocks: model.blocks, media: [], read: () => null }, { listMarkers: true });
     else {
       const body = blocksToEditorHtml(model.blocks, (p) => model.media.get(p) ?? null);
-      data = `<!DOCTYPE html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(docTitle ?? base)}</title>\n<style>body{font-family:${font.includes(" ") ? `"${font}"` : font},sans-serif;font-size:${size}pt;line-height:1.5;max-width:46rem;margin:2rem auto;padding:0 1rem}img{max-width:100%;height:auto}table{border-collapse:collapse}td{border:1px solid #999;padding:.3rem .5rem;vertical-align:top}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#444}pre{background:#f4f4f5;padding:.75rem;overflow:auto}hr{border:0;border-top:1px dashed #bbb;margin:1.5rem 0}@media print{body{max-width:none;margin:0;padding:0}hr{border:0;margin:0}}@page{size:${mm(page.width)}mm ${mm(page.height)}mm;margin:${mm(page.top)}mm ${mm(page.right)}mm ${mm(page.bottom)}mm ${mm(page.left)}mm}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+      data = `<!DOCTYPE html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(docTitle ?? base)}</title>\n<style>body{font-family:${font.includes(" ") ? `"${font}"` : font},sans-serif;font-size:${size}pt;line-height:1.5;max-width:46rem;margin:2rem auto;padding:0 1rem}img{max-width:100%;height:auto}table{border-collapse:collapse}td{border:1px solid #999;padding:.3rem .5rem;vertical-align:top}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#444}pre{background:#f4f4f5;padding:.75rem;overflow:auto}hr{border:0;border-top:1px dashed #bbb;margin:1.5rem 0}@media print{body{max-width:none;margin:0;padding:0}hr{border:0;margin:0}}${pageRule(page)}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
     }
     const blob = new Blob([typeof data === "string" ? data : (data as Uint8Array<ArrayBuffer>)], { type: typeof data === "string" ? `${MIME[saveFormat]};charset=utf-8` : MIME[saveFormat] });
     const url = URL.createObjectURL(blob);
@@ -1148,10 +1169,28 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
             </>
           )}
         </div>
-        <button type="button" className="btn btn-primary min-h-11 px-4" onClick={download} data-testid="download-link">
-          <Download size={18} aria-hidden="true" /> {ui.download}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-primary min-h-11 px-4" onClick={download} data-testid="download-link">
+            <Download size={18} aria-hidden="true" /> {ui.download}
+          </button>
+          <button type="button" className="btn btn-secondary min-h-11 px-4" onClick={() => void printDocument()} data-testid="doc-print">
+            <Printer size={18} aria-hidden="true" /> {ui.print}
+          </button>
+        </div>
         <p className="text-muted text-xs">{ui.note}</p>
+        <p className="text-muted text-xs">{ui.printNote}</p>
+        {printHtml !== null &&
+          createPortal(
+            <div data-print-root="" ref={printRef} data-testid="doc-print-copy">
+              <style>{pageRule(page)}</style>
+              <div
+                className="doc-editor doc-print"
+                style={{ fontFamily: `${font.includes(" ") ? `"${font}"` : font}, sans-serif`, fontSize: `${size}pt` }}
+                dangerouslySetInnerHTML={{ __html: printHtml }}
+              />
+            </div>,
+            document.body,
+          )}
       </div>
     </div>
   );
