@@ -4153,4 +4153,10 @@ The spreadsheet editor reads defined names and tab colours from XLS files (Excel
   can't hold are left out, formulas get what they stand for, and the editor says how many.
 - A list for entries on another sheet can now be kept through a name, which is how Excel 2003 takes one.
 - A tab gets the nearest colour of the file's 56; the exact colours newer Excels add are read.
-- The converters still write what names stand for. Written files were read back, not opened in Excel or LibreOffice.
+- The converters followed in D-230. Written files were read back, not opened in Excel or LibreOffice.
+
+## D-230 — Names kept by the spreadsheet converters (2026-12-29)
+The converters between XLSX, ODS and XLS keep defined names, with the formulas, lists and rules that use them, as the editor
+does. Before, formulas came out with what names stand for. Names follow sheets that get another name; those an XLS file can't
+hold are replaced by what they stand for, as names for one sheet or with moving references still are everywhere. Without formulas
+and formatting no names are written.

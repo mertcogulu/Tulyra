@@ -45,16 +45,16 @@ test.describe("XLS and XLSX", () => {
   });
 
   test("XLSX to XLS keeps the formulas the old format holds", async ({ page }) => {
-    const cell = (_: number, row: number, col: number) => (row === 1 && col < 2 ? { formula: ["SUM(A1:B1)", "IFERROR(A1,0)"][col]!, value: [5, 2][col]! } : null);
-    const xlsx = Buffer.from(writeXlsx([{ name: "S", rows: [["2", "3"], ["5", "2"]] }], { numbers: true, header: false, cell }));
+    const cell = (_: number, row: number, col: number) => (row === 1 && col < 2 ? { formula: ["SUM(Both)", "IFERROR(A1,0)"][col]!, value: [5, 2][col]! } : null);
+    const xlsx = Buffer.from(writeXlsx([{ name: "S", rows: [["2", "3"], ["5", "2"]] }], { numbers: true, header: false, cell, names: [{ name: "Both", formula: "=S!$A$1:$B$1" }] }));
     await page.goto("/en/tools/xlsx-to-xls/");
     await page.getByTestId("file-input").setInputFiles({ name: "sums.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: xlsx });
     await expect(page.getByTestId("ss-notes").locator("li")).toHaveText(["Formulas kept, with the results saved in the file: 1.", "Formula cells written as their last calculated values: 1."]);
-    const read = async () => readXls(new Uint8Array(readFileSync((await downloadResult(page, "sums.xls")).path)), { formulas: true }).sheets[0]!;
+    const read = async () => readXls(new Uint8Array(readFileSync((await downloadResult(page, "sums.xls")).path)), { formulas: true, names: true });
     const kept = await read();
-    expect([kept.rows, kept.formulas]).toEqual([[["2", "3"], ["5", "2"]], [[], ["=SUM(A1:B1)"]]]);
+    expect([kept.names, kept.sheets[0]!.rows, kept.sheets[0]!.formulas]).toEqual([[{ name: "Both", formula: "=S!$A$1:$B$1" }], [["2", "3"], ["5", "2"]], [[], ["=SUM(Both)"]]]);
     await page.getByTestId("ss-formulas").uncheck();
-    expect((await read()).formulas).toBeUndefined();
+    expect((await read()).sheets[0]!.formulas).toBeUndefined();
   });
 
   test("explains files it can't read", async ({ page }) => {

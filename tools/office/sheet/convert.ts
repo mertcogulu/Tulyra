@@ -7,9 +7,11 @@ import { mapReferences, needsArray, parseFormula, spanText, unknownFunctions, us
 import { fileFormula, typedFormula } from "./functions";
 import { mapRule } from "../conditional";
 import { fitsXls } from "../xls-conditional-write";
-import { formulaDates, readableRules } from "./model";
+import { formulaDates, nameSet, readableRules } from "./model";
+import { inlineNames, type DefinedName } from "./names";
 import { toOdf } from "./odf-formula";
 import { xlsTokens } from "../xls-formula-write";
+import { namesForXls } from "../xls-names";
 import { validationFitsXls } from "../xls-validation";
 
 export interface ConvertOptions {
@@ -20,10 +22,14 @@ export interface ConvertOptions {
   /** Make the first row bold; `freeze` also keeps it in view. */
   header: boolean;
   freeze: boolean;
+  /** The workbook's defined names, which its formulas and rules use. */
+  names?: DefinedName[];
 }
 
 export interface Converted {
   sheets: Sheet[];
+  /** The defined names to write with them. */
+  names: DefinedName[];
   /** For writeXlsx. */
   cell: (sheet: number, row: number, col: number) => XlsxCell | null;
   /** For writeOds. */
@@ -61,16 +67,34 @@ export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: Con
   const follow = (src: string) =>
     renamed.size ? mapReferences(src, (span) => (span.sheet !== undefined && renamed.has(span.sheet.toLowerCase()) ? spanText({ ...span, sheet: renamed.get(span.sheet.toLowerCase())! }) : null)) : src;
 
-  // In XLS files, formulas the format holds; not those of the bold row, or past its last row and column.
   const places = new Set([...input.map((s) => s.name.toLowerCase()), ...[...renamed.values()].map((n) => n.toLowerCase())]);
-  const fits = (node: Node, r: number, c: number) => r < 65_536 && c < 256 && xlsTokens(node, (name) => (places.has(name.toLowerCase()) ? 0 : null), needsArray(node)) !== null;
+  const all = o.formulas || o.formatting ? (o.names ?? []).map((x): DefinedName => ({ name: x.name, formula: follow(typedFormula(x.formula)) })) : [];
+  const names = to === "xls" ? namesForXls(all, [...places]) : all;
+  const known = nameSet(names) ?? new Set<string>();
+  const meanings = (list: DefinedName[]) => inlineNames(new Map(list.map((x) => [`|${x.name.toLowerCase()}`, x.formula.slice(1)])));
+  const [everything, others] = [meanings(all), meanings(all.filter((x) => !names.includes(x) && !known.has(x.name.toUpperCase())))];
+  /** A formula with what all names stand for in their place, and with only those that aren't written. */
+  const plain = (f: string) => everything?.(f, 0, 0, 0) ?? f;
+  const named = (f: string) => others?.(f, 0, 0, 0) ?? f;
+  /** Whether a formula works on arrays, which names for cells count in. */
+  const arrays = (node: Node, src: string) => {
+    if (!usesNames(node)) return needsArray(node);
+    try {
+      return needsArray(parseFormula(plain(typedFormula(src))));
+    } catch {
+      return false;
+    }
+  };
+  // In XLS files, formulas the format holds; not those of the bold row, or past its last row and column.
+  const fits = (node: Node, src: string, r: number, c: number) => r < 65_536 && c < 256 && xlsTokens(node, (name) => (places.has(name.toLowerCase()) ? 0 : null), arrays(node, src), undefined, (name) => (known.has(name.toUpperCase()) ? 1 : null)) !== null;
   let kept = 0;
   let left = 0;
   const formulas = input.map((s) => {
     const out = new Map<number, Map<number, { src: string; array: boolean; node: Node }>>();
     s.formulas?.forEach((line, r) =>
-      line.forEach((f, c) => {
-        if (!f) return;
+      line.forEach((read, c) => {
+        if (!read) return;
+        const f = named(read);
         let node: Node | null = null;
         if (o.formulas) {
           try {
@@ -80,10 +104,10 @@ export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: Con
           }
         }
         const unknown = node ? unknownFunctions(node) : [];
-        if (!node || usesNames(node) || (to === "xls" ? !fits(node, r, c) : unknown.some((x) => FOREIGN[to].test(x)))) return void left++;
+        if (!node || usesNames(node, known) || (to === "xls" ? !fits(node, f, r, c) : unknown.some((x) => FOREIGN[to].test(x)))) return void left++;
         kept++;
         // Newer functions this site doesn't know may give arrays to others.
-        const array = needsArray(node) || (to === "xlsx" && unknown.length > 0 && /_xlfn\./i.test(f));
+        const array = arrays(node, f) || (to === "xlsx" && unknown.length > 0 && /_xlfn\./i.test(f));
         if (!out.has(r)) out.set(r, new Map());
         out.get(r)!.set(c, { src: follow(typedFormula(f)), array, node });
       }),
@@ -94,12 +118,13 @@ export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: Con
   const sheets = input.map((s, si): Sheet => {
     const base: Sheet = o.formatting ? { ...s } : { name: s.name, rows: s.rows };
     delete base.formulas;
-    const read = readableRules(base.conditional);
+    // Such Excels' rules hold only values.
+    const read = readableRules(to === "xls" ? base.conditional?.map((rule) => mapRule(rule, (f) => plain(typedFormula(f)))) : base.conditional, known);
     const rules = to === "xls" ? read?.filter(fitsXls) : read;
     if (rules?.length) base.conditional = rules.map((rule) => mapRule(rule, (f) => (to === "xlsx" ? "=" + fileFormula(follow(f).slice(1)) : follow(f))));
     else delete base.conditional;
-    const readable = readableRules(base.validations);
-    const entries = to === "xls" ? readable?.filter((v) => validationFitsXls(v, s.name)) : readable;
+    const readable = readableRules(base.validations?.map((rule) => mapRule(rule, (f) => named(typedFormula(f)))), known);
+    const entries = to === "xls" ? readable?.filter((v) => validationFitsXls(v, s.name, known)) : readable;
     // In XLS files they stay within their sheet, whatever it is called.
     if (entries?.length) base.validations = to === "xls" ? entries : entries.map((rule) => mapRule(rule, (f) => (to === "xlsx" ? "=" + fileFormula(follow(f).slice(1)) : follow(f))));
     else delete base.validations;
@@ -118,6 +143,7 @@ export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: Con
   const at = (si: number, r: number, c: number) => formulas[si]?.get(r)?.get(c);
   return {
     sheets,
+    names: to === "xlsx" ? names.map((x) => ({ ...x, formula: "=" + fileFormula(x.formula.slice(1)) })) : names,
     kept,
     left,
     cell: (si, r, c) => {

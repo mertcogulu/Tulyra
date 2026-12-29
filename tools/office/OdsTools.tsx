@@ -24,7 +24,7 @@ const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const ODS_MIME = "application/vnd.oasis.opendocument.spreadsheet";
 const XLS_MIME = "application/vnd.ms-excel";
 
-const ALL = { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, filter: true, page: true };
+const ALL = { formulas: true, names: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, filter: true, page: true };
 
 type Direction = { read: (b: Uint8Array) => XlsxBook & { info?: XlsInfo }; ext: ".ods" | ".xlsx" | ".xls"; mime: string; legacyIn: boolean };
 const DIRECTIONS: Record<string, Direction> = {
@@ -81,16 +81,16 @@ export function SheetConvertTool({ slug, input, messages }: ToolUiProps<FileInpu
   const info = file?.book.info;
   const to = dir.ext === ".ods" ? "ods" : dir.ext === ".xls" ? "xls" : "xlsx";
   // Without typed values every cell is text, so there is nothing for formulas to calculate with.
-  const out = useMemo(() => (file ? convertSheets(file.book.sheets, to, { formulas: formulas && types, formatting, header, freeze: to !== "ods" }) : null), [file, to, formulas, types, formatting, header]);
+  const out = useMemo(() => (file ? convertSheets(file.book.sheets, to, { formulas: formulas && types, formatting, header, freeze: to !== "ods", names: file.book.names }) : null), [file, to, formulas, types, formatting, header]);
 
   function download() {
     if (!file || !out) return;
     const bytes =
       to === "ods"
-        ? writeOds(out.sheets, { types, header: false, formula: out.formula })
+        ? writeOds(out.sheets, { types, header: false, formula: out.formula, names: out.names })
         : to === "xls"
-          ? writeXls(out.sheets, { types, header: false, styles: true, formula: out.tokens })
-          : writeXlsx(out.sheets, { numbers: types, dates: types, booleans: types, header: false, cell: out.cell });
+          ? writeXls(out.sheets, { types, header: false, styles: true, formula: out.tokens, names: out.names })
+          : writeXlsx(out.sheets, { numbers: types, dates: types, booleans: types, header: false, cell: out.cell, names: out.names });
     const ext = dir.ext;
     const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: dir.mime }));
     const a = document.createElement("a");

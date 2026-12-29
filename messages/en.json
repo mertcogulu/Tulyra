@@ -23638,7 +23638,7 @@
         },
         {
           "q": "What about formulas and formatting?",
-          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, filters, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros and rotated text are not carried over. Untick the options to get plain values."
+          "a": "Both are kept: formulas with the results saved in the file and the names they use, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, filters, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros and rotated text are not carried over. Untick the options to get plain values."
         },
         {
           "q": "Can it open old .xls files?",
@@ -23697,7 +23697,7 @@
         },
         {
           "q": "What about formulas and formatting?",
-          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, filters, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros and rotated text are not carried over. Untick the options to get plain values."
+          "a": "Both are kept: formulas with the results saved in the file and the names they use, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, filters, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros and rotated text are not carried over. Untick the options to get plain values."
         },
         {
           "q": "Is there a size limit?",
@@ -27238,7 +27238,7 @@
         },
         {
           "q": "What about formulas?",
-          "a": "Formulas are kept, with their last results. Those with functions newer than Excel 2003 (such as IFERROR, SUMIFS or XLOOKUP), defined names or cells past the format’s limits become their last calculated values, and the tool says how many. Fonts, colours, borders, number formats, links, notes, merged cells, sizes and frozen panes are kept, with at most 56 different colours, which is all the old format holds. Charts and images are not carried over. Of conditional formatting, rules that compare with a value or look for text, empty cells or errors are kept, and so are drop-down lists and rules for entries that stay within their sheet, and filters with up to two values or comparisons for a column."
+          "a": "Formulas are kept, with their last results and the names they use. Those with functions newer than Excel 2003 (such as IFERROR, SUMIFS or XLOOKUP) or cells past the format’s limits become their last calculated values, and the tool says how many. Fonts, colours, borders, number formats, links, notes, merged cells, sizes and frozen panes are kept, with at most 56 different colours, which is all the old format holds. Charts and images are not carried over. Of conditional formatting, rules that compare with a value or look for text, empty cells or errors are kept, and so are drop-down lists and rules for entries that stay within their sheet, and filters with up to two values or comparisons for a column."
         },
         {
           "q": "Is the file checked?",

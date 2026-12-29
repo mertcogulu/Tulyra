@@ -23638,7 +23638,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçları ve kullandıkları tanımlı adlarla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Eski .xls dosyalarını açabilir mi?",
@@ -23697,7 +23697,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçları ve kullandıkları tanımlı adlarla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Boyut sınırı var mı?",
@@ -27238,7 +27238,7 @@
         },
         {
           "q": "Formüllere ne oluyor?",
-          "a": "Formüller son sonuçlarıyla birlikte korunur. Excel 2003’ten yeni işlevler (IFERROR, SUMIFS veya XLOOKUP gibi), tanımlı adlar ya da biçimin sınırlarını aşan hücreler içerenler son hesaplanan değerlerine dönüşür; araç kaç tane olduğunu söyler. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri, bağlantılar, notlar, birleştirilmiş hücreler, boyutlar ve sabit bölmeler korunur; eski biçim en fazla 56 farklı renk tutar. Grafikler ve görseller aktarılmaz. Koşullu biçimlendirmeden, bir değerle karşılaştıran ya da metin, boş hücre veya hata arayan kurallar korunur; kendi sayfasında kalan açılır listeler ve giriş kuralları ile sütun başına en çok iki değer ya da karşılaştırma içeren süzgeçler de korunur."
+          "a": "Formüller son sonuçları ve kullandıkları tanımlı adlarla birlikte korunur. Excel 2003’ten yeni işlevler (IFERROR, SUMIFS veya XLOOKUP gibi) ya da biçimin sınırlarını aşan hücreler içerenler son hesaplanan değerlerine dönüşür; araç kaç tane olduğunu söyler. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri, bağlantılar, notlar, birleştirilmiş hücreler, boyutlar ve sabit bölmeler korunur; eski biçim en fazla 56 farklı renk tutar. Grafikler ve görseller aktarılmaz. Koşullu biçimlendirmeden, bir değerle karşılaştıran ya da metin, boş hücre veya hata arayan kurallar korunur; kendi sayfasında kalan açılır listeler ve giriş kuralları ile sütun başına en çok iki değer ya da karşılaştırma içeren süzgeçler de korunur."
         },
         {
           "q": "Dosya denetleniyor mu?",
