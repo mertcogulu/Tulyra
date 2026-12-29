@@ -3925,3 +3925,17 @@ The spreadsheet editor shows the conditional formatting of XLS files, and XLS to
 - **Not done:** Excel 5/95 has no conditional formatting. Saving as XLS still leaves the rules out, and the editor says so.
 - A damaged rule is left out alone; the number of rules and ranges is limited as in XLSX files.
 - Checked with records built by hand after the published format, among them its own example; not with a file saved by Excel.
+
+## D-210 — Simpler rules of conditional formatting saved in XLS files (2026-12-29)
+XLS files saved by the spreadsheet editor and by XLSX to XLS keep the rules Excel 97–2003 itself has
+(`tools/office/xls-conditional-write.ts`, own code).
+
+- **Kept:** comparisons with a number, text or TRUE/FALSE, and rules on text, empty cells and errors, with their fills,
+  text colours, bold, italic, underline, strikethrough and borders (CONDFMT and CF records, at most three for the same
+  cells in a block).
+- **Left out, and said so:** formulas of their own or as limits, highest and lowest values, averages, duplicates, dates,
+  colour scales, data bars and icon sets. The last ones need the records newer Excels add; a mistake in them could make
+  Excel call the whole file damaged, and there is no Excel here to try them in.
+- In such a block Excel 97–2003 uses the first condition that holds, so two rules can't both format a cell there.
+- The formulas are the ones Excel writes for these rules, so they are known again when the file is opened.
+- Checked by reading written files back; not opened in Excel or LibreOffice.

@@ -83,13 +83,14 @@ import { changeDecimals, formatNumber } from "../num-format";
 import { DEFAULT_PAGE, mm, PAPERS, withMargins, withPaper, type PaperName } from "../page-setup";
 import { findMatches, replaceIn, stepMatch } from "./find";
 import { Conditional } from "./conditional";
+import { fitsXls } from "../xls-conditional-write";
 import { CondIcon } from "./CondIcon";
 import { ICON_SETS } from "./icons";
 import { ConditionalPanel } from "./ConditionalPanel";
 import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
-import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
+import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, ruledSheets, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -1308,7 +1309,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     } else if (saveFormat === "ods") {
       const { sheets, formula } = odsSheets(book, calc);
       data = writeOds(sheets, { types: true, header: false, formula });
-    } else if (saveFormat === "xls") data = writeXls(valueSheets(book, calc), { types: true, header: false, styles: true });
+    } else if (saveFormat === "xls") data = writeXls(ruledSheets(book, calc), { types: true, header: false, styles: true });
     else data = "\ufeff" + writeCsv(valueSheets(book, calc)[sheet]!.rows, { delimiter: ",", lineEnding: "\r\n" });
     const blob = typeof data === "string" ? new Blob([data], { type: `${MIME.csv};charset=utf-8` }) : new Blob([data as Uint8Array<ArrayBuffer>], { type: MIME[saveFormat] });
     const url = URL.createObjectURL(blob);
@@ -2730,9 +2731,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             {ui.limitXls}
           </p>
         )}
-        {(saveFormat === "xls" || saveFormat === "csv") && book.sheets.some((s) => s.conditional) && (
+        {(saveFormat === "csv" ? book.sheets.some((s) => s.conditional) : saveFormat === "xls" && book.sheets.some((s) => s.conditional?.some((rule) => !fitsXls(rule)))) && (
           <p className="text-muted text-xs" data-testid="sheet-conditional-note">
-            {ui.conditionalNote}
+            {saveFormat === "xls" ? ui.conditionalNoteXls : ui.conditionalNote}
           </p>
         )}
         <p className="text-muted text-xs">{ui.note}</p>
