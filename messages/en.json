@@ -22757,7 +22757,7 @@
         },
         {
           "q": "What about formatting?",
-          "a": "Fonts and text sizes (rows grow for larger text), bold, italic, underline, strikethrough, text and fill colours, alignment (left, centre and right; top, middle and bottom), indents, wrapped text (rows grow to fit it), rotated text, borders (thin, medium, thick, dashed, dotted or double lines in a colour) and number formats (decimal places, thousands separators, percent, currency, scientific notation, dates and times) are shown and can be changed with the buttons above the grid (Ctrl+B, Ctrl+I and Ctrl+U too). Merge and centre joins the selected cells into one, keeping the top-left cell's content (Ctrl+Z brings the rest back), and splits merged cells again. All of this is read from XLSX and ODS files and saved in them, and it moves with its cells when you sort or insert rows and columns; rows with merged cells can't be sorted, as in Excel. A date or time without a format is shown as year-month-day and hours:minutes:seconds. Text wider than its cell runs on over the empty cells beside it, as in Excel; numbers stay in their cells. Charts are not shown or saved: keep the original if you need them."
+          "a": "Fonts and text sizes (rows grow for larger text), bold, italic, underline, strikethrough, text and fill colours, alignment (left, centre and right; top, middle and bottom), indents, wrapped text (rows grow to fit it), rotated text, borders (thin, medium, thick, dashed, dotted or double lines in a colour) and number formats (decimal places, thousands separators, percent, currency, scientific notation, dates and times) are shown and can be changed with the buttons above the grid (Ctrl+B, Ctrl+I and Ctrl+U too). Merge and centre joins the selected cells into one, keeping the top-left cell's content (Ctrl+Z brings the rest back), and splits merged cells again. All of this is read from XLSX and ODS files and saved in them, and it moves with its cells when you sort or insert rows and columns; rows with merged cells can't be sorted, as in Excel. A date or time without a format is shown as year-month-day and hours:minutes:seconds. Text wider than its cell runs on over the empty cells beside it, as in Excel; numbers stay in their cells. Radar, stock and other special charts are not shown or saved: keep the original if you need them."
         },
         {
           "q": "What if a file uses a function the editor doesn't know?",
@@ -22821,7 +22821,11 @@
         },
         {
           "q": "Can sheets have pictures?",
-          "a": "Yes. PNG, JPEG and GIF pictures in XLSX and ODS files are shown and saved with them, and the picture button adds your own. Drag a picture to move it and its corner to resize it, or use the list under the grid for its size, place and description. Pictures move with their cell when you insert or delete rows and columns, and they are printed. Charts, shapes, grouped pictures and other picture formats aren’t kept, and neither are pictures in XLS and CSV files. Nothing is uploaded."
+          "a": "Yes. PNG, JPEG and GIF pictures in XLSX and ODS files are shown and saved with them, and the picture button adds your own. Drag a picture to move it and its corner to resize it, or use the list under the grid for its size, place and description. Pictures move with their cell when you insert or delete rows and columns, and they are printed. Shapes, grouped pictures and other picture formats aren’t kept, and neither are pictures in XLS and CSV files. Nothing is uploaded."
+        },
+        {
+          "q": "Can I make charts?",
+          "a": "Yes. Select cells with numbers, or click inside a table, and press the chart button. Column, bar, line, area, pie, doughnut and scatter charts are drawn from the cells and change with them. Choose the kind, cells, titles, legend and labels under the grid, and drag the chart to move or resize it. Charts of these kinds in XLSX and ODS files are shown and saved too, with their colours, titles and axis limits; other formatting, such as fonts and effects, and 3D depth are not. Radar, stock, surface, bubble and other special charts aren’t kept, and XLS and CSV files hold no charts here."
         }
       ],
       "ui": {
@@ -23013,7 +23017,7 @@
         "printHelp": "With the automatic size, a sheet wider than the paper is made smaller, down to half size; past that its columns go over several pages. Frozen rows repeat at the top of each page. For a PDF, choose “Save as PDF” as the printer.",
         "limitXls": "The .xls format holds at most 65,536 rows, 256 columns and 32,767 characters per cell: anything beyond that is left out. Choose .xlsx to keep everything.",
         "conditionalNote": "Conditional formatting is kept in .xlsx, .ods and partly in .xls files: this format is saved without it.",
-        "note": "Charts from opened files are not kept: the editor keeps values, formulas, column widths, row heights, hidden rows and columns, frozen panes, links, notes, merged cells and the formatting it can change, fonts and text sizes included.",
+        "note": "Radar, stock and other special charts from opened files are not kept: the editor keeps the common charts, pictures, values, formulas, column widths, row heights, hidden rows and columns, frozen panes, links, notes, merged cells and the formatting it can change, fonts and text sizes included.",
         "functionsTitle": "Functions you can use ({count})",
         "functionsHelp": "Formulas start with =, for example =SUM({example}). Use commas or semicolons between arguments.",
         "defaultName": "spreadsheet",
@@ -23315,15 +23319,45 @@
         "protectNote": "The password of a protected sheet can’t be kept in this format: the sheet is saved protected without one.",
         "protectNoteCsv": "Sheet protection isn’t kept in .csv files.",
         "pictureAdd": "Insert picture",
-        "pictures": "Pictures on this sheet",
-        "picturePick": "Choose a picture",
+        "pictures": "Pictures and charts on this sheet",
+        "picturePick": "Choose a picture or chart",
         "pictureWidth": "Width (px)",
         "pictureHeight": "Height (px)",
         "pictureAlt": "Description",
         "pictureHere": "Move to {cell}",
         "pictureDelete": "Delete picture",
         "pictureBad": "{name} can’t be used as a picture (20 MB at most).",
-        "pictureNote": "Pictures aren’t kept in {format} files."
+        "pictureNote": "Pictures and charts aren’t kept in {format} files.",
+        "chart": "Chart",
+        "chartAdd": "Insert chart",
+        "chartDelete": "Delete chart",
+        "chartEmpty": "Select cells with numbers to make a chart.",
+        "chartType": "Kind",
+        "chartColumn": "Columns",
+        "chartBar": "Bars",
+        "chartLine": "Lines",
+        "chartArea": "Areas",
+        "chartPie": "Pie",
+        "chartDoughnut": "Doughnut",
+        "chartScatter": "Points (XY)",
+        "chartRange": "Cells",
+        "chartTitle": "Title",
+        "chartXTitle": "Horizontal axis title",
+        "chartYTitle": "Vertical axis title",
+        "chartStack": "Series",
+        "chartSide": "Side by side",
+        "chartStacked": "Stacked",
+        "chartPercent": "Stacked to 100%",
+        "chartLegend": "Legend",
+        "chartNone": "None",
+        "chartBottom": "Bottom",
+        "chartRight": "Right",
+        "chartTop": "Top",
+        "chartLeft": "Left",
+        "chartLabels": "Data labels",
+        "chartValues": "Values",
+        "chartShares": "Percentages",
+        "chartJoined": "Join points with lines"
       }
     },
     "presentation-editor": {
@@ -23754,7 +23788,7 @@
         },
         {
           "q": "What about formulas and formatting?",
-          "a": "Both are kept: formulas with the results saved in the file and the names they use, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, filters, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts and macros are not carried over; PNG, JPEG and GIF pictures are. Untick the options to get plain values."
+          "a": "Both are kept: formulas with the results saved in the file and the names they use, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, filters, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Common charts (columns, bars, lines, areas, pies, scatter) and PNG, JPEG and GIF pictures are carried over with the formatting; special charts and macros are not. Untick the options to get plain values."
         },
         {
           "q": "Can it open old .xls files?",
@@ -23769,7 +23803,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold first row",
         "download": "Download ODS",
-        "note": "Converts every sheet with its values, formulas and formatting. Charts and macros are not carried over.",
+        "note": "Converts every sheet with its values, formulas and formatting. Special charts and macros are not carried over.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",
@@ -23813,7 +23847,7 @@
         },
         {
           "q": "What about formulas and formatting?",
-          "a": "Both are kept: formulas with the results saved in the file and the names they use, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, filters, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts and macros are not carried over; PNG, JPEG and GIF pictures are. Untick the options to get plain values."
+          "a": "Both are kept: formulas with the results saved in the file and the names they use, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, filters, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Common charts (columns, bars, lines, areas, pies, scatter) and PNG, JPEG and GIF pictures are carried over with the formatting; special charts and macros are not. Untick the options to get plain values."
         },
         {
           "q": "Is there a size limit?",
@@ -23828,7 +23862,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold first row",
         "download": "Download XLSX",
-        "note": "Converts every sheet with its values, formulas and formatting. Charts and macros are not carried over.",
+        "note": "Converts every sheet with its values, formulas and formatting. Special charts and macros are not carried over.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",

@@ -6,6 +6,7 @@
  * optional bold, frozen header row and fitted column widths. Own code;
  * fflate builds the ZIP package.
  */
+import { readXlsxChart, xlsxChartXml } from "./sheet-charts";
 import { pictureFiles, pictureShelf, readXlsxPictures, xlsxDrawingXml, type SheetPicture } from "./sheet-pictures";
 import { readXlsxProtection, xlsxProtectionXml, type SheetProtection } from "./protection";
 import { fromExcelRotation, toExcelRotation } from "./rotation";
@@ -308,6 +309,16 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     return map;
   };
   const shelf = pictureShelf(read);
+  let chartTheme: string[] = [];
+  const chartAt = (path: string) => {
+    let doc: XNode | null = null;
+    try {
+      doc = xml(path);
+    } catch {
+      // A damaged chart doesn't keep the rest of the file from opening.
+    }
+    return doc && readXlsxChart(doc, { sheets: new Set(children(first(wbRoot ?? undefined, "sheets"), "sheet").map((s) => (s.attrs.name ?? "").toLowerCase())), theme: chartTheme });
+  };
   const pkgRels = xml("_rels/.rels");
   const wbTarget = children(first(pkgRels ?? undefined, "Relationships"), "Relationship").find((r) => (r.attrs.Type ?? "").endsWith("/officeDocument"))?.attrs.Target;
   const workbookPath = wbTarget ? resolve("", wbTarget) : "xl/workbook.xml";
@@ -355,6 +366,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
         const hex = v?.attrs.lastClr ?? v?.attrs.val ?? "";
         return /^[0-9a-f]{6}$/i.test(hex) ? hex.toUpperCase() : "";
       });
+      chartTheme = theme;
       readColor = (attrs) => ooxmlColor(attrs, theme);
       // Sizes and fonts count only where they differ from the workbook's own font (the first one, Normal's).
       const fontNodes = children(first(root, "fonts"), "font");
@@ -672,7 +684,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     const drawingDoc = drawingPath ? xml(drawingPath) : null;
     if (drawingDoc) {
       const targets = rels(drawingPath!);
-      const pictures = readXlsxPictures(drawingDoc, (id) => targets.get(id), shelf, (c) => (sheet.widths?.[c] ? widthToPx(sheet.widths[c]!) : 64), (r) => (sheet.heights?.[r] ? heightToPx(sheet.heights[r]!) : 20));
+      const pictures = readXlsxPictures(drawingDoc, (id) => targets.get(id), shelf, (c) => (sheet.widths?.[c] ? widthToPx(sheet.widths[c]!) : 64), (r) => (sheet.heights?.[r] ? heightToPx(sheet.heights[r]!) : 20), chartAt);
       if (pictures) sheet.pictures = pictures;
     }
     if (o.merges) {
@@ -907,6 +919,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
   // Each sheet's notes and the boxes Excel draws them in; none for a sheet without them.
   const media = pictureFiles(sheets);
   const drawings: { n: number; xml: string; rels: string }[] = [];
+  const charts: string[] = [];
   const sheetNotes: ({ comments: string; drawing: string } | null)[] = [];
   const sheetXml = sheets.map((sheet, sheetIndex) => {
     const widths: number[] = [];
@@ -1011,11 +1024,12 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
       const n = sheetIndex + 1;
       relXml.push(`<Relationship Id="rId${relXml.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${n}.xml"/>`);
       drawing = `<drawing r:id="rId${relXml.length}"/>`;
-      const own = [...new Set(sheet.pictures.map((p) => p.bytes))];
+      const own = [...new Set(sheet.pictures.map((p) => p.chart ?? p.bytes))];
+      const files = own.map((x) => (x instanceof Uint8Array ? { type: "image", target: `media/${media.get(x)}` } : { type: "chart", target: `charts/chart${charts.push(xlsxChartXml(x, (s) => esc(clean(s))))}.xml` }));
       drawings.push({
         n,
-        xml: xlsxDrawingXml(sheet.pictures, (bytes) => `rId${own.indexOf(bytes) + 1}`, (s) => esc(clean(s))),
-        rels: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${own.map((bytes, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${media.get(bytes)}"/>`).join("")}</Relationships>`,
+        xml: xlsxDrawingXml(sheet.pictures, (p) => `rId${own.indexOf(p.chart ?? p.bytes) + 1}`, (s) => esc(clean(s))),
+        rels: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${files.map((f, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${f.type}" Target="../${f.target}"/>`).join("")}</Relationships>`,
       });
     }
     let legacyDrawing = "";
@@ -1040,7 +1054,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
   const enc = new TextEncoder();
   const files: Record<string, string> = {
     "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${sheetNotes.some(Boolean) ? '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>' : ""}${[...new Set([...media.values()].map((name) => name.replace(/^.*\./, "")))].map((ext) => `<Default Extension="${ext}" ContentType="image/${ext}"/>`).join("")}${drawings.map((d) => `<Override PartName="/xl/drawings/drawing${d.n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join("")}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}${sheetNotes.map((x, i) => (x ? `<Override PartName="/xl/comments${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>` : "")).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`,
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${sheetNotes.some(Boolean) ? '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>' : ""}${[...new Set([...media.values()].map((name) => name.replace(/^.*\./, "")))].map((ext) => `<Default Extension="${ext}" ContentType="image/${ext}"/>`).join("")}${drawings.map((d) => `<Override PartName="/xl/drawings/drawing${d.n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join("")}${charts.map((_, i) => `<Override PartName="/xl/charts/chart${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join("")}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}${sheetNotes.map((x, i) => (x ? `<Override PartName="/xl/comments${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>` : "")).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`,
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -1062,6 +1076,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     files[`xl/comments${i + 1}.xml`] = x.comments;
     files[`xl/drawings/vmlDrawing${i + 1}.vml`] = x.drawing;
   });
+  charts.forEach((chart, i) => (files[`xl/charts/chart${i + 1}.xml`] = chart));
   for (const d of drawings) {
     files[`xl/drawings/drawing${d.n}.xml`] = d.xml;
     files[`xl/drawings/_rels/drawing${d.n}.xml.rels`] = d.rels;

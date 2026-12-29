@@ -1377,6 +1377,48 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.locator('[data-cell="A1"]')).toHaveText("a");
   });
 
+  test("makes a chart of a table, changes it with its cells and saves it", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await page.getByTestId("sheet-chart-add").click();
+    await expect(page.getByText("Select cells with numbers to make a chart.")).toBeVisible();
+    const csv = "Month,Tea,Coffee\nJan,5,8\nFeb,7,4\nMar,6,9\n";
+    await page.getByTestId("file-input").setInputFiles({ name: "sales.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+    await clickCell(page, "B2");
+    await page.getByTestId("sheet-chart-add").click();
+    const chart = page.getByTestId("sheet-picture-0");
+    await expect(chart.locator("svg")).toContainText("Coffee");
+    await expect(chart.locator("svg")).toContainText("Mar");
+    await expect(page.getByTestId("sheet-chart-range")).toHaveValue("A1:C4");
+
+    const title = page.getByTestId("sheet-chart-title");
+    await title.fill("Drinks <2026>");
+    await title.press("Enter");
+    await expect(chart.locator("svg")).toContainText("Drinks <2026>");
+    await page.getByTestId("sheet-chart-labels").selectOption("value");
+    await page.getByTestId("sheet-chart-type").selectOption("bar");
+    const range = page.getByTestId("sheet-chart-range");
+    await range.fill("nothing");
+    await range.press("Enter");
+    await expect(range).toHaveValue("A1:C4");
+    await range.fill("A1:B4");
+    await range.press("Enter");
+    await expect(chart.locator("svg")).not.toContainText("Coffee");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+    // The chart follows its cells.
+    await clickCell(page, "B2");
+    await page.keyboard.type("1234");
+    await page.keyboard.press("Enter");
+    await expect(chart.locator("svg")).toContainText("1,234");
+
+    await page.getByTestId("sheet-format").selectOption("xlsx");
+    const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "sales.xlsx")).path)), { pictures: true }).sheets[0]!;
+    expect(saved.pictures!.map((p) => p.chart)).toEqual([
+      { type: "bar", title: "Drinks <2026>", legend: "b", labels: "value", series: [{ values: "=sales!$B$2:$B$4", name: "=sales!$B$1", cats: "=sales!$A$2:$A$4", color: "0072B2" }] },
+    ]);
+  });
+
   test("respects a protected sheet, lifts it with its password and protects one", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const file = writeXlsx([{ name: "S", rows: [["Name", "here"]], styles: [[undefined, { unlocked: true }]], protection: { password: { kind: "short", hash: "CBEB" } } }], { numbers: true, header: false });

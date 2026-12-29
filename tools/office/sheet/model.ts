@@ -3,6 +3,7 @@
  * that keep formulas pointing at the same cells (as Excel does when rows, columns or sheets
  * change), and recalculation on demand with circular references reported.
  */
+import { mapChart } from "../sheet-charts";
 import { movePictures, type SheetPicture } from "../sheet-pictures";
 import type { SheetProtection } from "../protection";
 import { moveOutline, shiftLevels, tidyOutline, type Outline } from "../outline";
@@ -157,7 +158,12 @@ function rewriteFormulas(book: EditBook, f: (src: string, here: string) => strin
       const ruled = JSON.stringify(conditional) !== JSON.stringify(s.conditional);
       const validations = s.validations?.map((rule) => mapRule(rule, (src) => f(src, s.name)));
       const entries = JSON.stringify(validations) !== JSON.stringify(s.validations);
-      return changed || ruled || entries ? { ...s, ...(changed ? { cells } : {}), ...(ruled ? { conditional } : {}), ...(entries ? { validations } : {}) } : s;
+      const pictures = s.pictures?.map((p) => {
+        const chart = p.chart && mapChart(p.chart, (src) => f(src, s.name));
+        return chart === p.chart ? p : { ...p, chart };
+      });
+      const charts = !!pictures?.some((p, i) => p !== s.pictures![i]);
+      return changed || ruled || entries || charts ? { ...s, ...(charts ? { pictures } : {}), ...(changed ? { cells } : {}), ...(ruled ? { conditional } : {}), ...(entries ? { validations } : {}) } : s;
     }),
   };
 }

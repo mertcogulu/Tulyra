@@ -4280,3 +4280,18 @@ resized, described, deleted and printed in the spreadsheet editor (`tools/office
 - At most 500 pictures and 150 MB of them are read from a file.
 - **Left out:** charts, shapes, grouped pictures, other formats (EMF, SVG, WebP), and pictures in XLS files.
 - The converters' pages still said that rotated text is dropped, which D-239 had changed; they no longer do.
+
+## D-244 — Charts on sheets (2026-12-30)
+Column, bar, line, area, pie, doughnut and scatter charts, stacked ones and lines over columns with a second axis are read from and
+saved in XLSX and ODS files, carried over between the two, and shown, made, changed and printed in the spreadsheet editor
+(`tools/office/sheet-charts.ts`, `tools/office/sheet/chart-draw.ts`). They were dropped before.
+
+- A chart is kept in the sheet's list of pictures, so it is moved, resized, deleted, protected and printed as they are.
+- Its series point at cells with formulas, which follow inserted and deleted lines and renamed sheets. Hidden cells aren't drawn, as in
+  Excel. Where a file's chart points at another workbook or a name, the values it was saved with are kept as its own.
+- Kept: colours, titles, legend, data labels, limits and number format of the value axis, reversed categories. Series without a colour
+  get one of the colours the other chart tools use, also in the file. Everything else about the look is written anew.
+- The files don't hold a copy of the values: the program that opens them reads the cells. ODS files can't hold series that don't point
+  at cells, nor (here) the number format of the axis.
+- At most 100 series and 20,000 points are drawn.
+- **Left out:** radar, stock, surface, bubble, map and other special charts, other mixtures, chart sheets, and charts in XLS files.

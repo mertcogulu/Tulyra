@@ -1,9 +1,10 @@
 /**
- * Pictures on sheets: PNG, JPEG and GIF files that stand at a cell, read from and written to the drawings of XLSX
- * files and the frames of ODS files. Charts, shapes and other kinds of pictures aren't read. Own code.
+ * Pictures on sheets: PNG, JPEG and GIF files, and charts (see sheet-charts.ts), that stand at a cell, read from and written
+ * to the drawings of XLSX files and the frames of ODS files. Shapes and other kinds of pictures aren't read. Own code.
  */
 import { lengthPoints } from "./page-setup";
 import { pictureFormat } from "./pptx";
+import { chartAddresses, type SheetChart } from "./sheet-charts";
 import type { XNode } from "./xml";
 
 export interface SheetPicture {
@@ -16,6 +17,8 @@ export interface SheetPicture {
   height: number;
   /** The file's bytes; the same object where a file is used more than once. */
   bytes: Uint8Array;
+  /** A chart in place of a file (`bytes` is NO_FILE). */
+  chart?: SheetChart;
   alt?: string;
   /** Shares of the picture cut off at the left, top, right and bottom. */
   crop?: [number, number, number, number];
@@ -23,6 +26,8 @@ export interface SheetPicture {
   turn?: number;
 }
 
+/** The bytes of a chart. */
+export const NO_FILE = new Uint8Array(0);
 export const MAX_PICTURES = 500;
 /** All the pictures of a file together. */
 export const MAX_PICTURE_BYTES = 150 * 1024 * 1024;
@@ -36,8 +41,9 @@ const offset = (n: number) => (Number.isFinite(n) ? Math.round(Math.max(0, n) * 
 
 /** A picture with a place and size that can be shown, or null. */
 export function tidyPicture(p: SheetPicture): SheetPicture | null {
-  if (!pictureFormat(p.bytes) || !(p.width > 0) || !(p.height > 0) || !Number.isInteger(p.row) || !Number.isInteger(p.col) || p.row < 0 || p.col < 0 || p.row >= 1_048_576 || p.col >= 16_384) return null;
+  if ((!p.chart && !pictureFormat(p.bytes)) || !(p.width > 0) || !(p.height > 0) || !Number.isInteger(p.row) || !Number.isInteger(p.col) || p.row < 0 || p.col < 0 || p.row >= 1_048_576 || p.col >= 16_384) return null;
   const out: SheetPicture = { row: p.row, col: p.col, dx: offset(p.dx), dy: offset(p.dy), width: side(p.width), height: side(p.height), bytes: p.bytes };
+  if (p.chart) out.chart = p.chart;
   // Control characters can't stand in the files.
   const alt = p.alt
     ?.replace(/[\0-\x1f\x7f]+/g, " ")
@@ -55,8 +61,13 @@ export function tidyPicture(p: SheetPicture): SheetPicture | null {
 export function pictureShelf(read: (path: string) => Uint8Array | null) {
   const files = new Map<string, Uint8Array | null>();
   let [count, size] = [0, 0];
-  return (path: string, place: Omit<SheetPicture, "bytes">): SheetPicture | null => {
+  return (path: string | SheetChart, place: Omit<SheetPicture, "bytes">): SheetPicture | null => {
     if (count >= MAX_PICTURES) return null;
+    if (typeof path !== "string") {
+      const p = tidyPicture({ ...place, bytes: NO_FILE, chart: path });
+      if (p) count++;
+      return p;
+    }
     let bytes = files.get(path);
     if (bytes === undefined) {
       try {
@@ -106,15 +117,18 @@ const kid = (n: XNode | undefined, ...path: string[]): XNode | undefined => path
 const number = (n: XNode | undefined) => Number(n?.children.filter((x) => typeof x === "string").join("") ?? NaN);
 
 /** The pictures of a sheet's drawing; `target` gives the path of a relationship's file. */
-export function readXlsxPictures(doc: XNode, target: (id: string) => string | undefined, shelf: PictureShelf, colPx: (c: number) => number, rowPx: (r: number) => number): SheetPicture[] | undefined {
+export function readXlsxPictures(doc: XNode, target: (id: string) => string | undefined, shelf: PictureShelf, colPx: (c: number) => number, rowPx: (r: number) => number, chartAt: (path: string) => SheetChart | null = () => null): SheetPicture[] | undefined {
   const out: SheetPicture[] = [];
   const root = kid(doc, "wsDr") ?? (local(doc) === "wsDr" ? doc : undefined);
   for (const anchor of (root?.children ?? []).filter((c): c is XNode => typeof c !== "string" && /(^|:)(twoCell|oneCell|absolute)Anchor$/.test(c.name))) {
     const pic = kid(anchor, "pic");
     const blip = kid(pic, "blipFill", "blip");
     const id = Object.entries(blip?.attrs ?? {}).find(([k]) => /(^|:)embed$/.test(k))?.[1];
-    const path = id && target(id);
-    if (!pic || !path) continue;
+    const graphic = kid(anchor, "graphicFrame");
+    const chartId = Object.entries(kid(graphic, "graphic", "graphicData", "chart")?.attrs ?? {}).find(([k]) => /(^|:)id$/.test(k))?.[1];
+    const chartPath = chartId && target(chartId);
+    const path = chartPath ? chartAt(chartPath) : id && target(id);
+    if (!path) continue;
     const point = (name: string) => {
       const p = kid(anchor, name);
       return p && { col: number(kid(p, "col")), row: number(kid(p, "row")), dx: (number(kid(p, "colOff")) || 0) / EMU, dy: (number(kid(p, "rowOff")) || 0) / EMU };
@@ -134,22 +148,25 @@ export function readXlsxPictures(doc: XNode, target: (id: string) => string | un
     }
     const rect = kid(pic, "blipFill", "srcRect")?.attrs ?? {};
     const cut = (k: string) => (/%$/.test(rect[k] ?? "") ? parseFloat(rect[k]!) / 100 : (Number(rect[k]) || 0) / 100_000);
-    const p = shelf(path, { ...at, width, height, alt: kid(pic, "nvPicPr", "cNvPr")?.attrs.descr, crop: [cut("l"), cut("t"), cut("r"), cut("b")], turn: (Number(frame?.attrs.rot) || 0) / 60_000 });
+    const p = shelf(path, { ...at, width, height, alt: (kid(pic, "nvPicPr", "cNvPr") ?? kid(graphic, "nvGraphicFramePr", "cNvPr"))?.attrs.descr, crop: [cut("l"), cut("t"), cut("r"), cut("b")], turn: (Number(frame?.attrs.rot) || 0) / 60_000 });
     if (p) out.push(p);
   }
   return out.length ? out : undefined;
 }
 
 /** A sheet's drawing with its pictures, whose files the relationships `id` gives name. */
-export function xlsxDrawingXml(list: SheetPicture[], id: (bytes: Uint8Array) => string, esc: (s: string) => string): string {
+export function xlsxDrawingXml(list: SheetPicture[], id: (p: SheetPicture) => string, esc: (s: string) => string): string {
   const emu = (px: number) => Math.round(px * EMU);
   const one = (p: SheetPicture, i: number) => {
     const size = `cx="${emu(p.width)}" cy="${emu(p.height)}"`;
     const rect = p.crop ? `<a:srcRect${["l", "t", "r", "b"].map((k, n) => (p.crop![n] ? ` ${k}="${Math.round(p.crop![n]! * 100_000)}"` : "")).join("")}/>` : "";
+    const place = `<xdr:oneCellAnchor><xdr:from><xdr:col>${p.col}</xdr:col><xdr:colOff>${emu(p.dx)}</xdr:colOff><xdr:row>${p.row}</xdr:row><xdr:rowOff>${emu(p.dy)}</xdr:rowOff></xdr:from><xdr:ext ${size}/>`;
+    if (p.chart)
+      return `${place}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Chart ${i + 1}"${p.alt ? ` descr="${esc(p.alt)}"` : ""}/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${id(p)}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>`;
     return (
-      `<xdr:oneCellAnchor><xdr:from><xdr:col>${p.col}</xdr:col><xdr:colOff>${emu(p.dx)}</xdr:colOff><xdr:row>${p.row}</xdr:row><xdr:rowOff>${emu(p.dy)}</xdr:rowOff></xdr:from><xdr:ext ${size}/>` +
+      place +
       `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="Picture ${i + 1}"${p.alt ? ` descr="${esc(p.alt)}"` : ""}/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>` +
-      `<xdr:blipFill><a:blip r:embed="${id(p.bytes)}"/>${rect}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
+      `<xdr:blipFill><a:blip r:embed="${id(p)}"/>${rect}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
       `<xdr:spPr><a:xfrm${p.turn ? ` rot="${p.turn * 60_000}"` : ""}><a:off x="0" y="0"/><a:ext ${size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`
     );
   };
@@ -161,16 +178,14 @@ export function xlsxDrawingXml(list: SheetPicture[], id: (bytes: Uint8Array) => 
 const px = (length: string | undefined) => ((lengthPoints(length) ?? 0) * 96) / 72;
 
 /** The pictures among the drawings of a cell or a sheet, with their places from its corner. */
-export function readOdfPictures(parent: XNode, shelf: PictureShelf, place: (x: number, y: number) => { row: number; col: number; dx: number; dy: number }): SheetPicture[] {
+export function readOdfPictures(parent: XNode, shelf: PictureShelf, place: (x: number, y: number) => { row: number; col: number; dx: number; dy: number }, chartAt: (path: string) => SheetChart | null = () => null): SheetPicture[] {
   return kids(parent, "frame").flatMap((frame) => {
     const a = frame.attrs;
-    const href = kids(frame, "image")
-      .map((x) => x.attrs["xlink:href"]?.replace(/^\.\//, ""))
-      .find((x) => x && !/^([a-z]+:|\/|\.\.)/i.test(x));
     // Among several files for one picture (a drawing and a PNG of it), the first that can be shown.
-    const all = kids(frame, "image").flatMap((x) => x.attrs["xlink:href"]?.replace(/^\.\//, "") ?? []);
+    const links = (name: string) => kids(frame, name).flatMap((x) => x.attrs["xlink:href"]?.replace(/^\.\//, "").replace(/\/$/, "") ?? []).filter((x) => x && !/^([a-z]+:|\/|\.\.)/i.test(x));
+    const charts = links("object").flatMap((x) => chartAt(x) ?? []);
+    const all = charts.length ? charts : links("image");
     const alt = ["desc", "title"].map((k) => kid(frame, k)?.children.filter((x) => typeof x === "string").join("")).find(Boolean);
-    if (!href) return [];
     for (const path of all) {
       const p = shelf(path, { ...place(px(a["svg:x"]), px(a["svg:y"])), width: px(a["svg:width"]), height: px(a["svg:height"]), alt });
       if (p) return [p];
@@ -182,6 +197,8 @@ export function readOdfPictures(parent: XNode, shelf: PictureShelf, place: (x: n
 /** A picture's frame in its cell. The format cuts pictures by their printed size, so a cut one is written whole, at the same scale. */
 export function odfPictureXml(p: SheetPicture, name: string, path: string, esc: (s: string) => string): string {
   const inch = (n: number) => `${(n / 96).toFixed(4)}in`;
+  if (p.chart)
+    return `<draw:frame draw:name="${esc(name)}" svg:width="${inch(p.width)}" svg:height="${inch(p.height)}" svg:x="${inch(p.dx)}" svg:y="${inch(p.dy)}"><draw:object draw:notify-on-update-of-ranges="${esc(chartAddresses(p.chart))}" xlink:href="./${esc(path)}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${p.alt ? `<svg:desc>${esc(p.alt)}</svg:desc>` : ""}</draw:frame>`;
   const [l, t, r, b] = p.crop ?? [0, 0, 0, 0];
   return (
     `<draw:frame draw:name="${esc(name)}" svg:width="${inch(p.width / (1 - l - r))}" svg:height="${inch(p.height / (1 - t - b))}" svg:x="${inch(p.dx)}" svg:y="${inch(p.dy)}">` +
@@ -192,7 +209,7 @@ export function odfPictureXml(p: SheetPicture, name: string, path: string, esc: 
 /** The files a workbook's pictures need, each once: their names by their bytes. */
 export function pictureFiles(sheets: { pictures?: SheetPicture[] }[]): Map<Uint8Array, string> {
   const files = new Map<Uint8Array, string>();
-  for (const s of sheets) for (const p of s.pictures ?? []) if (!files.has(p.bytes)) files.set(p.bytes, `image${files.size + 1}.${{ png: "png", jpg: "jpeg", gif: "gif" }[pictureFormat(p.bytes) ?? "png"]}`);
+  for (const s of sheets) for (const p of s.pictures ?? []) if (!p.chart && !files.has(p.bytes)) files.set(p.bytes, `image${files.size + 1}.${{ png: "png", jpg: "jpeg", gif: "gif" }[pictureFormat(p.bytes) ?? "png"]}`);
   return files;
 }
 

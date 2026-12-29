@@ -64,6 +64,7 @@ import {
   Undo2,
   X,
   WrapText,
+  ChartColumn,
   ImagePlus,
   ListIndentDecrease,
   Lock,
@@ -87,7 +88,7 @@ import type { ToolUiProps } from "@/tools/types";
 import { readOds, writeOds } from "../ods";
 import { readXls, writeXls, xlsLimits } from "../xls";
 import { MAX_CELLS, isoToSerial, readXlsx, writeXlsx, type Sheet } from "../xlsx";
-import { cellName, colName, displayValue, FUNCTIONS, isError, MAX_COLS, MAX_ROWS, parseFormula, shiftFormula, spanText } from "./formula";
+import { cellName, colName, displayValue, FUNCTIONS, isError, MAX_COLS, MAX_ROWS, parseFormula, shiftFormula, spanText, sheetPrefix } from "./formula";
 import { indentPx, linkFromInput, MAX_INDENT, MAX_NOTE, type CellStyle, type StyleGrid } from "../cell-style";
 import { MAX_COL_WIDTH, pxToWidth, widthToPx } from "../col-width";
 import { DEFAULT_ROW_HEIGHT, heightToPx, MAX_ROW_HEIGHT, pxToHeight, wrappedLines } from "../row-height";
@@ -106,9 +107,13 @@ import { filterColors, filterItems, filterRange, refilter, setFilter, shownRuns,
 import { DuplicatesPanel } from "./DuplicatesPanel";
 import { ProtectPanel } from "./ProtectPanel";
 import { PicturesPanel } from "./PicturesPanel";
+import { ChartFields } from "./ChartFields";
+import { areaAround, chartArea, chartData, chartFromRange, chartSvg, seriesFromRange } from "./chart-draw";
+import type { SheetChart } from "../sheet-charts";
 import { forgetPictures, pictureUrl } from "./picture-urls";
 import { MAX_PICTURE, pictureOf } from "../picture-file";
-import { cropBox, MAX_PICTURES, MIN_SIDE, tidyPicture, type SheetPicture } from "../sheet-pictures";
+import { chartRange } from "../sheet-charts";
+import { cropBox, NO_FILE, MAX_PICTURES, MIN_SIDE, tidyPicture, type SheetPicture } from "../sheet-pictures";
 import { isBlocked, isLocked, setProtected } from "./protect";
 import { keepsPassword } from "../protection";
 import { FilterPanel } from "./FilterPanel";
@@ -1570,12 +1575,45 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     apply((bk) => setPictures(bk, sheet, (list) => [...list, ...added].slice(0, MAX_PICTURES)));
     setPicked(Math.min(MAX_PICTURES, (pictures?.length ?? 0) + added.length) - 1);
   };
+  /** A chart as SVG for a box of a size. */
+  const drawChart = (chart: SheetChart, width: number, height: number) => chartSvg(chart, chartData(book, calc, chart, locale), width, height, locale);
+  /** A chart of the selected cells, or of those around the active one. */
+  const addChart = () => {
+    commit();
+    const one = b.top === b.bottom && b.left === b.right;
+    const area = one ? areaAround(book, sheet, sel.row, sel.col) : b;
+    const chart = chartFromRange(book, calc, sheet, area);
+    setError(chart ? null : ui.chartEmpty!);
+    // Beside its cells, where there is room.
+    const col = Math.min(area.right, used.cols - 1) + 1;
+    const p = chart && tidyPicture({ row: area.top, col: Math.min(MAX_COLS - 1, Math.max(0, col)), dx: 12, dy: 4, width: 480, height: 288, bytes: NO_FILE, chart });
+    if (!p || (pictures?.length ?? 0) >= MAX_PICTURES) return;
+    apply((bk) => setPictures(bk, sheet, (list) => [...list, p]));
+    setPicked(pictures?.length ?? 0);
+  };
+  const pickedChart = pictures?.[picked]?.chart;
+  const pickedArea = pickedChart && chartArea(pickedChart);
+  const areaText = pickedArea ? `${pickedArea.sheet.toLowerCase() === book.sheets[sheet]!.name.toLowerCase() ? "" : sheetPrefix(pickedArea.sheet)}${cellName(pickedArea.top, pickedArea.left)}:${cellName(pickedArea.bottom, pickedArea.right)}` : "";
+  /** Other cells for a chart; its colours stay. */
+  const chartCells = (text: string): boolean => {
+    const src = text.trim().replace(/^=/, "");
+    const at = chartRange(`=${src}`) ?? chartRange(`=${sheetPrefix(book.sheets[sheet]!.name)}${src}`);
+    const si = at ? book.sheets.findIndex((s) => s.name.toLowerCase() === at.sheet.toLowerCase()) : -1;
+    const series = at && si >= 0 && pickedChart ? seriesFromRange(book, calc, si, at, pickedChart.type === "scatter") : null;
+    if (!series || !pickedChart) return false;
+    const kept = series.map((s, i) => {
+      const { color, points, line, second } = pickedChart.series[i] ?? {};
+      return { ...s, ...(color ? { color } : {}), ...(points ? { points } : {}), ...(line ? { line } : {}), ...(second ? { second } : {}) };
+    });
+    changePicture(picked, { chart: { ...pickedChart, series: kept } });
+    return true;
+  };
   /** Where a picture is drawn, with the drag going on counted in. */
   const pictureBox = (p: SheetPicture, i: number) => {
     const move = i === picked ? pictureMove : null;
     const [x, y] = [lefts[Math.min(p.col, cols)]! + (colW(Math.min(p.col, cols - 1)) ? p.dx : 0), tops[Math.min(p.row, rows)]! + (rowH(Math.min(p.row, rows - 1)) ? p.dy : 0)];
     const width = move?.size ? Math.max(MIN_SIDE, p.width + move.x) : p.width;
-    return { left: Math.max(0, x + (move && !move.size ? move.x : 0)), top: Math.max(0, y + (move && !move.size ? move.y : 0)), width, height: (p.height * width) / p.width };
+    return { left: Math.max(0, x + (move && !move.size ? move.x : 0)), top: Math.max(0, y + (move && !move.size ? move.y : 0)), width, height: p.chart ? Math.max(MIN_SIDE, p.height + (move?.size ? move.y : 0)) : (p.height * width) / p.width };
   };
   const dropPicture = (i: number) => {
     const at = pictureBox(pictures![i]!, i);
@@ -1633,8 +1671,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           data-testid={region === "br" ? `sheet-picture-${i}` : undefined}
         >
           <div className="absolute inset-0 overflow-hidden">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a file the user opened */}
-            <img src={pictureUrl(p.bytes)} alt="" draggable={false} className="absolute max-w-none" style={{ left: `${image.left * 100}%`, top: `${image.top * 100}%`, width: `${image.width * 100}%`, height: `${image.height * 100}%` }} />
+            {p.chart ? (
+              <div className="h-full w-full [&>svg]:block" dangerouslySetInnerHTML={{ __html: drawChart(p.chart, at.width, at.height) }} />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element -- a file the user opened
+              <img src={pictureUrl(p.bytes)} alt="" draggable={false} className="absolute max-w-none" style={{ left: `${image.left * 100}%`, top: `${image.top * 100}%`, width: `${image.width * 100}%`, height: `${image.height * 100}%` }} />
+            )}
           </div>
           {i === picked && <div className="border-surface absolute -right-1.5 -bottom-1.5 h-3 w-3 cursor-nwse-resize border bg-[var(--color-accent)]" onPointerDown={start(true)} {...drag} data-testid={region === "br" ? "sheet-picture-size" : undefined} />}
         </div>
@@ -1913,7 +1955,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const budget = { cells: MAX_PRINT_CELLS };
     let html: string;
     try {
-      html = areas.flatMap((a) => sheetToPrintHtml(book, calc, a.sheet, a.range, { page: printPage, locale, gridLines: !!sheetPage?.gridLines, textPx: spillPx(a.sheet), budget, pictureUrl: (p) => pictureUrl(p.bytes) })).join("");
+      html = areas.flatMap((a) => sheetToPrintHtml(book, calc, a.sheet, a.range, { page: printPage, locale, gridLines: !!sheetPage?.gridLines, textPx: spillPx(a.sheet), budget, pictureUrl: (p) => pictureUrl(p.bytes), chartSvg: (p) => drawChart(p.chart!, p.width, p.height) })).join("");
     } catch (e) {
       if (e instanceof PrintTooLarge) return tooLarge();
       throw e;
@@ -2819,6 +2861,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           </button>
           <button type="button" className="btn btn-ghost min-h-9 min-w-9 px-2" aria-label={ui.pictureAdd} title={ui.pictureAdd} onClick={() => pictureInput.current?.click()} data-testid="sheet-picture-add">
             <ImagePlus size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="btn btn-ghost min-h-9 min-w-9 px-2" aria-label={ui.chartAdd} title={ui.chartAdd} onClick={addChart} data-testid="sheet-chart-add">
+            <ChartColumn size={16} aria-hidden="true" />
           </button>
           <input
             ref={pictureInput}
@@ -3868,7 +3913,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             onChange={(change) => changePicture(picked, change)}
             onHere={() => changePicture(picked, { row: sel.row, col: sel.col, dx: 0, dy: 0 })}
             onDelete={() => deletePicture(picked)}
-          />
+          >
+            {pickedChart && <ChartFields ui={ui} chart={pickedChart} range={areaText} onChange={(chart) => changePicture(picked, { chart })} onRange={chartCells} />}
+          </PicturesPanel>
         )}
         {activeNote && !notePanel && (
           <p className="bg-surface-2 max-h-40 overflow-y-auto rounded-lg p-2 text-sm break-words whitespace-pre-wrap" data-testid="sheet-active-note">

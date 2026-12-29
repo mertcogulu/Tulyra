@@ -51,6 +51,8 @@ export interface PrintOptions {
   textPx?: (row: number, col: number) => number;
   /** Where a picture's file can be loaded from; without it, pictures are left out. */
   pictureUrl?: (p: SheetPicture) => string;
+  /** A chart drawn as SVG; without it, charts are left out. */
+  chartSvg?: (p: SheetPicture) => string;
 }
 
 /**
@@ -316,9 +318,10 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
       : "";
     const span = (mCols.length > 1 ? ` colspan="${mCols.length}"` : "") + (mRows.length > 1 ? ` rowspan="${mRows.length}"` : "");
     // Pictures stand at their cell, over what comes after it.
-    const images = (o.pictureUrl ? picturesAt.get(`${r},${c}`) : undefined)?.map((p) => {
+    const images = picturesAt.get(`${r},${c}`)?.map((p) => {
+      if (p.chart ? !o.chartSvg : !o.pictureUrl) return "";
       const box = cropBox(p);
-      return `<div style="position:absolute;z-index:1;left:${px(p.dx)};top:${px(p.dy)};width:${px(p.width)};height:${px(p.height)};overflow:hidden;${p.turn ? `transform:rotate(${p.turn}deg);` : ""}"><img alt="" src="${o.pictureUrl!(p)}" style="position:absolute;max-width:none;left:${box.left * 100}%;top:${box.top * 100}%;width:${box.width * 100}%;height:${box.height * 100}%"></div>`;
+      return `<div style="position:absolute;z-index:1;left:${px(p.dx)};top:${px(p.dy)};width:${px(p.width)};height:${px(p.height)};overflow:hidden;${p.turn ? `transform:rotate(${p.turn}deg);` : ""}">${p.chart ? o.chartSvg!(p) : `<img alt="" src="${o.pictureUrl!(p)}" style="position:absolute;max-width:none;left:${box.left * 100}%;top:${box.top * 100}%;width:${box.width * 100}%;height:${box.height * 100}%">`}</div>`;
     });
     return `<td${span} style="${css}${images ? "position:relative;overflow:visible;" : ""}">${icon}${inner}${images?.join("") ?? ""}</td>`;
   };

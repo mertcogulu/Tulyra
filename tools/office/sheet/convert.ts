@@ -6,6 +6,7 @@ import { asNumber, isoToSerial, sheetName, type Sheet, type XlsxCell } from "../
 import { mapReferences, needsArray, parseFormula, spanText, unknownFunctions, usesNames, type ErrorCode, type Node } from "./formula";
 import { fileFormula, typedFormula } from "./functions";
 import { mapRule } from "../conditional";
+import { mapChart } from "../sheet-charts";
 import { fitsXls } from "../xls-conditional-write";
 import { formulaDates, nameSet, readableRules } from "./model";
 import { inlineNames, type DefinedName } from "./names";
@@ -117,6 +118,7 @@ export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: Con
 
   const sheets = input.map((s, si): Sheet => {
     const base: Sheet = o.formatting ? { ...s } : { name: s.name, rows: s.rows };
+    if (base.pictures) base.pictures = base.pictures.map((p) => (p.chart ? { ...p, chart: mapChart(p.chart, follow) } : p));
     delete base.formulas;
     // Such Excels' rules hold only values.
     const read = readableRules(to === "xls" ? base.conditional?.map((rule) => mapRule(rule, (f) => plain(typedFormula(f)))) : base.conditional, known);

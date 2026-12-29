@@ -5,6 +5,7 @@
  * "14:30:00", booleans as TRUE/FALSE and text as is. Formulas are read as
  * their last calculated values. Own code.
  */
+import { chartRange, odfChartXml, readOdfChart } from "./sheet-charts";
 import { cellAtPlace, MAX_PICTURES, odfPictureXml, pictureFiles, pictureShelf, readOdfPictures, type SheetPicture } from "./sheet-pictures";
 import { odfProtectionXml, readOdfProtection } from "./protection";
 import { odfPages, pageLayoutXml, printRangesXml, readOdfPage, runningXml } from "./odf-page";
@@ -332,6 +333,17 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
   const pages = pageFile ? odfPages(parseXml(utf8.decode(pageFile))) : new Map<string, SheetPage>();
   const filters = o.filter ? readOdfFilters(book) : null;
   const shelf = pictureShelf(read);
+  const tableNames = new Set(elements(book).flatMap((t) => (t.name === "table:table" ? [(t.attrs["table:name"] ?? "").toLowerCase()] : [])));
+  /** The chart of an embedded object, when it is one that can be shown. */
+  const chartAt = (path: string) => {
+    let bytes: Uint8Array | null = null;
+    try {
+      bytes = read(`${path}/content.xml`);
+    } catch {
+      // A damaged object doesn't keep the rest of the file from opening.
+    }
+    return bytes && readOdfChart(parseXml(utf8.decode(bytes)), tableNames);
+  };
   for (const table of elements(book)) {
     if (table.name !== "table:table") continue;
     const formulas: { row: number; col: number; formula: string }[] = [];
@@ -375,7 +387,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
           const annotation = elements(c).find((x) => x.name === "office:annotation");
           if (annotation) notes.push({ row: at, col, note: cellText(annotation) });
         }
-        if (o.pictures && col < 16_384 && pictures.length < MAX_PICTURES) pictures.push(...readOdfPictures(c, shelf, (dx, dy) => ({ row: at, col, dx, dy })));
+        if (o.pictures && col < 16_384 && pictures.length < MAX_PICTURES) pictures.push(...readOdfPictures(c, shelf, (dx, dy) => ({ row: at, col, dx, dy }), chartAt));
         const entry = c.attrs["table:content-validation-name"];
         if (o.validations && entry) entryCells.add(entry, at, repeatRows, col, repeat);
         if (o.merges && c.name === "table:table-cell") {
@@ -548,7 +560,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     if (o.pictures) {
       // Those that stand on the sheet and not in a cell are placed by the sizes of its columns and rows.
       for (const x of elements(table))
-        if (x.name === "table:shapes") pictures.push(...readOdfPictures(x, shelf, (left, top) => cellAtPlace(left, top, (c) => (sheet.widths?.[c] ? widthToPx(sheet.widths[c]!) : 85), (r) => (sheet.heights?.[r] ? heightToPx(sheet.heights[r]!) : 17))));
+        if (x.name === "table:shapes") pictures.push(...readOdfPictures(x, shelf, (left, top) => cellAtPlace(left, top, (c) => (sheet.widths?.[c] ? widthToPx(sheet.widths[c]!) : 85), (r) => (sheet.heights?.[r] ? heightToPx(sheet.heights[r]!) : 17)), chartAt));
       if (pictures.length) sheet.pictures = pictures;
     }
     if (o.hidden && tabs.get(table.attrs["table:style-name"] ?? "")?.["table:display"] === "false") sheet.state = "hidden";
@@ -744,6 +756,12 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   };
   const media = pictureFiles(sheets);
   let pictureCount = 0;
+  const charts: string[] = [];
+  /** What a cell a chart's title points at shows. */
+  const shownAt = (src: string) => {
+    const at = chartRange(src);
+    return sheets.find((s) => s.name.toLowerCase() === at?.sheet.toLowerCase())?.rows[at!.top]?.[at!.left] ?? "";
+  };
   const frozenTables: [string, Freeze][] = [];
   const opens = firstShown(sheets);
   let openName = "";
@@ -809,7 +827,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         const [r, c] = m ? [m.top, m.left] : [p.row, p.col];
         const line = framesAt.get(r) ?? new Map<number, string>();
         framesAt.set(r, line);
-        line.set(c, (line.get(c) ?? "") + odfPictureXml(p, `Picture ${++pictureCount}`, `Pictures/${media.get(p.bytes)}`, esc));
+        line.set(c, (line.get(c) ?? "") + odfPictureXml(p, `${p.chart ? "Chart" : "Picture"} ${++pictureCount}`, p.chart ? `Object ${charts.push(odfChartXml(p.chart, p.width, p.height, esc, shownAt))}` : `Pictures/${media.get(p.bytes)}`, esc));
       }
       const rowCount = Math.max(...[...framesAt.keys()].map((r) => r + 1), sheet.rows.length, styleRows.length, mergeEnd, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1, titleRows ? titleRows[1] + 1 : 0, outline?.rows?.length ?? 0);
       let entryAt = 0;
@@ -906,7 +924,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta ${NS}><office:meta><meta:generator>Tulyra</meta:generator></office:meta></office:document-meta>`;
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>
-<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODS_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${viewed ? '<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>' : ""}${[...media.values()].map((name) => `<manifest:file-entry manifest:full-path="Pictures/${name}" manifest:media-type="image/${name.replace(/^.*\./, "")}"/>`).join("")}</manifest:manifest>`;
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODS_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${viewed ? '<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>' : ""}${[...media.values()].map((name) => `<manifest:file-entry manifest:full-path="Pictures/${name}" manifest:media-type="image/${name.replace(/^.*\./, "")}"/>`).join("")}${charts.map((_, i) => `<manifest:file-entry manifest:full-path="Object ${i + 1}/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.chart"/><manifest:file-entry manifest:full-path="Object ${i + 1}/content.xml" manifest:media-type="text/xml"/>`).join("")}</manifest:manifest>`;
   // Frozen panes live in the view settings, as LibreOffice writes them.
   const item = (name: string, type: string, value: string | number) => `<config:config-item config:name="${name}" config:type="${type}">${value}</config:config-item>`;
   const settings = `<?xml version="1.0" encoding="UTF-8"?>
@@ -926,6 +944,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       "styles.xml": [enc.encode(styles), { mtime }],
       "meta.xml": [enc.encode(meta), { mtime }],
       ...Object.fromEntries([...media].map(([bytes, name]): [string, [Uint8Array, { mtime: Date; level: 0 }]] => [`Pictures/${name}`, [bytes, { mtime, level: 0 }]])),
+      ...Object.fromEntries(charts.map((chart, i): [string, [Uint8Array, { mtime: Date }]] => [`Object ${i + 1}/content.xml`, [enc.encode(chart), { mtime }]])),
       ...(viewed ? { "settings.xml": [enc.encode(settings), { mtime }] as [Uint8Array, { mtime: Date }] } : {}),
     },
     { level: 6 },

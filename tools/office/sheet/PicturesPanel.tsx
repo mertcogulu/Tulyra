@@ -1,17 +1,17 @@
 "use client";
 
-/** The spreadsheet editor's panel for the pictures of a sheet: choosing one, its size, place and description, and deleting it. */
-import { useState } from "react";
+/** The spreadsheet editor's panel for the pictures and charts of a sheet: choosing one, its size, place and description, and deleting it. */
+import { useState, type ReactNode } from "react";
 import { MAX_SIDE, MIN_SIDE, type SheetPicture } from "../sheet-pictures";
 import { cellName } from "./formula";
 
 /** A field that keeps its value when it is left or Enter is pressed. */
-function Field({ label, value, numeric, onKeep, testId }: { label: string; value: string; numeric?: boolean; onKeep: (v: string) => void; testId: string }) {
+export function Field({ label, value, numeric, onKeep, testId }: { label: string; value: string; numeric?: boolean; onKeep: (v: string) => void | boolean; testId: string }) {
   const [text, setText] = useState(value);
   const keep = () => {
     if (text === value) return;
     if (numeric && !(Number(text) >= MIN_SIDE && Number(text) <= MAX_SIDE)) return setText(value);
-    onKeep(text);
+    if (onKeep(text) === false) setText(value);
   };
   return (
     <label className="flex flex-col gap-1">
@@ -41,11 +41,13 @@ export interface PicturesPanelProps {
   onChange: (change: Partial<SheetPicture>) => void;
   onHere: () => void;
   onDelete: () => void;
+  /** The settings of the chart that is chosen. */
+  children?: ReactNode;
 }
 
-export function PicturesPanel({ ui, pictures, picked, activeCell, onPick, onChange, onHere, onDelete }: PicturesPanelProps) {
+export function PicturesPanel({ ui, pictures, picked, activeCell, onPick, onChange, onHere, onDelete, children }: PicturesPanelProps) {
   const p = pictures[picked];
-  const label = (x: SheetPicture, i: number) => `${i + 1}. ${cellName(x.row, x.col)}${x.alt ? ` – ${x.alt.slice(0, 40)}` : ""}`;
+  const label = (x: SheetPicture, i: number) => `${i + 1}. ${cellName(x.row, x.col)}${x.chart ? ` – ${ui.chart}` : ""}${x.alt ? ` – ${x.alt.slice(0, 40)}` : ""}`;
   return (
     <fieldset className="bg-surface-2 space-y-2 rounded-lg p-3 text-sm" data-testid="sheet-pictures">
       <legend className="sr-only">{ui.pictures}</legend>
@@ -60,17 +62,18 @@ export function PicturesPanel({ ui, pictures, picked, activeCell, onPick, onChan
           ))}
         </select>
       </label>
+      {p?.chart && children}
       {p && (
         <div key={`${picked}|${p.width}|${p.height}|${p.alt ?? ""}`} className="flex flex-wrap items-end gap-3">
-          {/* A new width or height keeps the picture's proportions. */}
-          <Field label={ui.pictureWidth!} value={String(Math.round(p.width))} numeric onKeep={(v) => onChange({ width: Number(v), height: (p.height * Number(v)) / p.width })} testId="sheet-picture-width" />
-          <Field label={ui.pictureHeight!} value={String(Math.round(p.height))} numeric onKeep={(v) => onChange({ height: Number(v), width: (p.width * Number(v)) / p.height })} testId="sheet-picture-height" />
+          {/* A new width or height keeps a picture's proportions, not a chart's. */}
+          <Field label={ui.pictureWidth!} value={String(Math.round(p.width))} numeric onKeep={(v) => onChange({ width: Number(v), ...(p.chart ? {} : { height: (p.height * Number(v)) / p.width }) })} testId="sheet-picture-width" />
+          <Field label={ui.pictureHeight!} value={String(Math.round(p.height))} numeric onKeep={(v) => onChange({ height: Number(v), ...(p.chart ? {} : { width: (p.width * Number(v)) / p.height }) })} testId="sheet-picture-height" />
           <Field label={ui.pictureAlt!} value={p.alt ?? ""} onKeep={(v) => onChange({ alt: v })} testId="sheet-picture-alt" />
           <button type="button" className="btn btn-ghost min-h-9 px-3 text-sm" onClick={onHere} data-testid="sheet-picture-here">
             {ui.pictureHere!.replace("{cell}", activeCell)}
           </button>
           <button type="button" className="btn btn-ghost min-h-9 px-3 text-sm" onClick={onDelete} data-testid="sheet-picture-delete">
-            {ui.pictureDelete}
+            {p.chart ? ui.chartDelete : ui.pictureDelete}
           </button>
         </div>
       )}

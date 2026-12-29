@@ -22757,7 +22757,7 @@
         },
         {
           "q": "Biçimlendirme ne olacak?",
-          "a": "Yazı tipleri ve boyutları (büyük yazı için satırlar uzar), kalın, italik, altı çizili, üstü çizili, yazı ve dolgu renkleri, hizalama (sola, ortaya ve sağa; üste, ortaya ve alta), girinti, kaydırılan metin (satırlar ona göre uzar), döndürülmüş metin, kenarlıklar (renkli ince, orta, kalın, kesik, noktalı ya da çift çizgiler) ve sayı biçimleri (ondalık basamaklar, binlik ayırıcılar, yüzde, para birimi, bilimsel gösterim, tarihler ve saatler) gösterilir ve ızgaranın üstündeki düğmelerle (Ctrl+B, Ctrl+I ve Ctrl+U ile de) değiştirilebilir. Birleştir ve ortala, seçili hücreleri sol üstteki hücrenin içeriğini koruyarak tek hücrede birleştirir (Ctrl+Z gerisini geri getirir) ve birleştirilmiş hücreleri yeniden ayırır. Bunların hepsi XLSX ve ODS dosyalarından okunur ve onlara kaydedilir; sıraladığınızda ya da satır ve sütun eklediğinizde hücreleriyle birlikte taşınır; Excel'de olduğu gibi birleştirilmiş hücre içeren satırlar sıralanamaz. Biçimi olmayan bir tarih ya da saat yıl-ay-gün ve saat:dakika:saniye olarak gösterilir. Hücresinden geniş metin, Excel'de olduğu gibi yanındaki boş hücrelerin üzerine taşar; sayılar hücrelerinde kalır. Grafikler gösterilmez ve kaydedilmez: bunlara ihtiyacınız varsa özgün dosyayı saklayın."
+          "a": "Yazı tipleri ve boyutları (büyük yazı için satırlar uzar), kalın, italik, altı çizili, üstü çizili, yazı ve dolgu renkleri, hizalama (sola, ortaya ve sağa; üste, ortaya ve alta), girinti, kaydırılan metin (satırlar ona göre uzar), döndürülmüş metin, kenarlıklar (renkli ince, orta, kalın, kesik, noktalı ya da çift çizgiler) ve sayı biçimleri (ondalık basamaklar, binlik ayırıcılar, yüzde, para birimi, bilimsel gösterim, tarihler ve saatler) gösterilir ve ızgaranın üstündeki düğmelerle (Ctrl+B, Ctrl+I ve Ctrl+U ile de) değiştirilebilir. Birleştir ve ortala, seçili hücreleri sol üstteki hücrenin içeriğini koruyarak tek hücrede birleştirir (Ctrl+Z gerisini geri getirir) ve birleştirilmiş hücreleri yeniden ayırır. Bunların hepsi XLSX ve ODS dosyalarından okunur ve onlara kaydedilir; sıraladığınızda ya da satır ve sütun eklediğinizde hücreleriyle birlikte taşınır; Excel'de olduğu gibi birleştirilmiş hücre içeren satırlar sıralanamaz. Biçimi olmayan bir tarih ya da saat yıl-ay-gün ve saat:dakika:saniye olarak gösterilir. Hücresinden geniş metin, Excel'de olduğu gibi yanındaki boş hücrelerin üzerine taşar; sayılar hücrelerinde kalır. Radar, borsa ve diğer özel grafikler gösterilmez ve kaydedilmez: bunlara ihtiyacınız varsa özgün dosyayı saklayın."
         },
         {
           "q": "Dosya düzenleyicinin bilmediği bir işlev kullanıyorsa?",
@@ -22821,7 +22821,11 @@
         },
         {
           "q": "Sayfalarda resim olabilir mi?",
-          "a": "Evet. XLSX ve ODS dosyalarındaki PNG, JPEG ve GIF resimler gösterilir ve onlarla birlikte kaydedilir; resim düğmesiyle kendi resminizi de eklersiniz. Taşımak için resmi, boyutlandırmak için köşesini sürükleyin ya da boyutu, yeri ve açıklaması için tablonun altındaki listeyi kullanın. Satır ve sütun ekleyip sildiğinizde resimler hücreleriyle birlikte kayar; yazdırılırlar da. Grafikler, şekiller, gruplanmış resimler ve diğer resim biçimleri korunmaz; XLS ve CSV dosyalarındaki resimler de korunmaz. Hiçbir şey yüklenmez."
+          "a": "Evet. XLSX ve ODS dosyalarındaki PNG, JPEG ve GIF resimler gösterilir ve onlarla birlikte kaydedilir; resim düğmesiyle kendi resminizi de eklersiniz. Taşımak için resmi, boyutlandırmak için köşesini sürükleyin ya da boyutu, yeri ve açıklaması için tablonun altındaki listeyi kullanın. Satır ve sütun ekleyip sildiğinizde resimler hücreleriyle birlikte kayar; yazdırılırlar da. Şekiller, gruplanmış resimler ve diğer resim biçimleri korunmaz; XLS ve CSV dosyalarındaki resimler de korunmaz. Hiçbir şey yüklenmez."
+        },
+        {
+          "q": "Grafik oluşturabilir miyim?",
+          "a": "Evet. Sayı içeren hücreleri seçin ya da bir tablonun içine tıklayın ve grafik düğmesine basın. Sütun, çubuk, çizgi, alan, pasta, halka ve nokta grafikleri hücrelerden çizilir ve onlarla birlikte değişir. Türü, hücreleri, başlıkları, göstergeyi ve etiketleri tablonun altından seçin; taşımak veya boyutlandırmak için grafiği sürükleyin. XLSX ve ODS dosyalarındaki bu tür grafikler de renkleri, başlıkları ve eksen sınırlarıyla gösterilir ve kaydedilir; yazı tipleri ve efektler gibi diğer biçimlendirmeler ile 3B derinlik korunmaz. Radar, borsa, yüzey, kabarcık ve diğer özel grafikler korunmaz; XLS ve CSV dosyalarına burada grafik kaydedilmez."
         }
       ],
       "ui": {
@@ -23013,7 +23017,7 @@
         "printHelp": "Otomatik boyutta kağıttan geniş bir tablo yarı boyuta kadar küçültülür; daha genişse sütunları birkaç sayfaya bölünür. Dondurulmuş satırlar her sayfanın üstünde yinelenir. PDF için yazıcı olarak “PDF olarak kaydet”i seçin.",
         "limitXls": ".xls biçimi sayfa başına en fazla 65.536 satır, 256 sütun ve hücre başına 32.767 karakter tutar: fazlası dışarıda kalır. Her şeyi korumak için .xlsx seçin.",
         "conditionalNote": "Koşullu biçimlendirme .xlsx ve .ods dosyalarında, kısmen de .xls dosyalarında korunur: bu biçim onsuz kaydedilir.",
-        "note": "Açılan dosyalardaki grafikler korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, gizli satır ve sütunları, dondurulmuş bölmeleri, bağlantıları, notları, birleştirilmiş hücreleri ve yazı tipleri ile boyutları dahil değiştirebildiği biçimlendirmeyi korur.",
+        "note": "Açılan dosyalardaki radar, borsa ve diğer özel grafikler korunmaz: düzenleyici yaygın grafikleri, resimleri, değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, gizli satır ve sütunları, dondurulmuş bölmeleri, bağlantıları, notları, birleştirilmiş hücreleri ve yazı tipleri ile boyutları dahil değiştirebildiği biçimlendirmeyi korur.",
         "functionsTitle": "Kullanabileceğiniz işlevler ({count})",
         "functionsHelp": "Formüller = ile başlar, örneğin =SUM({example}). Bağımsız değişkenler arasında virgül veya noktalı virgül kullanın.",
         "defaultName": "hesap-tablosu",
@@ -23315,15 +23319,45 @@
         "protectNote": "Korunan bir sayfanın parolası bu biçimde saklanamıyor: sayfa parolasız olarak korunup kaydedilir.",
         "protectNoteCsv": "Sayfa koruması .csv dosyalarında korunmaz.",
         "pictureAdd": "Resim ekle",
-        "pictures": "Bu sayfadaki resimler",
-        "picturePick": "Bir resim seçin",
+        "pictures": "Bu sayfadaki resimler ve grafikler",
+        "picturePick": "Bir resim veya grafik seçin",
         "pictureWidth": "Genişlik (px)",
         "pictureHeight": "Yükseklik (px)",
         "pictureAlt": "Açıklama",
         "pictureHere": "{cell} hücresine taşı",
         "pictureDelete": "Resmi sil",
         "pictureBad": "{name} resim olarak kullanılamıyor (en çok 20 MB).",
-        "pictureNote": "Resimler {format} dosyalarında korunmaz."
+        "pictureNote": "Resimler ve grafikler {format} dosyalarında korunmaz.",
+        "chart": "Grafik",
+        "chartAdd": "Grafik ekle",
+        "chartDelete": "Grafiği sil",
+        "chartEmpty": "Grafik oluşturmak için sayı içeren hücreleri seçin.",
+        "chartType": "Tür",
+        "chartColumn": "Sütun",
+        "chartBar": "Çubuk",
+        "chartLine": "Çizgi",
+        "chartArea": "Alan",
+        "chartPie": "Pasta",
+        "chartDoughnut": "Halka",
+        "chartScatter": "Nokta (XY)",
+        "chartRange": "Hücreler",
+        "chartTitle": "Başlık",
+        "chartXTitle": "Yatay eksen başlığı",
+        "chartYTitle": "Dikey eksen başlığı",
+        "chartStack": "Seriler",
+        "chartSide": "Yan yana",
+        "chartStacked": "Yığılmış",
+        "chartPercent": "%100 yığılmış",
+        "chartLegend": "Gösterge",
+        "chartNone": "Yok",
+        "chartBottom": "Altta",
+        "chartRight": "Sağda",
+        "chartTop": "Üstte",
+        "chartLeft": "Solda",
+        "chartLabels": "Veri etiketleri",
+        "chartValues": "Değerler",
+        "chartShares": "Yüzdeler",
+        "chartJoined": "Noktaları çizgiyle birleştir"
       }
     },
     "presentation-editor": {
@@ -23754,7 +23788,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "İkisi de korunur: formüller dosyadaki sonuçları ve kullandıkları tanımlı adlarla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler ve makrolar aktarılmaz; PNG, JPEG ve GIF resimler aktarılır. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçları ve kullandıkları tanımlı adlarla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Yaygın grafikler (sütun, çubuk, çizgi, alan, pasta, nokta) ile PNG, JPEG ve GIF resimler biçimlendirmeyle birlikte aktarılır; özel grafikler ve makrolar aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Eski .xls dosyalarını açabilir mi?",
@@ -23769,7 +23803,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap",
         "download": "ODS indir",
-        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler ve makrolar aktarılmaz.",
+        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Özel grafikler ve makrolar aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
@@ -23813,7 +23847,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "İkisi de korunur: formüller dosyadaki sonuçları ve kullandıkları tanımlı adlarla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler ve makrolar aktarılmaz; PNG, JPEG ve GIF resimler aktarılır. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçları ve kullandıkları tanımlı adlarla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Yaygın grafikler (sütun, çubuk, çizgi, alan, pasta, nokta) ile PNG, JPEG ve GIF resimler biçimlendirmeyle birlikte aktarılır; özel grafikler ve makrolar aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Boyut sınırı var mı?",
@@ -23828,7 +23862,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap",
         "download": "XLSX indir",
-        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler ve makrolar aktarılmaz.",
+        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Özel grafikler ve makrolar aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
