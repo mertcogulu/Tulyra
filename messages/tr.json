@@ -22810,6 +22810,10 @@
         {
           "q": "Yinelenen satırları kaldırabilir miyim?",
           "a": "Evet. Satırları ya da bir tablonun tek hücresini seçip Yinelenenler'e basın. Karşılaştırılacak sütunları işaretleyin: bunların tümünde yukarıdaki bir satırla aynı olan satırlar kaldırılır, ilki kalır. Panel, kaldırmadan önce kaç tane olduğunu söyler. Değerler karşılaştırılır; yani formül sonucu ile sayılır, büyük ve küçük harf aynıdır. Alttaki satırlar tablonun içinde yukarı kayar, yanındaki hücreler yerinde kalır ve Geri al her şeyi geri getirir."
+        },
+        {
+          "q": "Satır ya da sütunları gruplayabilir miyim?",
+          "a": "Evet. Onları seçip Grupla’yı seçin: hemen sonraki satırda ya da sütunda çıkan − düğmesi grubu kapatır, + yeniden açar. Gruplar yedi düzeye kadar iç içe olabilir; aynı listeden hepsini belli bir düzeye kadar açıp kapatabilirsiniz. XLSX, ODS ve XLS dosyalarındaki gruplar okunur, açık ya da kapalı halleriyle kaydedilir. Düğmesi grubun önünde olanlar da korunur; yalnızca ODS dosyalarında düğme grubun sonuna geçer. Bir grubu açmak içindekileri de açar."
         }
       ],
       "ui": {
@@ -23273,7 +23277,17 @@
         "runningOwnFirst": "İlk sayfanın kendi metni var",
         "runningHelp": "{page} sayfanın numarası, {pages} sayfa sayısı, {date} ve {time} yazdırma tarihi ve saati, {file} dosyanın, {sheet} sayfanın adı yerine geçer. XLSX, ODS ve XLS dosyalarına kaydedilirler. Chrome ve Edge bunları yazdırır; bazı başka tarayıcılar yazdırmaz. Tüm sayfalar yazdırılırken bulunduğunuz sayfanınkiler kullanılır.",
         "indentLess": "Girintiyi azalt",
-        "indentMore": "Girintiyi artır"
+        "indentMore": "Girintiyi artır",
+        "group": "Grupla",
+        "groupRows": "Satırlar",
+        "groupCols": "Sütunlar",
+        "groupAdd": "{lines} grupla",
+        "groupDrop": "{lines} grubunu çöz",
+        "closeGroups": "Tüm grupları kapat",
+        "openGroups": "Tüm grupları aç",
+        "groupLevel": "Grupları {n}. düzeye kadar aç",
+        "openGroup": "{lines} grubunu aç",
+        "closeGroup": "{lines} grubunu kapat"
       }
     },
     "presentation-editor": {

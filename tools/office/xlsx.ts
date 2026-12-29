@@ -6,6 +6,7 @@
  * optional bold, frozen header row and fitted column widths. Own code;
  * fflate builds the ZIP package.
  */
+import { closedAt, tidyOutline, type Outline } from "./outline";
 import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
@@ -72,6 +73,8 @@ export interface Sheet {
    */
   hiddenRows?: number[];
   hiddenCols?: number[];
+  /** With ReadOptions.hidden: the grouped rows and columns (see outline.ts). When writing, they are grouped. */
+  outline?: Outline;
   /**
    * With ReadOptions.styles: each cell's formatting (see cell-style.ts) within the data, by row and
    * column. When writing, cells with a style are stored with it, empty ones too.
@@ -236,7 +239,7 @@ export interface ReadOptions {
   heights?: boolean;
   /** Also return the sheets' frozen rows and columns. */
   freeze?: boolean;
-  /** Also return the sheets' hidden rows and columns. */
+  /** Also return the sheets' hidden and grouped rows and columns. */
   hidden?: boolean;
   /** Also return the cells' formatting (bold, italic, underline, strikethrough, colours, alignment). */
   styles?: boolean;
@@ -434,10 +437,12 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     let rowCount = 0;
     const heights: number[] = [];
     const hiddenRows: number[] = [];
+    const outline: Outline = { rows: [], cols: [] };
     const defaultHeight = Number(find(doc, "sheetFormatPr")?.attrs.defaultRowHeight) || 15;
     for (const row of data ? children(data, "row") : []) {
       const r = row.attrs.r ? Number(row.attrs.r) - 1 : rowCount;
       if (o.hidden && (row.attrs.hidden === "1" || row.attrs.hidden === "true") && r >= 0 && r < 1_048_576) hiddenRows.push(r);
+      if (o.hidden && row.attrs.outlineLevel && r >= 0 && r < 1_048_576) outline.rows![r] = Number(row.attrs.outlineLevel);
       if (o.heights && row.attrs.ht && r >= 0 && r < 1_048_576) {
         const h = fileRowHeight(Number(row.attrs.ht), row.attrs.customHeight === "1" || row.attrs.customHeight === "true", defaultHeight);
         if (h) heights[r] = h;
@@ -538,11 +543,18 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
       for (const col of children(find(doc, "cols") ?? find(doc, "x:cols"), "col")) {
         const min = Number(col.attrs.min);
         const max = Number(col.attrs.max);
-        if (!(col.attrs.hidden === "1" || col.attrs.hidden === "true") || !(min >= 1) || !(max >= min)) continue;
-        for (let c = min - 1; c < Math.min(max, cap); c++) hiddenCols.push(c);
+        if (!(min >= 1) || !(max >= min)) continue;
+        for (let c = min - 1; c < Math.min(max, cap); c++) {
+          if (col.attrs.hidden === "1" || col.attrs.hidden === "true") hiddenCols.push(c);
+          if (col.attrs.outlineLevel) outline.cols![c] = Number(col.attrs.outlineLevel);
+        }
       }
       const colsHidden = tidyHidden(hiddenCols, cap);
       if (colsHidden) sheet.hiddenCols = colsHidden;
+      const sides = first(find(doc, "sheetPr"), "outlinePr")?.attrs;
+      const before = (v: string | undefined) => (v === "0" || v === "false" ? (true as const) : undefined);
+      const grouped = tidyOutline({ ...outline, above: before(sides?.summaryBelow), left: before(sides?.summaryRight) }, rows.length + 64, cap);
+      if (grouped) sheet.outline = grouped;
     }
     if (o.heights) {
       // Heights of empty rows are kept a little past the data.
@@ -870,7 +882,12 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     const heights = sheet.heights ?? [];
     const hiddenRows = new Set(sheet.hiddenRows ?? []);
     const hiddenCols = new Set(sheet.hiddenCols ?? []);
-    for (let r = 0; r < Math.max(sheet.rows.length, styleRows.length, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1); r++) {
+    const outline = tidyOutline(sheet.outline, 1_048_576, 16_384);
+    const [closedRows, closedCols] = [closedAt(outline, "row", hiddenRows), closedAt(outline, "col", hiddenCols)];
+    const grouped = (level: number | undefined, closed: boolean) => (level ? ` outlineLevel="${level}"` : "") + (closed ? ' collapsed="1"' : "");
+    // A closed group's mark is on the line after it.
+    const deepest = (levels: number[] | undefined) => levels?.reduce((a, b) => Math.max(a, b), 0) ?? 0;
+    for (let r = 0; r < Math.max(sheet.rows.length, styleRows.length, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1, outline?.rows ? outline.rows.length + 1 : 0); r++) {
       const row = sheet.rows[r] ?? [];
       const rowStyles = styleRows[r] ?? [];
       const cells: string[] = [];
@@ -913,18 +930,20 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
         else cells.push(`<c r="${ref}"${style} t="s"><v>${sharedIndex(value)}</v></c>`);
       };
       for (let c = 0; c < Math.max(row.length, rowStyles.length); c++) put(c);
-      const ht = (heights[r] ? ` ht="${roundHeight(heights[r]!)}" customHeight="1"` : "") + (hiddenRows.has(r) ? ' hidden="1"' : "");
+      const ht = (heights[r] ? ` ht="${roundHeight(heights[r]!)}" customHeight="1"` : "") + (hiddenRows.has(r) ? ' hidden="1"' : "") + grouped(outline?.rows?.[r], closedRows.has(r));
       if (cells.length || ht) rowsXml.push(`<row r="${r + 1}"${ht}>${cells.join("")}</row>`);
     }
     // A width the sheet sets is kept; other columns with text are fitted to it.
     const set = sheet.widths ?? [];
     const colXml: string[] = [];
-    for (let i = 0; i < Math.max(widths.length, set.length, (sheet.hiddenCols?.at(-1) ?? -1) + 1); i++) {
+    for (let i = 0; i < Math.max(widths.length, set.length, (sheet.hiddenCols?.at(-1) ?? -1) + 1, outline?.cols ? outline.cols.length + 1 : 0); i++) {
       const w = set[i] ? roundWidth(set[i]!) : widths[i] !== undefined ? Math.max(8, Math.min(60, widths[i]! + 2)) : 0;
+      const group = grouped(outline?.cols?.[i], closedCols.has(i));
       // A hidden column keeps its width for when it is shown again (Excel's default when it has none).
-      if (hiddenCols.has(i)) colXml.push(`<col min="${i + 1}" max="${i + 1}" width="${w || 9.140625}"${w ? ' customWidth="1"' : ""} hidden="1"/>`);
-      else if (w) colXml.push(`<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`);
+      if (hiddenCols.has(i)) colXml.push(`<col min="${i + 1}" max="${i + 1}" width="${w || 9.140625}"${w ? ' customWidth="1"' : ""} hidden="1"${group}/>`);
+      else if (w || group) colXml.push(`<col min="${i + 1}" max="${i + 1}" width="${w || 9.140625}"${w ? ' customWidth="1"' : ""}${group}/>`);
     }
+    const sides = outline?.above || outline?.left ? `<outlinePr${outline.above ? ' summaryBelow="0"' : ""}${outline.left ? ' summaryRight="0"' : ""}/>` : "";
     const cols = colXml.length ? `<cols>${colXml.join("")}</cols>` : "";
     // The sheet's frozen panes, else a frozen header row.
     const freeze = sheet.freeze ? tidyFreeze(sheet.freeze) : o.header && sheet.rows.length > 1 ? { rows: 1, cols: 0 } : undefined;
@@ -966,7 +985,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     sheetRels.push(relXml.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml.join("")}</Relationships>` : null);
     const hyperlinks = linkXml.length ? `<hyperlinks>${linkXml.join("")}</hyperlinks>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length || sheet.tabColor || sheet.page?.fit ? `<sheetPr${sheet.filter?.columns.length ? ' filterMode="1"' : ""}${sheet.tabColor || sheet.page?.fit ? `>${sheet.tabColor ? `<tabColor rgb="FF${sheet.tabColor}"/>` : ""}${sheet.page?.fit ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : "/>"}` : ""}${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s)), colorDxf) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${sheet.page ? sheetPageXml(sheet.page, (s) => esc(clean(s))) : ""}${legacyDrawing}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length || sheet.tabColor || sheet.page?.fit || sides ? `<sheetPr${sheet.filter?.columns.length ? ' filterMode="1"' : ""}${sheet.tabColor || sheet.page?.fit || sides ? `>${sheet.tabColor ? `<tabColor rgb="FF${sheet.tabColor}"/>` : ""}${sides}${sheet.page?.fit ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : "/>"}` : ""}${views}<sheetFormatPr defaultRowHeight="15"${outline?.rows ? ` outlineLevelRow="${deepest(outline.rows)}"` : ""}${outline?.cols ? ` outlineLevelCol="${deepest(outline.cols)}"` : ""}/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s)), colorDxf) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${sheet.page ? sheetPageXml(sheet.page, (s) => esc(clean(s))) : ""}${legacyDrawing}</worksheet>`;
   });
   // Excel also names each filter's table, and what is printed.
   const definedXml = (o.names ?? []).map((x) => `<definedName name="${esc(x.name)}">${esc(clean(x.formula.slice(1)))}</definedName>`).join("");

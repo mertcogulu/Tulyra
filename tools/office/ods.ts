@@ -5,7 +5,8 @@
  * "14:30:00", booleans as TRUE/FALSE and text as is. Formulas are read as
  * their last calculated values. Own code.
  */
-import { odfPages, pageLayoutXml, printRangesXml, readOdfPage, runningXml, withHeaderLines } from "./odf-page";
+import { odfPages, pageLayoutXml, printRangesXml, readOdfPage, runningXml } from "./odf-page";
+import { groupedLines, tidyOutline, type Outline } from "./outline";
 import type { SheetPage } from "./sheet-page";
 import { firstShown, tidyStates } from "./tabs";
 import { inlineNames, keptNames, type DefinedName } from "./sheet/names";
@@ -328,6 +329,8 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     const heightRuns: [number, number, number][] = [];
     // With o.hidden: hidden rows (collapsed, or filtered out), as [first row, count].
     const hiddenRuns: [number, number][] = [];
+    // With o.hidden: grouped rows, as [first row, count, level].
+    const levelRuns: [number, number, number][] = [];
     let emptyRows = 0;
     // With o.styles: the cells that name their style, as [first column, count, style] for rows from `at`.
     const named: { at: number; repeat: number; runs: [number, number, string][] }[] = [];
@@ -337,13 +340,14 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     const linkRuns: [number, number, number, number, string][] = [];
     const notes: { row: number; col: number; note: string }[] = [];
     const entryCells = new NamedCells();
-    const addRow = (row: XNode) => {
+    const addRow = (row: XNode, level: number, closed: boolean) => {
       const repeatRows = Math.max(1, Number(row.attrs["table:number-rows-repeated"] ?? "1") || 1);
       const at = rows.length + emptyRows;
       const height = rowHeights.get(row.attrs["table:style-name"] ?? "");
       if (height) heightRuns.push([at, repeatRows, height]);
       const shown = row.attrs["table:visibility"];
-      if (o.hidden && (shown === "collapse" || shown === "filter")) hiddenRuns.push([at, repeatRows]);
+      if (o.hidden && level) levelRuns.push([at, repeatRows, level]);
+      if (o.hidden && (closed || shown === "collapse" || shown === "filter")) hiddenRuns.push([at, repeatRows]);
       const runs: [number, number, string][] = [];
       let col = 0;
       const values: string[] = [];
@@ -394,10 +398,11 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
         if (cells > MAX_CELLS || rows.length > 1_048_576) throw new ToolError("too_many_entries");
       }
     };
-    const walk = (x: XNode) => {
+    const walk = (x: XNode, level = 0, closed = false) => {
       for (const c of elements(x)) {
-        if (c.name === "table:table-row") addRow(c);
-        else if (c.name === "table:table-header-rows" || c.name === "table:table-row-group" || c.name === "table:table-rows") walk(c);
+        if (c.name === "table:table-row") addRow(c, level, closed);
+        else if (c.name === "table:table-row-group") walk(c, level + 1, closed || c.attrs["table:display"] === "false");
+        else if (c.name === "table:table-header-rows" || c.name === "table:table-rows") walk(c, level, closed);
       }
     };
     walk(table);
@@ -453,19 +458,27 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       const colCap = Math.max(width, 64);
       const hiddenCols: number[] = [];
       let col = 0;
-      const columns = (x: XNode) => {
+      const outline: Outline = { rows: [], cols: [] };
+      for (const [at, repeat, level] of levelRuns) for (let r = at; r < Math.min(at + repeat, rowCap); r++) outline.rows![r] = level;
+      const columns = (x: XNode, level = 0, closed = false) => {
         for (const c of elements(x)) {
           if (c.name === "table:table-column") {
             const repeat = Math.max(1, Number(c.attrs["table:number-columns-repeated"] ?? "1") || 1);
             const shown = c.attrs["table:visibility"];
-            if (shown === "collapse" || shown === "filter") for (let k = col; k < Math.min(col + repeat, colCap); k++) hiddenCols.push(k);
+            for (let k = col; k < Math.min(col + repeat, colCap); k++) {
+              if (closed || shown === "collapse" || shown === "filter") hiddenCols.push(k);
+              if (level) outline.cols![k] = level;
+            }
             col += repeat;
-          } else if (c.name === "table:table-column-group" || c.name === "table:table-header-columns" || c.name === "table:table-columns") columns(c);
+          } else if (c.name === "table:table-column-group") columns(c, level + 1, closed || c.attrs["table:display"] === "false");
+          else if (c.name === "table:table-header-columns" || c.name === "table:table-columns") columns(c, level, closed);
         }
       };
       columns(table);
       const colsHidden = tidyHidden(hiddenCols, colCap);
       if (colsHidden) sheet.hiddenCols = colsHidden;
+      const grouped = tidyOutline(outline, rowCap, colCap);
+      if (grouped) sheet.outline = grouped;
     }
     if (o.heights) {
       // Repeated rows (often to the sheet's edge) are cut a little past the data.
@@ -745,25 +758,26 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       const set = sheet.widths ?? [];
       const hiddenCols = new Set(sheet.hiddenCols ?? []);
       const hiddenRows = new Set(sheet.hiddenRows ?? []);
+      const outline = tidyOutline(sheet.outline, 1_048_576, 16_384);
       const filtered = new Set(filteredRows(sheet));
       if (sheet.filter) filterRanges.push(odfFilterXml(sheet.filter, sheet, name, sheetIndex, esc));
       // Lines repeated on each page, unless they are far past the data.
       const near = (lines: [number, number] | undefined, end: number) => (lines && lines[1] < end + 100 ? lines : undefined);
       const titleRows = near(sheet.page?.titleRows, sheet.rows.length);
       const titleCols = near(sheet.page?.titleCols, width);
-      const widths = Array.from({ length: Math.max(width, set.length, (sheet.hiddenCols?.at(-1) ?? -1) + 1, titleCols ? titleCols[1] + 1 : 0) }, (_, c) =>
+      const widths = Array.from({ length: Math.max(width, set.length, (sheet.hiddenCols?.at(-1) ?? -1) + 1, titleCols ? titleCols[1] + 1 : 0, outline?.cols?.length ?? 0) }, (_, c) =>
         set[c] ? widthToLength(set[c]!) : `${(Math.max(8, Math.min(60, sheet.rows.reduce((w, r) => Math.max(w, Math.min(60, [...(r[c] ?? "")].length)), 0) + 2)) * 0.19).toFixed(3)}cm`,
       );
-      const cols = withHeaderLines(widths.map((w, c) => `<table:table-column table:style-name="${colStyle(w)}"${hiddenCols.has(c) ? ' table:visibility="collapse"' : ""} table:default-cell-style-name="Default"/>`), titleCols, "column") || '<table:table-column table:default-cell-style-name="Default"/>';
+      const cols = groupedLines(widths.map((w, c) => `<table:table-column table:style-name="${colStyle(w)}"${hiddenCols.has(c) ? ' table:visibility="collapse"' : ""} table:default-cell-style-name="Default"/>`), titleCols, outline?.cols, hiddenCols, "column") || '<table:table-column table:default-cell-style-name="Default"/>';
       const moreCols = ruleEnd > widths.length && widths.length ? `<table:table-column${ruleEnd - widths.length > 1 ? ` table:number-columns-repeated="${ruleEnd - widths.length}"` : ""} table:default-cell-style-name="Default"/>` : "";
       const styleRows = sheet.styles ?? [];
       // A merged range's top-left cell spans it; the others are covered cells.
       const inRow = rowMerges(sheet.merges);
       const mergeEnd = (sheet.merges ?? []).reduce((end, m) => Math.max(end, m.bottom + 1), 0);
       const heights = sheet.heights ?? [];
-      const rowCount = Math.max(sheet.rows.length, styleRows.length, mergeEnd, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1, titleRows ? titleRows[1] + 1 : 0);
+      const rowCount = Math.max(sheet.rows.length, styleRows.length, mergeEnd, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1, titleRows ? titleRows[1] + 1 : 0, outline?.rows?.length ?? 0);
       let entryAt = 0;
-      const rows = withHeaderLines(Array.from({ length: rowCount }, (_, r) => {
+      const rows = groupedLines(Array.from({ length: rowCount }, (_, r) => {
         while (entryAt + 1 < entries.length && entries[entryAt + 1]!.from <= r) entryAt++;
         const rowRules = entries[entryAt]!.rules;
         const row = sheet.rows[r] ?? [];
@@ -814,7 +828,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         if (rulesEnd > last) cells += emptyCells(last, rulesEnd, rowRules);
         const tall = (heights[r] ? ` table:style-name="${rowStyle(heightToLength(heights[r]!))}"` : "") + (hiddenRows.has(r) ? ` table:visibility="${filtered.has(r) ? "filter" : "collapse"}"` : "");
         return `<table:table-row${tall}>${cells || "<table:table-cell/>"}</table:table-row>`;
-      }), titleRows, "row");
+      }), titleRows, outline?.rows, hiddenRows, "row");
       // Rules go on below the rows with anything in them.
       const below = entries
         .map((e, i) => ({ from: Math.max(e.from, rowCount), to: entries[i + 1]?.from ?? e.from, rules: e.rules }))

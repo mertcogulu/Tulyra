@@ -179,11 +179,3 @@ export function pageLayoutXml(p: SheetPage): string {
     (p.fit && (p.fit.wide || p.fit.tall) ? ` style:scale-to-X="${p.fit.wide}" style:scale-to-Y="${p.fit.tall}"` : p.scale ? ` style:scale-to="${p.scale}%"` : "")
   );
 }
-
-/** Lines with those from `from` to `to` in a header group. */
-export function withHeaderLines(lines: string[], range: [number, number] | undefined, axis: "row" | "column"): string {
-  if (!range || range[1] >= lines.length) return lines.join("");
-  const [from, to] = range;
-  const tag = `table:table-header-${axis}s`;
-  return `${lines.slice(0, from).join("")}<${tag}>${lines.slice(from, to + 1).join("")}</${tag}>${lines.slice(to + 1).join("")}`;
-}

@@ -22810,6 +22810,10 @@
         {
           "q": "Can I remove duplicate rows?",
           "a": "Yes. Select the rows, or one cell of a table, and choose Duplicates. Tick the columns to compare: rows that hold the same in all of them as a row above are removed, and the first one stays. The panel says how many there are before you remove them. Values are compared, so a formula counts as its result, and upper and lower case are the same. The rows below move up within the table, cells beside it stay where they are, and Undo brings everything back."
+        },
+        {
+          "q": "Can I group rows or columns?",
+          "a": "Yes. Select them and choose Group: a − button appears at the line after them and closes the group, and + opens it again. Groups can be inside others, up to seven deep, and the same list opens or closes all of them down to a level. Groups in XLSX, ODS and XLS files are read and saved with the files, open or closed, and so are ones whose button is before them, except in ODS files, which have it after them. Opening a group opens the ones inside it too."
         }
       ],
       "ui": {
@@ -23273,7 +23277,17 @@
         "runningOwnFirst": "The first page has its own text",
         "runningHelp": "{page} stands for the page’s number, {pages} for the number of pages, {date} and {time} for when it is printed, {file} for the file’s name and {sheet} for the sheet’s. Saved in XLSX, ODS and XLS files. Chrome and Edge print them; some other browsers don’t. When all sheets are printed, those of the sheet you are on are used.",
         "indentLess": "Decrease indent",
-        "indentMore": "Increase indent"
+        "indentMore": "Increase indent",
+        "group": "Group",
+        "groupRows": "Rows",
+        "groupCols": "Columns",
+        "groupAdd": "Group {lines}",
+        "groupDrop": "Ungroup {lines}",
+        "closeGroups": "Close all groups",
+        "openGroups": "Open all groups",
+        "groupLevel": "Open groups down to level {n}",
+        "openGroup": "Open the group {lines}",
+        "closeGroup": "Close the group {lines}"
       }
     },
     "presentation-editor": {

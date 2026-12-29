@@ -6,6 +6,7 @@
  * and times as ISO text when their number format shows a date, TRUE/FALSE and error codes as
  * written. Formulas give their last calculated values (the stored result), and with `formulas` their text too.
  */
+import { closedAt, tidyOutline, type Outline } from "./outline";
 import type { SheetPage } from "./sheet-page";
 import { xlsErrorCode, xlsTokens } from "./xls-formula-write";
 import type { Node } from "./sheet/formula";
@@ -323,9 +324,10 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
     // With o.styles: the format of each cell the file lists, of formatted rows' other cells, and of columns.
     const cellXf = new Map<number, number[]>();
     const rowXf = new Map<number, number>();
-    const columns: { first: number; last: number; width: number; xf: number; hidden: boolean }[] = [];
+    const columns: { first: number; last: number; width: number; xf: number; hidden: boolean; level: number }[] = [];
     const heights: { row: number; height: number; custom: boolean }[] = [];
     const hiddenRows: number[] = [];
+    const outline: Outline = { rows: [], cols: [] };
     let defaultHeight = 12.75;
     let frozen = false;
     let freeze: Freeze | undefined;
@@ -382,6 +384,10 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
       if (rules && XLS_CONDITIONAL.has(r.type)) {
         rules.add(r.type, d);
         continue;
+      }
+      if (r.type === 0x0081 && d.length >= 2) {
+        outline.above = d[0]! & 0x40 ? undefined : true;
+        outline.left = d[0]! & 0x80 ? undefined : true;
       }
       if (o.styles && r.type === 0x0225 && d.length >= 4) defaultHeight = u16(d, 2) / 20;
       if (pendingString && r.type !== 0x0207 && r.type !== 0x04bc && r.type !== 0x0221) pendingString = null;
@@ -459,12 +465,13 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
           for (let c = col, at = 4; at + 2 <= d.length - 2; c++, at += 2) style(row, c, u16(d, at));
           break;
         case 0x007d:
-          if (d.length >= 10) columns.push({ first: row, last: Math.min(col, 255), width: xf / 256, xf: u16(d, 6), hidden: (d[8]! & 1) !== 0 });
+          if (d.length >= 10) columns.push({ first: row, last: Math.min(col, 255), width: xf / 256, xf: u16(d, 6), hidden: (d[8]! & 1) !== 0, level: d[9]! & 7 });
           break;
         case 0x0208: {
           if (d.length < 16) break;
           const flags = d[12]!;
           if (flags & 0x20) hiddenRows.push(row);
+          if (flags & 7) outline.rows![row] = flags & 7;
           if (!(d[7]! & 0x80)) heights.push({ row, height: u16(d, 6) / 20, custom: (flags & 0x40) !== 0 });
           if (flags & 0x80) rowXf.set(row, u16(d, 14) & 0x0fff);
           break;
@@ -519,6 +526,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
           colXf[i] = c.xf;
           if (c.width > 0) widths[i] = roundWidth(c.width);
           if (c.hidden) hiddenCols.push(i);
+          if (c.level) outline.cols![i] = c.level;
         }
       const grid: StyleGrid = rows.map((_, r) => {
         const own = cellXf.get(r);
@@ -541,6 +549,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
         ...some("hiddenRows", tidyHidden(hiddenRows, rows.length + 64)),
         ...(s.state === 1 || s.state === 2 ? { state: s.state === 1 ? "hidden" : "veryHidden" } : {}),
         ...some("hiddenCols", tidyHidden(hiddenCols, cap)),
+        ...some("outline", tidyOutline(outline, rows.length + 64, cap)),
         ...some("freeze", freeze),
         ...some("tabColor", tabColor),
         ...some("conditional", rules?.list()),
@@ -711,22 +720,34 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   const drafts = sheets.map((sheet, si) => {
     const b = new Out();
     b.record(0x0809, fields([["u16", 0x0600], ["u16", 0x0010], ["u16", 0x0dbb], ["u16", 0x07cc], ["u32", 0], ["u32", 6]]));
-    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze, conditional = [], validations = [], filter, page } = o.styles ? sheet.from : ({} as Partial<Sheet>);
+    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze, conditional = [], validations = [], filter, page, outline: groups } = o.styles ? sheet.from : ({} as Partial<Sheet>);
     const width = Math.min(XLS_MAX_COLS, styles.reduce((w, r) => Math.max(w, r.length), sheet.rows.reduce((w, r) => Math.max(w, r.length), 0)));
     const length = Math.min(XLS_MAX_ROWS, Math.max(sheet.rows.length, styles.length));
     const [noRows, noCols] = [new Set(hiddenRows), new Set(hiddenCols)];
-    if (page) for (const [type, body] of pageRecords(page, (s) => xlString(s, 2))) b.record(type, body);
-    for (let c = 0; c < Math.min(XLS_MAX_COLS, Math.max(widths.length, (hiddenCols.at(-1) ?? -1) + 1)); c++)
-      if (widths[c] || noCols.has(c)) b.record(0x007d, pack([2, c], [2, c], [2, Math.round((widths[c] || 8.43) * 256)], [2, 15], [2, noCols.has(c) ? 1 : 0], [2, 0]));
+    const outline = tidyOutline(groups, XLS_MAX_ROWS, XLS_MAX_COLS);
+    const [rowLevels, colLevels] = [outline?.rows ?? [], outline?.cols ?? []];
+    const [closedRows, closedCols] = [closedAt(outline, "row", noRows), closedAt(outline, "col", noCols)];
+    const settings = page ? pageRecords(page, (s) => xlString(s, 2)) : [];
+    if (outline) {
+      const deep = (levels: number[]) => (levels.length ? levels.reduce((a, v) => Math.max(a, v), 0) + 1 : 0);
+      const [down, across] = [deep(rowLevels), deep(colLevels)];
+      const flags = 0x0401 | (outline.above ? 0 : 0x40) | (outline.left ? 0 : 0x80) | (page?.fit ? 0x100 : 0);
+      const at = settings.findIndex(([type]) => type !== 0x2b && type !== 0x82);
+      // The room for the marks, then which side of a group its line is on.
+      settings.splice(at < 0 ? settings.length : at, page?.fit ? 1 : 0, [0x80, pack([2, down ? down * 12 + 5 : 0], [2, across ? across * 12 + 5 : 0], [2, down], [2, across])], [0x81, pack([2, flags])]);
+    }
+    for (const [type, body] of settings) b.record(type, body);
+    for (let c = 0; c < Math.min(XLS_MAX_COLS, Math.max(widths.length, (hiddenCols.at(-1) ?? -1) + 1, colLevels.length ? colLevels.length + 1 : 0)); c++)
+      if (widths[c] || noCols.has(c) || colLevels[c] || closedCols.has(c)) b.record(0x007d, pack([2, c], [2, c], [2, Math.round((widths[c] || 8.43) * 256)], [2, 15], [2, (noCols.has(c) ? 1 : 0) | ((colLevels[c] ?? 0) << 8) | (closedCols.has(c) ? 0x1000 : 0)], [2, 0]));
     for (const [type, body] of filterRecords(filter && fixedFilter(filter, sheet.rows))) b.record(type, body);
     b.record(0x0200, fields([["u32", 0], ["u32", length], ["u16", 0], ["u16", width], ["u16", 0]]));
-    const lines = Math.min(XLS_MAX_ROWS, Math.max(length, heights.length, (hiddenRows.at(-1) ?? -1) + 1));
+    const lines = Math.min(XLS_MAX_ROWS, Math.max(length, heights.length, (hiddenRows.at(-1) ?? -1) + 1, rowLevels.length ? rowLevels.length + 1 : 0));
     const links: Uint8Array[] = [];
     for (let r = 0; r < lines; r++) {
       // Rows with a height of their own or hidden come before the cells of their block of 32 rows.
       if (r % 32 === 0)
         for (let i = r; i < Math.min(lines, r + 32); i++)
-          if (heights[i] || noRows.has(i)) b.record(0x0208, pack([2, i], [2, 0], [2, width], [2, Math.round((heights[i] || 12.75) * 20)], [2, 0], [2, 0], [2, 0x0100 | (heights[i] ? 0x40 : 0) | (noRows.has(i) ? 0x20 : 0)], [2, 15]));
+          if (heights[i] || noRows.has(i) || rowLevels[i] || closedRows.has(i)) b.record(0x0208, pack([2, i], [2, 0], [2, width], [2, Math.round((heights[i] || 12.75) * 20)], [2, 0], [2, 0], [2, 0x0100 | (heights[i] ? 0x40 : 0) | (noRows.has(i) ? 0x20 : 0) | (rowLevels[i] ?? 0) | (closedRows.has(i) ? 0x10 : 0)], [2, 15]));
       const row = sheet.rows[r] ?? [];
       const looks = styles[r] ?? [];
       for (let c = 0; c < Math.min(XLS_MAX_COLS, Math.max(row.length, looks.length)); c++) {

@@ -4221,3 +4221,13 @@ which flattened lists of sub-items.
 - An indent counts only with left or right alignment. The button aligns other cells left, as Excel does.
 - A step is 9 pixels on screen and 10 points in ODS, where it is a margin, as LibreOffice's buttons set it; other margins are
   rounded to steps. XLSX holds up to 250 steps, XLS 15: more are cut there.
+
+## D-238 — Grouped rows and columns (2026-12-29)
+Excel's outlines are read from and saved in XLSX, ODS and XLS files, and can be made, opened and closed in the spreadsheet editor
+(`tools/office/outline.ts`). They were lost before, and the rows of closed groups stayed hidden with no sign of why.
+
+- A sheet holds a level for each line, as the files do; groups follow from the levels. A group is closed when all its lines are
+  hidden, which isn't stored apart. So opening a group opens those inside it, unlike in Excel.
+- Lines inserted between two of a group join it. Rows a filter hides stay hidden when their group is opened.
+- XLSX and XLS say which side a group's button is on; ODF has no place for that, so there it is after the group.
+- In ODS a header that repeats on each page is written in parts where groups start or end, since it can't hold them.

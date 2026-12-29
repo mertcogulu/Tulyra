@@ -1299,6 +1299,44 @@ test.describe("Spreadsheet editor", () => {
     expect(await copy.locator("td div").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   });
 
+  test("groups rows and columns, closes them and saves them", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const rows = [["Head", "x", "y"], ["a", "1", "2"], ["b", "3", "4"], ["Sum", "4", "6"]];
+    const file = writeXlsx([{ name: "S", rows, outline: { rows: [0, 1, 1] }, hiddenRows: [1, 2] }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "group.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(file) });
+    const cell = (name: string) => page.locator(`[data-cell="${name}"]`);
+    const button = page.getByTestId("sheet-group-row-4");
+    await expect(button).toHaveText("+");
+    await expect(cell("A2")).toHaveCount(0);
+    await button.click();
+    await expect(button).toHaveText("−");
+    await expect(cell("A2")).toHaveText("a");
+    // Closing a group moves the selection out of it.
+    await clickCell(page, "A3");
+    await button.click();
+    await expect(cell("A3")).toHaveCount(0);
+    await expect(cell("A4")).toHaveAttribute("aria-selected", "true");
+    const menu = page.getByTestId("sheet-group");
+    await menu.selectOption("row:2");
+    await clickCell(page, "A3");
+    await menu.selectOption("row:add");
+    await menu.selectOption("row:2");
+    await expect(cell("A2")).toHaveText("a");
+    await expect(cell("A3")).toHaveCount(0);
+    await clickCell(page, "B1");
+    await menu.selectOption("col:add");
+    await page.getByTestId("sheet-group-col-C").click();
+    await expect(cell("B1")).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    const want = { rows: [0, 1, 2], cols: [0, 1] };
+    const { sheets } = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "group.xlsx")).path)), { hidden: true });
+    expect([sheets[0]!.outline, sheets[0]!.hiddenRows, sheets[0]!.hiddenCols]).toEqual([want, [2], [1]]);
+    await page.getByTestId("sheet-format").selectOption("xls");
+    const xls = readXls(new Uint8Array(readFileSync((await downloadResult(page, "group.xls")).path)), { styles: true }).sheets[0]!;
+    expect([xls.outline, xls.hiddenRows, xls.hiddenCols]).toEqual([want, [2], [1]]);
+  });
+
   test("indents cells and saves them", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const file = writeXlsx([{ name: "S", rows: [["Total"], ["5"], ["Right"]], styles: [[{ align: "left", indent: 1 }], [], [{ align: "right" }]] }], { numbers: true, header: false });

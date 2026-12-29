@@ -119,7 +119,8 @@ import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, PrintTooLarge, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, MAX_SORT_KEYS, removeRows, sortRange, type Range, type SortKey } from "./sort";
 import { firstShown } from "../tabs";
-import { xlsSave, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
+import { groupsByLine, isClosed, MAX_LEVEL, type LineGroup } from "../outline";
+import { xlsSave, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, groupLines, showLevels, sheetSize, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -441,6 +442,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const filter = book.sheets[sheet]!.filter;
   const filteredSet = useMemo(() => new Set(filteredRows({ filter, hiddenRows })), [filter, hiddenRows]);
   const hiddenColSet = useMemo(() => new Set(hiddenCols ?? []), [hiddenCols]);
+  // Grouped lines, and the groups opened and closed at each line's head.
+  const outline = book.sheets[sheet]!.outline;
+  const rowGroups = useMemo(() => groupsByLine(outline, "row"), [outline]);
+  const colGroups = useMemo(() => groupsByLine(outline, "col"), [outline]);
+  const levelsOf = (axis: "row" | "col") => (axis === "row" ? outline?.rows : outline?.cols) ?? [];
   const lefts = useMemo(() => {
     const out = [0];
     for (let c = 0; c < cols; c++) out.push(out[c]! + (hiddenColSet.has(c) ? 0 : resize?.col === c ? resize.px : widths?.[c] ? Math.max(4, widthToPx(widths[c]!)) : COL_W));
@@ -690,6 +696,36 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     } else if (kind === "show-rows") apply((bk) => setHidden(bk, sheet, "row", b.top, b.bottom, false));
     else if (kind === "show-cols") apply((bk) => setHidden(bk, sheet, "col", b.left, b.right, false));
     else if (kind === "show-all") apply((bk) => setHidden(setHidden(filter ? setFilter(bk, sheet, { ...filter, columns: [] }, new Calculator(bk)) : bk, sheet, "row", 0, MAX_ROWS - 1, false), sheet, "col", 0, MAX_COLS - 1, false));
+    focusGrid();
+  };
+  /** Moves the selection off lines that are to be hidden, to the next one shown after them or before them. */
+  const leaveLines = (axis: "row" | "col", gone: (i: number) => boolean) => {
+    const [at, max, hidden] = axis === "row" ? [sel.row, MAX_ROWS, hiddenRowSet] : [sel.col, MAX_COLS, hiddenColSet];
+    if (!gone(at)) return;
+    const out = (i: number) => gone(i) || hidden.has(i);
+    let next = at;
+    while (next < max && out(next)) next++;
+    if (next >= max) for (next = at; next >= 0 && out(next); next--);
+    if (next >= 0) setSel(axis === "row" ? pick(next, sel.col) : pick(sel.row, next));
+  };
+  /** Closes a group, or opens it and those in it. */
+  const toggleGroup = (axis: "row" | "col", g: LineGroup) => {
+    commit();
+    const closed = isClosed(g, axis === "row" ? hiddenRowSet : hiddenColSet);
+    if (!closed) leaveLines(axis, (i) => i >= g.from && i <= g.to);
+    apply((bk) => showLevels(bk, sheet, axis, closed ? MAX_LEVEL + 1 : g.level, g.from, g.to));
+    focusGrid();
+  };
+  /** Groups the selection's lines, takes them out of their group, or shows the groups down to a level ("row:2"). */
+  const groupAs = (kind: string) => {
+    commit();
+    const [axis, what] = kind.split(":") as ["row" | "col", string];
+    if (what === "add" || what === "drop") apply((bk) => groupLines(bk, sheet, axis, axis === "row" ? b.top : b.left, axis === "row" ? b.bottom : b.right, what === "add" ? 1 : -1));
+    else {
+      const levels = levelsOf(axis);
+      leaveLines(axis, (i) => (levels[i] ?? 0) >= Number(what));
+      apply((bk) => showLevels(bk, sheet, axis, Number(what)));
+    }
     focusGrid();
   };
   /** Freezes the rows above and columns left of the active cell, the top row or first column, or none. */
@@ -2263,7 +2299,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         type="button"
         tabIndex={-1}
         className={`absolute top-0 h-full border-e border-[var(--color-border)] text-xs font-semibold ${c >= b.left && c <= b.right ? "bg-accent-soft text-accent-text" : "text-muted"}`}
-        style={{ left: lefts[c], width: colW(c) }}
+        style={{ left: lefts[c], width: colW(c), boxShadow: outline?.cols?.[c] ? `inset 0 ${2 * outline.cols[c]!}px 0 -1px var(--color-accent)` : undefined }}
         onMouseDown={(e) => {
           e.preventDefault();
           selectLine("col", c, e.shiftKey);
@@ -2298,7 +2334,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         type="button"
         tabIndex={-1}
         className={`absolute left-0 w-full border-b border-[var(--color-border)] text-xs font-semibold ${r >= b.top && r <= b.bottom ? "bg-accent-soft text-accent-text" : filteredSet.size && r > filter!.range.top && r <= filter!.range.bottom ? "text-accent-text" : "text-muted"}`}
-        style={{ top: tops[r], height: rowH(r) }}
+        style={{ top: tops[r], height: rowH(r), boxShadow: outline?.rows?.[r] ? `inset ${2 * outline.rows[r]!}px 0 0 -1px var(--color-accent)` : undefined }}
         onMouseDown={(e) => {
           e.preventDefault();
           selectLine("row", r, e.shiftKey);
@@ -2346,6 +2382,32 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         data-testid={`sheet-hidden-rows-${start + 1}`}
       />,
     );
+
+  // Buttons that open and close groups, at the heads of the lines after them (or before them).
+  const groupButton = (axis: "row" | "col", at: number, g: LineGroup) => {
+    const closed = isClosed(g, axis === "row" ? hiddenRowSet : hiddenColSet);
+    const lines = axis === "row" ? `${g.from + 1}–${g.to + 1}` : `${colName(g.from)}–${colName(g.to)}`;
+    return (
+      <button
+        key={`group${at}`}
+        type="button"
+        tabIndex={-1}
+        className="bg-surface absolute z-20 flex h-4 w-4 items-center justify-center rounded-sm border border-[var(--color-border-strong)] text-xs leading-none font-bold hover:bg-[var(--color-accent)] hover:text-[var(--color-surface)]"
+        style={axis === "row" ? { left: 2, top: tops[at]! + Math.max(0, (rowH(at) - 16) / 2) } : { left: lefts[at]! + 2, top: 2 }}
+        title={format(closed ? ui.openGroup! : ui.closeGroup!, { lines })}
+        onMouseDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onClick={() => toggleGroup(axis, g)}
+        data-testid={`sheet-group-${axis}-${axis === "row" ? at + 1 : colName(at)}`}
+      >
+        {closed ? "+" : "−"}
+      </button>
+    );
+  };
+  for (const [at, g] of colGroups) if (at < cols && !hiddenColSet.has(at) && (at < fc || (at >= c0 && at <= c1))) (at < fc ? frozenColHeads : colHeads).push(groupButton("col", at, g));
+  for (const [at, g] of rowGroups) if (at < rows && !hiddenRowSet.has(at) && (at < fr || (at >= r0 && at <= r1))) (at < fr ? frozenRowHeads : rowHeads).push(groupButton("row", at, g));
 
   /** The selection's address, or its name if it has one. */
   const selectionLabel = () => {
@@ -2644,6 +2706,35 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <option value="show-all" disabled={!hiddenRows && !hiddenCols}>
               {ui.showAll}
             </option>
+          </select>
+          <select className="input min-h-9 w-auto max-w-[11rem] py-1 text-sm" aria-label={ui.group} title={ui.group} value="" onChange={(e) => groupAs(e.target.value)} data-testid="sheet-group">
+            <option value="" disabled hidden>
+              {ui.group}
+            </option>
+            {(["row", "col"] as const).map((axis) => {
+              const [from, to] = axis === "row" ? [b.top, b.bottom] : [b.left, b.right];
+              const name = (i: number) => (axis === "row" ? `${i + 1}` : colName(i));
+              const levels = levelsOf(axis);
+              const inside = levels.slice(from, to + 1);
+              const deepest = levels.reduce((a, v) => Math.max(a, v), 0);
+              const lines = from === to ? name(from) : `${name(from)}–${name(to)}`;
+              return (
+                <optgroup key={axis} label={axis === "row" ? ui.groupRows : ui.groupCols}>
+                  <option value={`${axis}:add`} disabled={to - from >= MAX_HIDE || inside.includes(MAX_LEVEL)}>
+                    {format(ui.groupAdd!, { lines })}
+                  </option>
+                  <option value={`${axis}:drop`} disabled={to - from >= MAX_HIDE || !inside.some((v) => v > 0)}>
+                    {format(ui.groupDrop!, { lines })}
+                  </option>
+                  {deepest > 0 &&
+                    Array.from({ length: deepest + 1 }, (_, i) => (
+                      <option key={i} value={`${axis}:${i + 1}`}>
+                        {i === 0 ? ui.closeGroups : i === deepest ? ui.openGroups : format(ui.groupLevel!, { n: i })}
+                      </option>
+                    ))}
+                </optgroup>
+              );
+            })}
           </select>
           <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openLink} title={`${ui.link} (Ctrl+K)`} aria-expanded={linkPanel !== null} data-testid="sheet-link-open-panel">
             <Link2 size={16} aria-hidden="true" />

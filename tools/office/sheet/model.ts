@@ -3,6 +3,7 @@
  * that keep formulas pointing at the same cells (as Excel does when rows, columns or sheets
  * change), and recalculation on demand with circular references reported.
  */
+import { moveOutline, shiftLevels, tidyOutline, type Outline } from "../outline";
 import { shiftSheetPage, tidySheetPage, type SheetPage } from "../sheet-page";
 import type { SheetState } from "../tabs";
 import { xlsTokens } from "../xls-formula-write";
@@ -36,6 +37,8 @@ export interface EditSheet {
   /** Hidden rows and columns, as indexes in order; none when nothing is hidden. */
   hiddenRows?: number[];
   hiddenCols?: number[];
+  /** Grouped rows and columns (see outline.ts). */
+  outline?: Outline;
   /** Merged cell ranges (see merges.ts); the top-left cell of each holds its value. */
   merges?: MergedRange[];
   /** Each cell's formatting (see cell-style.ts); rows may be shorter or missing where cells have none. */
@@ -228,6 +231,9 @@ export function insertDelete(book: EditBook, sheet: number, axis: "row" | "col",
         if (kept.length) next[key] = kept;
         else delete next[key];
       }
+      const outline = tidyOutline(moveOutline(s.outline, axis, at, count), MAX_ROWS, MAX_COLS);
+      if (outline) next.outline = outline;
+      else delete next.outline;
       // Lines inserted or deleted above or left of the frozen ones move the freeze with them, as in Excel.
       if (s.freeze) {
         const frozen = axis === "row" ? s.freeze.rows : s.freeze.cols;
@@ -280,6 +286,36 @@ export function setHidden(book: EditBook, sheet: number, axis: "row" | "col", fr
   if (hide) for (let i = from; i <= to; i++) set.add(i);
   else for (const i of set) if (i >= from && i <= to) set.delete(i);
   const list = tidyHidden([...set], axis === "row" ? MAX_ROWS : MAX_COLS);
+  if (JSON.stringify(list) === JSON.stringify(s[key])) return book;
+  const next: EditSheet = { ...s };
+  if (list) next[key] = list;
+  else delete next[key];
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+}
+
+/** Puts rows or columns `from` to `to` in a group (1), or takes them out of their innermost one (-1). */
+export function groupLines(book: EditBook, sheet: number, axis: "row" | "col", from: number, to: number, step: 1 | -1): EditBook {
+  const s = book.sheets[sheet]!;
+  const outline = tidyOutline(shiftLevels(s.outline, axis, from, to, step), MAX_ROWS, MAX_COLS);
+  if (JSON.stringify(outline) === JSON.stringify(s.outline)) return book;
+  const next: EditSheet = { ...s };
+  if (outline) next.outline = outline;
+  else delete next.outline;
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+}
+
+/** Closes groups from a level on and opens those before it, among lines `from` to `to`; rows a filter hides stay hidden. */
+export function showLevels(book: EditBook, sheet: number, axis: "row" | "col", level: number, from = 0, to = Infinity): EditBook {
+  const s = book.sheets[sheet]!;
+  const key = axis === "row" ? "hiddenRows" : "hiddenCols";
+  const levels = s.outline?.[axis === "row" ? "rows" : "cols"] ?? [];
+  const hidden = new Set(s[key] ?? []);
+  const filtered = new Set(axis === "row" ? filteredRows(s) : []);
+  for (let i = from; i <= Math.min(to, levels.length - 1); i++) {
+    if (levels[i]! >= level) hidden.add(i);
+    else if (levels[i] && !filtered.has(i)) hidden.delete(i);
+  }
+  const list = tidyHidden([...hidden], axis === "row" ? MAX_ROWS : MAX_COLS);
   if (JSON.stringify(list) === JSON.stringify(s[key])) return book;
   const next: EditSheet = { ...s };
   if (list) next[key] = list;
@@ -715,6 +751,7 @@ export function bookFromSheets(sheets: Sheet[], names?: DefinedName[]): EditBook
       if (s.freeze) sheet.freeze = s.freeze;
       if (s.hiddenRows) sheet.hiddenRows = s.hiddenRows;
       if (s.hiddenCols) sheet.hiddenCols = s.hiddenCols;
+      if (s.outline) sheet.outline = s.outline;
       const styles = formulaDates(s);
       if (styles) sheet.styles = styles;
       if (s.merges) sheet.merges = s.merges;
@@ -750,7 +787,7 @@ export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[];
     (s, si): Sheet => ({
       name: s.name,
       // Formulas the editor can't read would break the file: it gets their values.
-      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.page ? { page: s.page } : {}), ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
+      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.page ? { page: s.page } : {}), ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.outline ? { outline: s.outline } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
       ...(s.conditional ? { conditional: s.conditional.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
       ...(s.validations ? { validations: s.validations.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
       ...(s.filter ? { filter: s.filter } : {}),
@@ -842,7 +879,7 @@ export function valueSheets(book: EditBook, calc: Calculator): Sheet[] {
     ...(s.heights ? { heights: s.heights } : {}),
     ...(s.page ? { page: s.page } : {}), ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}),
     ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}),
-    ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}),
+    ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.outline ? { outline: s.outline } : {}),
     ...(s.styles ? { styles: s.styles } : {}),
     ...(s.merges ? { merges: s.merges } : {}),
   }));
