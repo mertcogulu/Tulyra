@@ -9,7 +9,7 @@
 import { ToolError } from "@/lib/validation/errors";
 import { readCfb } from "./cfb";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
-import { noteRun } from "./notes";
+import { MAX_DOC_NOTE, noteRun } from "./notes";
 import { joinLines, lineOf, pageField, rowLine, tidyRunning, type Part, type RunningLine, type RunningText } from "./running-text";
 import { tidyPage, twips, type PageSetup } from "./page-setup";
 
@@ -618,24 +618,78 @@ export function readDoc(data: Uint8Array): DocDocument {
   };
 
   /**
+   * A character's properties from its paragraph's style, its character style, its own properties and
+   * its piece's. The main text and the stories outside it both use this, so that hidden and deleted
+   * text is left out of both alike.
+   */
+  const charLook = (paraIstd: number, own: Uint8Array | undefined, prm: Uint8Array | null) => {
+    const base = styleChar(paraIstd);
+    const props = { ...base };
+    let spec = false;
+    let del = false;
+    let pic = -1;
+    let symbol = -1;
+    let charStyle = -1;
+    const scan = (g: Uint8Array) =>
+      eachSprm(g, (sprm, at) => {
+        if (sprm === 0x0855) spec = g[at] !== 0;
+        else if (sprm === 0x0800) del = g[at] !== 0;
+        else if (sprm === 0x0802) del = del || g[at] !== 0;
+        else if (sprm === 0x6a03) pic = u32(g, at);
+        else if (sprm === 0x6a09) symbol = u16(g, at + 2);
+        else if (sprm === 0x4a30) charStyle = u16(g, at);
+      });
+    if (own) scan(own);
+    if (prm) scan(prm);
+    if (charStyle > 0 && charStyle !== 10 && styles[charStyle]?.stk === 2) Object.assign(props, styleChar(charStyle));
+    if (own) applyChar(props, own, base);
+    if (prm) applyChar(props, prm, base);
+    return { props, base, spec, del, pic, symbol };
+  };
+
+  // The pieces in the text's order, for finding a story's first one; a damaged file's others are left out.
+  const ordered: typeof pieces = [];
+  for (const piece of pieces) if (piece.cp >= (ordered[ordered.length - 1]?.cpEnd ?? 0) && piece.cpEnd > piece.cp) ordered.push(piece);
+
+  /**
    * The text of each paragraph (or table cell) of a story outside the main text, with its mark's
    * character, its place in the stream and its piece's properties. Fields give their results; with
-   * `pages`, page numbers give what they stand for ({page}, {pages}).
+   * `pages`, page numbers give what they stand for ({page}, {pages}). Reading stops after `limit`
+   * characters of text.
    */
-  const storyParagraphs = (from: number, to: number, pages: boolean, end: (text: string, mark: number, at: number, prm: Uint8Array | null) => void) => {
+  const storyParagraphs = (from: number, to: number, pages: boolean, end: (text: string, mark: number, at: number, prm: Uint8Array | null) => void, limit = Infinity) => {
     let text = "";
+    let count = 0;
     const open: { code: string; result: boolean; page: boolean }[] = [];
-    for (const piece of pieces) {
+    let lo = 0;
+    for (let hi = ordered.length; lo < hi; ) {
+      const mid = (lo + hi) >> 1;
+      if (ordered[mid]!.cpEnd <= from) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let k = lo; k < ordered.length && ordered[k]!.cp < to && count < limit; k++) {
+      const piece = ordered[k]!;
       const width = piece.compressed ? 1 : 2;
+      // Where the properties last looked up end, and whether they hide the text.
+      let until = -1;
+      let out = false;
       const [first, last] = [Math.max(from, piece.cp), Math.min(to, piece.cpEnd)];
       if (first < last) need(wd, piece.fc + (last - piece.cp) * width);
-      for (let c = first; c < last; c++) {
+      for (let c = first; c < last && count < limit; c++) {
         const at = piece.fc + (c - piece.cp) * width;
         const code = piece.compressed ? wd[at]! : u16(wd, at);
         if (code === 0x0d || code === 0x07) {
           end(text, code, at, piece.prm);
+          count += text.length + 1;
           text = "";
           continue;
+        }
+        if (at >= until) {
+          const chpx = find(chpxs, at);
+          const papx = find(papxs, at);
+          const look = charLook(papx?.istd ?? 0, chpx?.g, piece.prm);
+          out = look.props.vanish || look.del;
+          until = Math.min(chpx?.end ?? at + width, papx?.end ?? at + width);
         }
         const field = open[open.length - 1];
         if (code === 0x13) open.push({ code: "", result: false, page: false });
@@ -643,20 +697,14 @@ export function readDoc(data: Uint8Array): DocDocument {
           if (field && !field.result) {
             const token = pages ? pageField(field.code) : null;
             field.result = true;
-            if (token && !open.some((f) => !f.result || f.page)) text += token;
+            if (token && !out && !open.some((f) => !f.result || f.page)) text += token;
             field.page = token !== null;
           }
           if (code === 0x15) open.pop();
         } else if (field && !field.result) field.code += String.fromCharCode(code);
         else if (!open.some((f) => !f.result || f.page)) {
-          let out = false;
-          const scan = (g: Uint8Array) =>
-            eachSprm(g, (sprm, k) => {
-              if (sprm === 0x0800 || sprm === 0x0802 || sprm === 0x083c) out = g[k] !== 0;
-            });
-          const chpx = find(chpxs, at);
-          if (chpx) scan(chpx.g);
           if (out) continue;
+          if (count + text.length >= limit) break;
           if (code === 0x09) text += "\t";
           else if (code === 0x0b) text += pages ? " " : "\n";
           else if (code === 0x1e) text += "\u2011";
@@ -670,20 +718,26 @@ export function readDoc(data: Uint8Array): DocDocument {
   // Footnotes and endnotes: where their numbers stand in the text (PlcffndRef, PlcfendRef), and their
   // texts, stories of their own after the main text (PlcffndTxt, PlcfendTxt give where each starts).
   const notes = new Map<number, Run | null>();
-  const readNotes = (refPair: number, textPair: number, story: number, end: boolean) => {
+  const readNotes = (refPair: number, textPair: number, story: number, length: number, end: boolean) => {
     const [fcRef, lcbRef] = pair(refPair);
     const [fcTxt, lcbTxt] = pair(textPair);
     if (lcbRef < 10 || lcbTxt < 8 || fcRef + lcbRef > table.length || fcTxt + lcbTxt > table.length) return;
     const count = Math.min(Math.floor((lcbRef - 4) / 6), Math.floor(lcbTxt / 4) - 1);
+    let past = 0;
     for (let k = 0; k < count; k++) {
       const lines: string[] = [];
-      storyParagraphs(story + i32(table, fcTxt + k * 4), story + i32(table, fcTxt + k * 4 + 4), false, (text) => lines.push(text));
+      // Each note's text follows the one before it, inside the story; a damaged file may say otherwise.
+      const [from, to] = [i32(table, fcTxt + k * 4), i32(table, fcTxt + k * 4 + 4)];
+      if (from < past || to < from || to > length) return;
+      past = to;
+      if (from === to) continue;
+      storyParagraphs(story + from, story + to, false, (text) => lines.push(text), MAX_DOC_NOTE);
       notes.set(i32(table, fcRef + k * 4), noteRun(lines.join("\n"), end));
     }
   };
-  readNotes(2, 3, ccpText, false);
+  readNotes(2, 3, ccpText, ccpFtn, false);
   // Before the endnotes come the footnotes, the headers and the comments.
-  readNotes(46, 47, ccpText + ccpFtn + i32(wd, lwAt + 5 * 4) + i32(wd, lwAt + 7 * 4), true);
+  readNotes(46, 47, ccpText + ccpFtn + i32(wd, lwAt + 5 * 4) + i32(wd, lwAt + 7 * 4), i32(wd, lwAt + 8 * 4), true);
 
   // Walk the main text: paragraphs into blocks, tables by their depth.
   const body: Block[] = [];
@@ -842,27 +896,7 @@ export function readDoc(data: Uint8Array): DocDocument {
       const stopFc = Math.min(chpx ? chpx.end : fc + width, papx ? papx.end : Infinity);
       const end = Math.max(k + 1, Math.min(to, from + Math.ceil((stopFc - fcFrom) / width)));
       const paraIstd = papx?.istd ?? 0;
-      const base = styleChar(paraIstd);
-      const props = { ...base };
-      let spec = false;
-      let del = false;
-      let pic = -1;
-      let symbol = -1;
-      let charStyle = -1;
-      const scan = (g: Uint8Array) =>
-        eachSprm(g, (sprm, at) => {
-          if (sprm === 0x0855) spec = g[at] !== 0;
-          else if (sprm === 0x0800) del = g[at] !== 0;
-          else if (sprm === 0x0802) del = del || g[at] !== 0;
-          else if (sprm === 0x6a03) pic = u32(g, at);
-          else if (sprm === 0x6a09) symbol = u16(g, at + 2);
-          else if (sprm === 0x4a30) charStyle = u16(g, at);
-        });
-      if (chpx) scan(chpx.g);
-      if (piece.prm) scan(piece.prm);
-      if (charStyle > 0 && charStyle !== 10 && styles[charStyle]?.stk === 2) Object.assign(props, styleChar(charStyle));
-      if (chpx) applyChar(props, chpx.g, base);
-      if (piece.prm) applyChar(props, piece.prm, base);
+      const { props, base, spec, del, pic, symbol } = charLook(papx?.istd ?? 0, chpx?.g, piece.prm);
       // A heading's look comes from its style; body text keeps its style's bold, italics and so on.
       const plain = headingOf(paraIstd) > 0 ? diff(props, base) : props;
       const fmt: Omit<Run, "text"> = {};

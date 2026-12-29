@@ -3746,4 +3746,7 @@ The document editor and the converters now keep the notes of Word 97–2003 and 
   stories after the main text. The reader of stories is shared with headers and footers (D-193).
 - **RTF:** `\footnote` groups, endnotes when they hold `\ftnalt`; in a header or footer they are left out.
 - **DOC:** a mark of the writer's own is replaced by the number; in RTF it is ordinary text and stays.
+- **DOC:** hidden and deleted text is left out of notes, headers and footers by the same rules as in the text
+  (styles included). Notes whose places in a damaged file overlap or leave their story are not read, and reading
+  stops at the limit of a note's length, so a small file can't make the page work for long.
 - Checked with files built by the tests from the published formats, not with files from Word itself.

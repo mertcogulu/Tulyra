@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readDoc } from "@/tools/office/doc";
 import { docxToText, type Block } from "@/tools/office/docx";
+import { MAX_DOC_NOTE } from "@/tools/office/notes";
 import { readRtf } from "@/tools/office/rtf";
 import { BOLD, buildDoc, IN_TABLE, sp, type TP } from "./doc-builder";
 
@@ -49,5 +50,37 @@ describe("DOC notes", () => {
   it("are read in table cells", () => {
     const doc = readDoc(buildDoc({ paras: [{ runs: ["A", REF], papx: IN_TABLE, mark: 7 }, p("", [...IN_TABLE, ...sp(0x2417, 1)], 7), p("End")], footnotes: [{ cp: 1, paras: [note("In a cell")] }] }));
     expect(flat(doc.blocks)).toEqual(["A[In a cell]", "End"]);
+  });
+
+  it("leave out hidden and deleted text as the main text does, also when a style hides it", () => {
+    const styles = [
+      { sti: 0, stk: 1 as const, name: "Normal" },
+      { sti: 0xffe, stk: 1 as const, base: 0, name: "Secret", chpx: sp(0x083c, 1) },
+      ...Array.from({ length: 8 }, () => null),
+      { sti: 65, stk: 2 as const, name: "Default Paragraph Font" },
+      { sti: 0xffe, stk: 2 as const, base: 10, name: "Quiet", chpx: sp(0x083c, 1) },
+    ];
+    const parts: TP["runs"] = ["Seen", [" own", sp(0x083c, 1)], [" style", sp(0x4a30, 11, 0)], [" gone", [...sp(0x0800, 1), ...sp(0x083c, 0)]], [" end", sp(0x083c, 0)]];
+    const doc = readDoc(
+      buildDoc({
+        styles,
+        paras: [{ runs: ["Text", REF, ...parts.slice(1)] }],
+        footnotes: [{ cp: 4, paras: [{ runs: [REF, ...parts] }, { runs: ["All of it", [" but this", sp(0x083c, 0)]], istd: 1 }] }],
+        stories: [[], [], [], [], [], [], [], [{ runs: parts }], [], [], [], []],
+      }),
+    );
+    expect(flat(doc.blocks)).toEqual(["Text[Seen end\n but this] end"]);
+    expect(doc.running).toEqual({ header: { left: "Seen end" } });
+  });
+
+  it("stop at a note's limit, and at ranges that overlap or leave the story", () => {
+    const long = "x".repeat(MAX_DOC_NOTE + 500);
+    const doc = { paras: [{ runs: ["A", REF, "B", REF] }], footnotes: [{ cp: 1, paras: [p(long)] }, { cp: 3, paras: [p("Two")] }] };
+    expect(flat(readDoc(buildDoc(doc)).blocks)).toEqual([`A[${long.slice(0, MAX_DOC_NOTE)}]B[Two]`]);
+    const small = { paras: doc.paras, footnotes: [{ cp: 1, paras: [p("One")] }, { cp: 3, paras: [p("Two")] }] };
+    expect(flat(readDoc(buildDoc({ ...small, noteStarts: [0, 4, 8] })).blocks)).toEqual(["A[One]B[Two]"]);
+    expect(flat(readDoc(buildDoc({ ...small, noteStarts: [0, 8, 4] })).blocks)).toEqual(["A[One\nTwo]B"]);
+    expect(flat(readDoc(buildDoc({ ...small, noteStarts: [0, 4, 4000] })).blocks)).toEqual(["A[One]B"]);
+    expect(flat(readDoc(buildDoc({ ...small, noteStarts: [-3, 4, 8] })).blocks)).toEqual(["AB"]);
   });
 });

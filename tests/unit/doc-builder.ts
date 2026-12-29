@@ -56,6 +56,8 @@ export interface TDoc {
   /** Footnotes and endnotes: the CP of each one's mark in the text, and its paragraphs. */
   footnotes?: { cp: number; paras: TP[] }[];
   endnotes?: { cp: number; paras: TP[] }[];
+  /** Where the footnotes' texts start and end, for damaged files (else worked out). */
+  noteStarts?: number[];
 }
 
 const DEFAULT_STYLES: (TS | null)[] = [
@@ -225,7 +227,7 @@ export function buildDoc(d: TDoc): Uint8Array {
     put(ref, [...[...list.map((f) => f.cp), n].flatMap(le32), ...list.flatMap(() => le16(1))]);
     const starts = [0];
     for (const f of list) starts.push(starts[starts.length - 1]! + lengthOf(f.paras));
-    put(txt, [...starts, starts[starts.length - 1]! + 1].flatMap(le32));
+    put(txt, (txt === 3 && d.noteStarts ? d.noteStarts : [...starts, starts[starts.length - 1]! + 1]).flatMap(le32));
   };
   putNotes(d.footnotes, 2, 3);
   putNotes(d.endnotes, 46, 47);
