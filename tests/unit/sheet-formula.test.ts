@@ -177,7 +177,7 @@ describe("formula parser and evaluator", () => {
 
   it("reports unknown functions and syntax mistakes", () => {
     expect(calc("=FOO(1)")).toBe("#NAME?");
-    expect(unknownFunctions(parseFormula("=SUM(A1)+XLOOKUP(1,A:A,B:B)".replace("A:A,B:B", "A1:A2,B1:B2")))).toEqual(["XLOOKUP"]);
+    expect(unknownFunctions(parseFormula("=SUM(A1)+SORTBY(A1:A2,B1:B2)"))).toEqual(["SORTBY"]);
     expect(unknownFunctions(parseFormula("=_xlfn.CONCAT(A1)"))).toEqual([]);
     for (const bad of ["=SUM(1", "=1+", '="open', "=A1:", "=)"]) expect(() => parseFormula(bad), bad).toThrow(FormulaSyntaxError);
     expect(calc("=SUM(1;2;3)")).toBe("6");

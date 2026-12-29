@@ -3750,3 +3750,18 @@ The document editor and the converters now keep the notes of Word 97–2003 and 
   (styles included). Notes whose places in a damaged file overlap or leave their story are not read, and reading
   stops at the limit of a note's length, so a small file can't make the page work for long.
 - Checked with files built by the tests from the published formats, not with files from Word itself.
+
+## D-196 — 94 more spreadsheet functions (2026-12-29)
+The spreadsheet editor now calculates 160 functions (it had 66), so fewer opened files keep old results.
+
+- **Added** (`tools/office/sheet/functions.ts`): several conditions (COUNTIFS, SUMIFS, AVERAGEIFS, MAXIFS, MINIFS, IFS,
+  SWITCH, IFNA), lookups (XLOOKUP, XMATCH, LOOKUP, ROW, COLUMN, ROWS, COLUMNS), statistics, maths and trigonometry,
+  text (TEXT, TEXTBEFORE, TEXTAFTER, CHAR, CODE …), dates and times (EDATE, EOMONTH, DATEDIF, WEEKDAY,
+  NETWORKDAYS, WORKDAY …) and loans (PMT, PV, FV, NPER, RATE, NPV, IRR).
+- **Names in files:** functions newer than the format are saved with the `_xlfn.` prefix that Excel needs, and shown
+  without it. Before, CONCAT, TEXTJOIN and XOR were saved without it, which Excel can show as #NAME?.
+- **Corrected:** COUNTIF counts the empty cells at the end of its range, and SEARCH knows `?`, `*` and `~`.
+- **Limits:** results that would fill several cells show their first; TEXT writes month and day names in English and
+  gives #VALUE! for formats the editor doesn't show (fractions). RAND, SUBTOTAL and functions that return lists
+  (FILTER, SORT, UNIQUE) are not there; files with them keep their saved results.
+- Checked with unit tests of commonly quoted examples and values worked out by hand; not compared in Excel itself.

@@ -22729,7 +22729,7 @@
         },
         {
           "q": "Which formulas work?",
-          "a": "Arithmetic with + - * / ^ and %, joining text with &, comparisons, references like A1, $B$2, A1:C10 and Sheet2!A1, and 66 functions including SUM, AVERAGE, COUNTIF, SUMIF, IF, IFERROR, VLOOKUP, INDEX, MATCH, ROUND, TEXTJOIN and DATE. The full list is under the editor."
+          "a": "Arithmetic with + - * / ^ and %, joining text with &, comparisons, references like A1, $B$2, A1:C10 and Sheet2!A1, and 160 functions including SUM, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS and PMT. The full list is under the editor."
         },
         {
           "q": "What is kept when I save?",

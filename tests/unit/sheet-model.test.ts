@@ -123,7 +123,7 @@ describe("spreadsheet model", () => {
   it("expands shared formulas when reading XLSX and keeps values for unknown functions", async () => {
     const { zipSync, strToU8 } = await import("fflate");
     const sheet = `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
-      <row r="1"><c r="A1"><v>1</v></c><c r="B1"><f t="shared" ref="B1:B3" si="0">A1*2</f><v>2</v></c><c r="C1" t="str"><f>XLOOKUP(1,A1:A3,A1:A3)</f><v>found</v></c></row>
+      <row r="1"><c r="A1"><v>1</v></c><c r="B1"><f t="shared" ref="B1:B3" si="0">A1*2</f><v>2</v></c><c r="C1" t="str"><f>SORTBY(A1:A3,A1:A3)</f><v>found</v></c></row>
       <row r="2"><c r="A2"><v>2</v></c><c r="B2"><f t="shared" si="0"/><v>4</v></c><c r="C2" t="s"><v>0</v></c></row>
       <row r="3"><c r="A3"><v>3</v></c><c r="B3"><f t="shared" si="0"/><v>6</v></c></row></sheetData></worksheet>`;
     const files = {
@@ -140,7 +140,7 @@ describe("spreadsheet model", () => {
     expect(book.sheets[0]!.cells[1]![2]).toBe("'=not a formula");
     const calc = new Calculator(book);
     expect(calc.display(0, 0, 2)).toBe("found");
-    expect(calc.note(0, 0, 2)).toEqual({ unknown: ["XLOOKUP"] });
+    expect(calc.note(0, 0, 2)).toEqual({ unknown: ["SORTBY"] });
     expect(calc.display(0, 1, 2)).toBe("=not a formula");
     expect(calc.display(0, 2, 1)).toBe("6");
     // Without the option the reader returns values only, as before.

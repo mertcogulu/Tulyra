@@ -112,8 +112,8 @@ test.describe("Spreadsheet editor", () => {
   test("opens an XLSX with formulas, follows inserted rows, undoes, and saves CSV", async ({ page }) => {
     const rows = [
       ["Item", "Qty", "Total", "Check"],
-      ["Tea", "2", "=B2*3", "=XLOOKUP(1,B2:B3,A2:A3)"],
-      ["Coffee", "1", "=B3*3", ""],
+      ["Tea", "2", "=B2*3", "=SORTBY(A2:A3,B2:B3)"],
+      ["Coffee", "1", "=B3*3", "=_xlfn.XLOOKUP(2,B2:B3,A2:A3)"],
       ["", "Sum", "=SUM(C2:C3)", ""],
     ];
     const formulaCell = (_s: number, r: number, c: number) => (rows[r]![c]!.startsWith("=") ? { formula: rows[r]![c]!.slice(1), value: c === 3 ? "Coffee" : 0 } : null);
@@ -126,7 +126,11 @@ test.describe("Spreadsheet editor", () => {
     // A function the editor doesn't calculate keeps the file's value and says so.
     await clickCell(page, "D2");
     await expect(cell(page, "D2")).toHaveText("Coffee");
-    await expect(page.getByTestId("sheet-status")).toContainText("this formula uses XLOOKUP");
+    await expect(page.getByTestId("sheet-status")).toContainText("this formula uses SORTBY");
+    // Newer functions lose the prefix files give them.
+    await clickCell(page, "D3");
+    await expect(cell(page, "D3")).toHaveText("Tea");
+    await expect(page.getByTestId("sheet-formula")).toHaveValue("=XLOOKUP(2,B2:B3,A2:A3)");
 
     // Insert a row above row 3: the formulas below follow their cells.
     await clickCell(page, "A3");
@@ -154,7 +158,7 @@ test.describe("Spreadsheet editor", () => {
     await page.getByTestId("sheet-format").selectOption("csv");
     const { path, name } = await downloadResult(page, "orders.csv");
     expect(name).toBe("orders.csv");
-    expect(readFileSync(path, "utf8")).toBe("\ufeffItem,Qty,Total,Check\r\nTea,2,6,Coffee\r\n,5,,\r\nCoffee,1,3,\r\n,Sum,9,\r\n");
+    expect(readFileSync(path, "utf8")).toBe("\ufeffItem,Qty,Total,Check\r\nTea,2,6,Coffee\r\n,5,,\r\nCoffee,1,3,Tea\r\n,Sum,9,\r\n");
   });
 
   test("Turkish page: pasted cells, sheets that rename with their references, and an ODS file", async ({ page }) => {

@@ -8,6 +8,7 @@ import { roundWidth, tidyWidths } from "../col-width";
 import { roundHeight } from "../row-height";
 import { growToMerges, overlaps, shiftMerges, type MergedRange } from "../merges";
 import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell, type Freeze, tidyFreeze, tidyHidden } from "../xlsx";
+import { fileFormula, typedFormula } from "./functions";
 import { displayValue, err, evaluate, isError, moveReferences, numberText, parseFormula, renameSheetReferences, shiftFormula, unknownFunctions, type EvalContext, type Node, type Scalar, MAX_COLS, MAX_ROWS } from "./formula";
 
 export interface EditSheet {
@@ -456,7 +457,7 @@ export class Calculator {
       this.busy.add(key);
       this.depth++;
       try {
-        v = evaluate(node, this.ctxs[sheet]!);
+        v = evaluate(node, { ...this.ctxs[sheet]!, at: { row, col } });
       } finally {
         this.depth--;
         this.busy.delete(key);
@@ -477,7 +478,7 @@ export function bookFromSheets(sheets: Sheet[]): EditBook {
       const cells = s.rows.map((row, r) =>
         row.map((v, c) => {
           const f = s.formulas?.[r]?.[c];
-          return f && isFormula(f) ? f : fileText(v);
+          return f && isFormula(f) ? typedFormula(f) : fileText(v);
         }),
       );
       const hasFormulas = !!s.formulas?.some((row) => row.some((f) => f !== ""));
@@ -516,7 +517,7 @@ export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[];
     const note = calc.note(si, r, c);
     if (note === "syntax") return { text: raw };
     const v = calc.value(si, r, c);
-    return { formula: raw.slice(1), value: isError(v) && (v.error === "#CIRC!" || v.error === "#ERROR!") ? null : v };
+    return { formula: fileFormula(raw.slice(1)), value: isError(v) && (v.error === "#CIRC!" || v.error === "#ERROR!") ? null : v };
   };
   return { sheets, cell };
 }

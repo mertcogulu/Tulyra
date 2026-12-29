@@ -5,6 +5,8 @@
  * callback, so the caller decides how values are cached and how cycles are reported.
  */
 
+import { callMore } from "./functions";
+
 /** Excel's error values, plus #CIRC! (a circular reference) and #ERROR! (a formula with a syntax mistake). */
 export type ErrorCode = "#DIV/0!" | "#N/A" | "#NAME?" | "#NULL!" | "#NUM!" | "#REF!" | "#VALUE!" | "#CIRC!" | "#ERROR!";
 export interface FormulaError {
@@ -526,7 +528,7 @@ export function literalValue(raw: string): Scalar {
   return raw;
 }
 
-function toNumber(v: Scalar): number | FormulaError {
+export function toNumber(v: Scalar): number | FormulaError {
   if (v === null) return 0;
   if (typeof v === "number") return v;
   if (typeof v === "boolean") return v ? 1 : 0;
@@ -540,7 +542,7 @@ function toText(v: Scalar): string | FormulaError {
   if (isError(v)) return v;
   return displayValue(v);
 }
-function toBool(v: Scalar): boolean | FormulaError {
+export function toBool(v: Scalar): boolean | FormulaError {
   if (v === null) return false;
   if (typeof v === "boolean") return v;
   if (typeof v === "number") return v !== 0;
@@ -552,7 +554,7 @@ function toBool(v: Scalar): boolean | FormulaError {
 }
 
 /** Excel's ordering across types: numbers < text < booleans; text compared without case. */
-function compare(a: Scalar, b: Scalar): number {
+export function compare(a: Scalar, b: Scalar): number {
   const rank = (v: Scalar) => (typeof v === "number" || v === null ? 0 : typeof v === "string" ? 1 : 2);
   if (a === null) a = typeof b === "string" ? "" : typeof b === "boolean" ? false : 0;
   if (b === null) b = typeof a === "string" ? "" : typeof a === "boolean" ? false : 0;
@@ -580,6 +582,8 @@ export interface EvalContext {
   extent(sheet: string): { rows: number; cols: number } | null;
   /** Today's date as an Excel serial number (for TODAY and NOW). */
   now?: () => number;
+  /** The cell being worked out (for ROW and COLUMN without a reference). */
+  at?: { row: number; col: number };
 }
 
 function rangeValues(from: CellRef, to: CellRef, ctx: EvalContext): Matrix | FormulaError {
@@ -703,7 +707,7 @@ function flatten(args: Args, ctx: EvalContext): { v: Scalar; fromRange: boolean 
 }
 
 /** Numbers for SUM-like functions: from ranges only numbers count; typed-in arguments are converted. */
-function numbers(args: Args, ctx: EvalContext): number[] | FormulaError {
+export function numbers(args: Args, ctx: EvalContext): number[] | FormulaError {
   const out: number[] = [];
   for (const { v, fromRange } of flatten(args, ctx)) {
     if (isError(v)) return v;
@@ -719,17 +723,17 @@ function numbers(args: Args, ctx: EvalContext): number[] | FormulaError {
   return out;
 }
 
-const arg = (args: Args, i: number, ctx: EvalContext): Scalar => (i < args.length ? scalar(evalNode(args[i]!, ctx)) : null);
-function num(args: Args, i: number, ctx: EvalContext, fallback?: number): number | FormulaError {
+export const arg = (args: Args, i: number, ctx: EvalContext): Scalar => (i < args.length ? scalar(evalNode(args[i]!, ctx)) : null);
+export function num(args: Args, i: number, ctx: EvalContext, fallback?: number): number | FormulaError {
   if (i >= args.length || (args[i]!.t === "missing" && fallback !== undefined)) {
     return fallback ?? err("#VALUE!");
   }
   return toNumber(arg(args, i, ctx));
 }
-function text(args: Args, i: number, ctx: EvalContext): string | FormulaError {
+export function text(args: Args, i: number, ctx: EvalContext): string | FormulaError {
   return toText(arg(args, i, ctx));
 }
-function matrixArg(args: Args, i: number, ctx: EvalContext): Matrix | FormulaError {
+export function matrixArg(args: Args, i: number, ctx: EvalContext): Matrix | FormulaError {
   if (i >= args.length) return err("#VALUE!");
   const v = evalNode(args[i]!, ctx);
   if (isMatrix(v)) return v;
@@ -737,12 +741,16 @@ function matrixArg(args: Args, i: number, ctx: EvalContext): Matrix | FormulaErr
   return [[v]];
 }
 
-function roundTo(x: number, digits: number, mode: "round" | "up" | "down"): number {
+export function roundTo(x: number, digits: number, mode: "round" | "up" | "down"): number {
   const f = Math.pow(10, Math.trunc(digits));
   const scaled = Number((Math.abs(x) * f).toPrecision(15));
   const r = mode === "round" ? Math.round(scaled) : mode === "up" ? Math.ceil(scaled) : Math.floor(scaled);
   return (Math.sign(x) * r) / f;
 }
+
+/** The source of a regular expression for text with Excel's wildcards: ? for one character, * for any, ~ before a real one. */
+export const wildcard = (s: string) =>
+  s.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/~\*/g, "\u0001").replace(/~\?/g, "\u0002").replace(/\*/g, "[\\s\\S]*").replace(/\?/g, "[\\s\\S]").replace(/\u0001/g, "\\*").replace(/\u0002/g, "\\?");
 
 /** A COUNTIF-style criterion as a test. */
 export function criterion(c: Scalar): (v: Scalar) => boolean {
@@ -763,7 +771,7 @@ export function criterion(c: Scalar): (v: Scalar) => boolean {
   }
   if (op === "=" || op === "<>") {
     if (rest === "") return op === "=" ? (v) => v === null || v === "" : (v) => !(v === null || v === "");
-    const pattern = new RegExp("^" + rest.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/~\*/g, "\u0001").replace(/~\?/g, "\u0002").replace(/\*/g, "[\\s\\S]*").replace(/\?/g, "[\\s\\S]").replace(/\u0001/g, "\\*").replace(/\u0002/g, "\\?") + "$", "i");
+    const pattern = new RegExp("^" + wildcard(rest) + "$", "i");
     return op === "=" ? (v) => typeof v === "string" && pattern.test(v) : (v) => !(typeof v === "string" && pattern.test(v));
   }
   return (v) => {
@@ -773,28 +781,29 @@ export function criterion(c: Scalar): (v: Scalar) => boolean {
   };
 }
 
-function ifs(args: Args, ctx: EvalContext, kind: "sum" | "count" | "average"): Scalar {
+/** Where a text with wildcards is found, in any case; -1 when it isn't. */
+function searchFrom(hay: string, needle: string, start: number): number {
+  const at = hay.slice(start).search(new RegExp(wildcard(needle), "i"));
+  return at < 0 ? -1 : at + Math.trunc(start);
+}
+
+function ifs(args: Args, ctx: EvalContext, kind: "sum" | "average"): Scalar {
   const range = matrixArg(args, 0, ctx);
   if (isError(range)) return range;
   const test = criterion(arg(args, 1, ctx));
-  const values = kind === "count" ? range : args.length > 2 ? matrixArg(args, 2, ctx) : range;
+  const values = args.length > 2 ? matrixArg(args, 2, ctx) : range;
   if (isError(values)) return values;
   let total = 0;
   let count = 0;
   for (let r = 0; r < range.length; r++)
     for (let c = 0; c < range[r]!.length; c++) {
       if (!test(range[r]![c]!)) continue;
-      if (kind === "count") {
-        count++;
-        continue;
-      }
       const v = values[r]?.[c] ?? null;
       if (typeof v === "number") {
         total += v;
         count++;
       } else if (isError(v)) return v;
     }
-  if (kind === "count") return count;
   if (kind === "sum") return total;
   return count ? total / count : err("#DIV/0!");
 }
@@ -837,18 +846,25 @@ export function dateSerial(y: number, m: number, d: number): number {
   const days = ms / 86_400_000 + 25569;
   return days < 61 ? days - 1 : days;
 }
-function serialDate(serial: number): Date {
+export function serialDate(serial: number): Date {
   const days = serial < 61 ? serial + 1 : serial;
   return new Date(Math.round((days - 25569) * 86_400_000));
 }
 
 export const FUNCTIONS = [
-  "ABS", "AND", "AVERAGE", "AVERAGEIF", "CEILING", "CHOOSE", "CONCAT", "CONCATENATE", "COUNT", "COUNTA", "COUNTBLANK", "COUNTIF",
-  "DATE", "DAY", "EXACT", "FIND", "FLOOR", "HLOOKUP", "IF", "IFERROR", "INDEX", "INT", "ISBLANK", "ISERROR", "ISNUMBER", "ISTEXT",
-  "LARGE", "LEFT", "LEN", "LOWER", "MATCH", "MAX", "MEDIAN", "MID", "MIN", "MOD", "MONTH", "NOT", "NOW", "OR", "PI", "POWER",
-  "PRODUCT", "PROPER", "REPLACE", "REPT", "RIGHT", "ROUND", "ROUNDDOWN", "ROUNDUP", "SEARCH", "SIGN", "SMALL", "SQRT", "SUBSTITUTE",
-  "SUM", "SUMIF", "SUMPRODUCT", "TEXTJOIN", "TODAY", "TRIM", "UPPER", "VALUE", "VLOOKUP", "XOR", "YEAR",
+  "ABS", "ACOS", "AND", "ASIN", "ATAN", "ATAN2", "AVERAGE", "AVERAGEIF", "AVERAGEIFS", "CEILING", "CHAR", "CHOOSE", "CLEAN", "CODE", "COLUMN",
+  "COLUMNS", "COMBIN", "CONCAT", "CONCATENATE", "COS", "COUNT", "COUNTA", "COUNTBLANK", "COUNTIF", "COUNTIFS", "DATE", "DATEDIF", "DAY", "DAYS",
+  "DEGREES", "EDATE", "EOMONTH", "EVEN", "EXACT", "EXP", "FACT", "FALSE", "FIND", "FLOOR", "FV", "GCD", "GEOMEAN", "HLOOKUP", "HOUR", "IF", "IFERROR",
+  "IFNA", "IFS", "INDEX", "INT", "IRR", "ISBLANK", "ISERR", "ISERROR", "ISEVEN", "ISLOGICAL", "ISNA", "ISNONTEXT", "ISNUMBER", "ISODD", "ISOWEEKNUM",
+  "ISTEXT", "LARGE", "LCM", "LEFT", "LEN", "LN", "LOG", "LOG10", "LOOKUP", "LOWER", "MATCH", "MAX", "MAXIFS", "MEDIAN", "MID", "MIN", "MINIFS",
+  "MINUTE", "MOD", "MODE", "MODE.SNGL", "MONTH", "MROUND", "NA", "NETWORKDAYS", "NOT", "NOW", "NPER", "NPV", "ODD", "OR", "PERCENTILE",
+  "PERCENTILE.INC", "PERMUT", "PI", "PMT", "POWER", "PRODUCT", "PROPER", "PV", "QUARTILE", "QUARTILE.INC", "QUOTIENT", "RADIANS", "RANK", "RANK.AVG",
+  "RANK.EQ", "RATE", "REPLACE", "REPT", "RIGHT", "ROUND", "ROUNDDOWN", "ROUNDUP", "ROW", "ROWS", "SEARCH", "SECOND", "SIGN", "SIN", "SMALL", "SQRT",
+  "STDEV", "STDEV.P", "STDEV.S", "STDEVP", "SUBSTITUTE", "SUM", "SUMIF", "SUMIFS", "SUMPRODUCT", "SUMSQ", "SWITCH", "TAN", "TEXT", "TEXTAFTER",
+  "TEXTBEFORE", "TEXTJOIN", "TIME", "TODAY", "TRIM", "TRUE", "TRUNC", "UNICHAR", "UNICODE", "UPPER", "VALUE", "VAR", "VAR.P", "VAR.S", "VARP",
+  "VLOOKUP", "WEEKDAY", "WEEKNUM", "WORKDAY", "XLOOKUP", "XMATCH", "XOR", "YEAR",
 ] as const;
+const KNOWN = new Set<string>(FUNCTIONS);
 
 function call(name: string, args: Args, ctx: EvalContext): Value {
   const unary = (f: (x: number) => number | FormulaError): Scalar => {
@@ -909,7 +925,7 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
     case "SUMIF":
       return ifs(args, ctx, "sum");
     case "COUNTIF":
-      return ifs(args, ctx, "count");
+      return callMore("COUNTIFS", args.slice(0, 2), ctx)!;
     case "AVERAGEIF":
       return ifs(args, ctx, "average");
     case "SUMPRODUCT": {
@@ -1101,7 +1117,7 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
       if (isError(hay)) return hay;
       if (isError(start)) return start;
       if (start < 1 || start > hay.length + 1) return err("#VALUE!");
-      const i = name === "FIND" ? hay.indexOf(needle, start - 1) : hay.toLowerCase().indexOf(needle.toLowerCase(), start - 1);
+      const i = name === "FIND" ? hay.indexOf(needle, start - 1) : searchFrom(hay, needle, start - 1);
       return i < 0 ? err("#VALUE!") : i + 1;
     }
     case "SUBSTITUTE": {
@@ -1212,8 +1228,10 @@ function call(name: string, args: Args, ctx: EvalContext): Value {
       const d = serialDate(Math.floor(s));
       return name === "YEAR" ? d.getUTCFullYear() : name === "MONTH" ? d.getUTCMonth() + 1 : d.getUTCDate();
     }
-    default:
-      return err("#NAME?");
+    default: {
+      const more = callMore(name, args, ctx);
+      return more === undefined ? err("#NAME?") : more;
+    }
   }
 }
 
@@ -1236,7 +1254,7 @@ export function unknownFunctions(node: Node): string[] {
   const out = new Set<string>();
   const walk = (n: Node) => {
     if (n.t === "call") {
-      if (!(FUNCTIONS as readonly string[]).includes(n.name)) out.add(n.name);
+      if (!KNOWN.has(n.name)) out.add(n.name);
       n.args.forEach(walk);
     } else if (n.t === "neg" || n.t === "pct") walk(n.a);
     else if (n.t === "bin") {
