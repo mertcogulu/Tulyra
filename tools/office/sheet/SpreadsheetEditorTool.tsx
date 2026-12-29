@@ -3420,6 +3420,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             {saveFormat === "xls" ? format(ui.filterNoteXls!, { count: nf.format(filtersLeft) }) : ui.filterNote}
           </p>
         )}
+        {(saveFormat === "ods" || saveFormat === "xls") && book.sheets.some((s) => s.filter?.columns.some((c) => c.period)) && (
+          <p className="text-muted text-xs" data-testid="sheet-filter-period-note">
+            {ui.filterNotePeriod}
+          </p>
+        )}
         {(saveFormat === "csv" ? !!book.names?.length : xlsLeft.names > 0) && (
           <p className="text-muted text-xs" data-testid="sheet-names-note">
             {saveFormat === "xls" ? format(ui.nameNoteXls!, { count: nf.format(xlsLeft.names) }) : ui.nameNote}

@@ -1681,6 +1681,22 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.getByTestId("sheet-filter-status")).toContainText("2 of 4");
     await page.getByTestId("sheet-filter-button-B").click();
     await expect(page.getByTestId("sheet-filter-kind")).toHaveValue("topValues");
+    // Above the average, which ODS files get as a number; the dates of a period: there are none.
+    await page.getByTestId("sheet-filter-kind").selectOption("aboveAverage");
+    await page.getByTestId("sheet-filter-apply").click();
+    await expect(page.getByTestId("sheet-filter-status")).toContainText("2 of 4");
+    await expect(page.getByTestId("sheet-filter-period-note")).toHaveCount(0);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    await expect(page.getByTestId("sheet-filter-period-note")).toBeVisible();
+    await page.getByTestId("sheet-filter-button-B").click();
+    await expect(page.getByTestId("sheet-filter-kind")).toHaveValue("aboveAverage");
+    await page.getByTestId("sheet-filter-kind").selectOption("period");
+    await expect(page.getByTestId("sheet-filter-period")).toHaveValue("thisMonth");
+    await page.getByTestId("sheet-filter-period").selectOption({ label: "March" });
+    await page.getByTestId("sheet-filter-apply").click();
+    await expect(page.getByTestId("sheet-filter-status")).toContainText("0 of 4");
+    await page.getByTestId("sheet-filter-button-B").click();
+    await expect(page.getByTestId("sheet-filter-period")).toHaveValue("M3");
     await page.getByTestId("sheet-filter-kind").selectOption("greaterThan");
     await expect(page.getByTestId("sheet-filter-a")).toHaveValue("");
     await page.getByTestId("sheet-filter-a").fill("6");

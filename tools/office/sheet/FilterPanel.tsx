@@ -1,10 +1,10 @@
 "use client";
 
-/** The spreadsheet editor's panel for one column of a filter: values to tick, one or two comparisons, or the highest and lowest. */
+/** The spreadsheet editor's panel for one column of a filter: values to tick, one or two comparisons, the highest and lowest, averages or a period. */
 import { X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import type { FilterColumn } from "../filter";
-import { draftColumn, FILTER_KINDS, filterDraft, isTop, MAX_ITEMS, TEST_KINDS, type FilterDraft, type FilterItem, type FilterKind } from "./filter";
+import { DATE_PERIODS, type FilterColumn } from "../filter";
+import { draftColumn, FILTER_KINDS, filterDraft, isTest, isTop, MAX_ITEMS, TEST_KINDS, type FilterDraft, type FilterItem, type FilterKind } from "./filter";
 
 /** Most values listed at once; searching finds the others. */
 const LISTED = 300;
@@ -52,6 +52,7 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
     }
     onApply(next);
   };
+  const monthName = (n: number) => new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(Date.UTC(2026, n - 1, 1));
   const bad = problem ? { "aria-invalid": true as const, "aria-describedby": "sheet-filter-error" } : {};
   const kinds = (list: readonly FilterKind[]) =>
     list.map((k) => (
@@ -83,8 +84,9 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
             <span>{ui.filterShow}</span>
             <select className="input min-h-9 max-w-full" value={draft.kind} onChange={(e) => {
                 const kind = e.target.value as FilterKind;
-                // A count and a value to compare with aren't the same thing.
-                change({ kind, ...(isTop(kind) !== isTop(draft.kind) ? { a: isTop(kind) ? "10" : "", join: "" } : {}) });
+                // A count, a period and a value to compare with aren't the same thing.
+                const same = isTop(kind) ? isTop(draft.kind) : isTest(kind) && isTest(draft.kind);
+                change({ kind, ...(same ? {} : { a: isTop(kind) ? "10" : kind === "period" ? "thisMonth" : "", join: "" }) });
               }} data-testid="sheet-filter-kind">
               {kinds(FILTER_KINDS)}
             </select>
@@ -95,7 +97,19 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
               <input ref={firstRef} inputMode="numeric" className="input min-h-9 w-24" value={draft.a} onChange={(e) => change({ a: e.target.value })} {...bad} autoComplete="off" data-testid="sheet-filter-count" />
             </label>
           )}
-          {draft.kind !== "values" && !isTop(draft.kind) && (
+          {draft.kind === "period" && (
+            <label className="flex max-w-full flex-col gap-1">
+              <span>{ui.filterPeriod}</span>
+              <select className="input min-h-9 max-w-full" value={draft.a} onChange={(e) => change({ a: e.target.value })} data-testid="sheet-filter-period">
+                {DATE_PERIODS.map((p) => (
+                  <option key={p} value={p}>
+                    {p[0] === "Q" ? ui.fp_quarter!.replace("{n}", p[1]!) : p[0] === "M" ? monthName(Number(p.slice(1))) : ui[`fp_${p}`]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {isTest(draft.kind) && (
             <>
               <label className="flex max-w-full flex-col gap-1">
                 <span>{ui.filterValue}</span>
@@ -147,7 +161,7 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
             {items.length >= MAX_ITEMS && <p className="text-danger text-xs">{ui.filterTooMany!.replace("{count}", nf.format(MAX_ITEMS))}</p>}
           </div>
         )}
-        {draft.kind !== "values" && <p className="text-muted text-xs">{isTop(draft.kind) ? ui.filterTopHint : ui.filterHint}</p>}
+        {draft.kind !== "values" && <p className="text-muted text-xs">{isTest(draft.kind) ? ui.filterHint : draft.kind === "period" ? ui.filterPeriodHint : isTop(draft.kind) ? ui.filterTopHint : ui.filterAverageHint}</p>}
         {problem && (
           <p id="sheet-filter-error" role="alert" className="text-danger" data-testid="sheet-filter-error">
             {problem === "value" ? ui.filterNeedValue : problem === "count" ? ui.filterNeedCount : ui.filterNeedTick}

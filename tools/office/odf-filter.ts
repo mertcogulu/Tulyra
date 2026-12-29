@@ -4,6 +4,7 @@
  */
 import { parseSqref } from "./conditional";
 import { topFilter, type FilterColumn, type FilterTest, type SheetFilter } from "./filter";
+import { fixedFilter } from "./filter-period";
 import { formatNumber } from "./num-format";
 import { splitOutside } from "./odf-conditional";
 import { cellName } from "./sheet/formula";
@@ -179,7 +180,8 @@ function testParts({ operator, value }: FilterTest): [string, string] {
 }
 
 /** The database range of a sheet's filter; `name` is the sheet's name in the file and `index` its place. */
-export function odfFilterXml(f: SheetFilter, sheet: Sheet, name: string, index: number, esc: (s: string) => string): string {
+export function odfFilterXml(filter: SheetFilter, sheet: Sheet, name: string, index: number, esc: (s: string) => string): string {
+  const f = fixedFilter(filter, sheet.rows);
   const condition = (field: number, operator: string, value: string, items: string[] = []) => {
     const number = !items.length && operator in SIGNS && asNumber(value) !== null;
     const open = `<table:filter-condition table:field-number="${field}" table:value="${esc(value)}" table:operator="${esc(operator)}"${number ? ' table:data-type="number"' : ""}`;

@@ -4168,4 +4168,13 @@ opened and its rows stayed hidden.
 
 - It looks at all numbers of the column in the table, whatever other columns hide. Cells equal to the last one shown are shown
   too. A percentage is rounded down, to at least one.
-- Filters by colour or by periods (such as last month) still aren't read.
+- Filters by periods followed in D-232; filters by colour still aren't read.
+
+## D-232 — Filters by periods and averages (2026-12-29)
+A column can be filtered to the dates of a period (today, last week, this quarter, the year until today, or a month or quarter of
+any year) or to the numbers above or below its average: Excel's dynamic filters, read from and saved in XLSX files.
+
+- Periods go by the computer's date when the filter is applied; opening a file doesn't apply it again. Weeks start on Sunday, as
+  in Excel. Only cells shown as dates count.
+- ODS has no such conditions, and XLS files get none either: both are given the dates and numbers that the period or average
+  stands for on that day, and the editor says so. XLS files can't hold a month or quarter of any year, which is left out and counted.

@@ -22741,7 +22741,7 @@
         },
         {
           "q": "Can I filter rows?",
-          "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, set one or two conditions such as contains or greater than, or show the highest or lowest ten. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values, conditions and highest or lowest numbers in XLSX, ODS and XLS files are read and saved. Filters by colour or by periods such as last month are not kept: the rows they hid stay hidden. XLS files hold up to two values or comparisons for a column; CSV files are saved without the filter."
+          "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, set one or two conditions such as contains or greater than, or show the highest or lowest ten, numbers above average, or dates of a period such as last month. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values, conditions, highest or lowest numbers, averages and periods in XLSX, ODS and XLS files are read and saved. In ODS and XLS files, periods and averages become the dates and numbers they stand for that day. Filters by colour are not kept: the rows they hid stay hidden. XLS files hold up to two values or comparisons for a column; CSV files are saved without the filter."
         },
         {
           "q": "Can I give cells a name?",
@@ -23215,7 +23215,31 @@
         "filterCount": "How many",
         "filterPercent": "Percent",
         "filterTopHint": "Counts the numbers of the whole column, whatever other columns hide. Cells equal to the last one are shown too.",
-        "filterNeedCount": "Enter a whole number from 1 to 500, or to 100 for percent."
+        "filterNeedCount": "Enter a whole number from 1 to 500, or to 100 for percent.",
+        "fl_aboveAverage": "is above average",
+        "fl_belowAverage": "is below average",
+        "fl_period": "is a date in the period",
+        "fp_today": "today",
+        "fp_yesterday": "yesterday",
+        "fp_tomorrow": "tomorrow",
+        "fp_thisWeek": "this week",
+        "fp_lastWeek": "last week",
+        "fp_nextWeek": "next week",
+        "fp_thisMonth": "this month",
+        "fp_lastMonth": "last month",
+        "fp_nextMonth": "next month",
+        "fp_thisQuarter": "this quarter",
+        "fp_lastQuarter": "last quarter",
+        "fp_nextQuarter": "next quarter",
+        "fp_thisYear": "this year",
+        "fp_lastYear": "last year",
+        "fp_nextYear": "next year",
+        "fp_yearToDate": "this year until today",
+        "fp_quarter": "quarter {n} of any year",
+        "filterPeriod": "Period",
+        "filterPeriodHint": "Goes by today’s date when the filter is applied. Weeks start on Sunday, as in Excel. A month or quarter by its name counts in every year.",
+        "filterAverageHint": "Compares with the average of all numbers of the column, whatever other columns hide.",
+        "filterNotePeriod": "Filters by periods and averages are saved in this format as the dates and numbers they stand for today."
       }
     },
     "presentation-editor": {

@@ -9,6 +9,7 @@
 import type { SheetPage } from "./sheet-page";
 import { xlsErrorCode, xlsTokens } from "./xls-formula-write";
 import type { Node } from "./sheet/formula";
+import { fixedFilter } from "./filter-period";
 import { filterRecords, XlsFilter, xlsFilterRange } from "./xls-filter";
 import { filterNameRecords, linkRecords, pageRecords, printNameRecords, readFilterName, readPrintName, XlsPage } from "./xls-page";
 import { firstShown, tidyStates } from "./tabs";
@@ -717,7 +718,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     if (page) for (const [type, body] of pageRecords(page, (s) => xlString(s, 2))) b.record(type, body);
     for (let c = 0; c < Math.min(XLS_MAX_COLS, Math.max(widths.length, (hiddenCols.at(-1) ?? -1) + 1)); c++)
       if (widths[c] || noCols.has(c)) b.record(0x007d, pack([2, c], [2, c], [2, Math.round((widths[c] || 8.43) * 256)], [2, 15], [2, noCols.has(c) ? 1 : 0], [2, 0]));
-    for (const [type, body] of filterRecords(filter)) b.record(type, body);
+    for (const [type, body] of filterRecords(filter && fixedFilter(filter, sheet.rows))) b.record(type, body);
     b.record(0x0200, fields([["u32", 0], ["u32", length], ["u16", 0], ["u16", width], ["u16", 0]]));
     const lines = Math.min(XLS_MAX_ROWS, Math.max(length, heights.length, (hiddenRows.at(-1) ?? -1) + 1));
     const links: Uint8Array[] = [];

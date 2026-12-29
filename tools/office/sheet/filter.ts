@@ -1,5 +1,6 @@
 /** Filtering rows in the spreadsheet editor (unit-tested), as Excel's AutoFilter does; the filter itself is in ../filter.ts. */
-import { MAX_TOP, topFilter, filteredRows, showFiltered, withHidden, type FilterColumn, type FilterTest, type SheetFilter } from "../filter";
+import { average, periodDays, periodMonths, today } from "../filter-period";
+import { DATE_PERIODS, MAX_TOP, topFilter, type DatePeriod, filteredRows, showFiltered, withHidden, type FilterColumn, type FilterTest, type SheetFilter } from "../filter";
 import { mapRule, anchorOf } from "../conditional";
 import type { MergedRange } from "../merges";
 import { formatNumber, isDateCode } from "../num-format";
@@ -74,15 +75,24 @@ export function columnTest(column: FilterColumn): (c: FilterCell) => boolean {
   };
 }
 
-/** Whether a column of a table lets a cell's row be shown; the highest and lowest are looked up among all its numbers, those equal to the last included. */
+/** Whether a column of a table lets a cell's row be shown; the highest, lowest and average are looked up among all its numbers, those equal to the last included. */
 function passing(book: EditBook, calc: Calculator, sheet: number, range: MergedRange, column: FilterColumn): (c: FilterCell) => boolean {
-  if (!column.top) return columnTest(column);
-  const { count, bottom, percent } = column.top;
+  const { top, period } = column;
+  if (!top && !period) return columnTest(column);
+  const months = period && periodMonths(period);
+  if (months) return (c) => !!c.date && months.includes(c.date.slice(5, 7));
+  const days = period && periodDays(period, today());
+  if (days) return (c) => !!c.date && typeof c.value === "number" && c.value >= days[0] && c.value < days[1];
   const numbers: number[] = [];
   for (let r = range.top + 1; r <= Math.min(range.bottom, book.sheets[sheet]!.cells.length - 1); r++) {
     const { value } = filterCell(book, calc, sheet, r, column.col);
     if (typeof value === "number") numbers.push(value);
   }
+  if (!top) {
+    const mean = average(numbers);
+    return (c) => typeof c.value === "number" && mean !== null && (period === "belowAverage" ? c.value < mean : c.value > mean);
+  }
+  const { count, bottom, percent } = top;
   numbers.sort((a, b) => (bottom ? a - b : b - a));
   const last = numbers[Math.min(numbers.length, percent ? Math.max(1, Math.floor((numbers.length * count) / 100)) : count) - 1];
   return (c) => typeof c.value === "number" && last !== undefined && (bottom ? c.value <= last : c.value >= last);
@@ -218,17 +228,20 @@ export function filterItems(book: EditBook, calc: Calculator, sheet: number, col
   return [...found.values()].sort((a, b) => rank(a.value) - rank(b.value) || (typeof a.value === "number" && typeof b.value === "number" ? a.value - b.value : order.compare(a.label, b.label)));
 }
 
-export const FILTER_KINDS = ["values", "equal", "notEqual", "contains", "notContains", "beginsWith", "endsWith", "greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual", "topValues", "bottomValues", "topPercent", "bottomPercent"] as const;
+export const FILTER_KINDS = ["values", "equal", "notEqual", "contains", "notContains", "beginsWith", "endsWith", "greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual", "topValues", "bottomValues", "topPercent", "bottomPercent", "aboveAverage", "belowAverage", "period"] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];
 export type TopKind = "topValues" | "bottomValues" | "topPercent" | "bottomPercent";
-export type TestKind = Exclude<FilterKind, "values" | TopKind>;
+export type TestKind = Exclude<FilterKind, "values" | "period" | "aboveAverage" | "belowAverage" | TopKind>;
 export const isTop = (k: FilterKind): k is TopKind => /^(top|bottom)/.test(k);
+const isAverage = (k: FilterKind) => k === "aboveAverage" || k === "belowAverage";
 /** The comparisons, which can also be the second condition. */
-export const TEST_KINDS = FILTER_KINDS.filter((k): k is TestKind => k !== "values" && !isTop(k));
+export const TEST_KINDS = FILTER_KINDS.filter((k): k is TestKind => k !== "values" && k !== "period" && !isAverage(k) && !isTop(k));
+export const isTest = (k: FilterKind): k is TestKind => (TEST_KINDS as FilterKind[]).includes(k);
 
 /** The panel's fields. */
 export interface FilterDraft {
   kind: FilterKind;
+  /** A value, a count, or the name of a period. */
   a: string;
   /** How a second comparison goes with the first; "": there is none. */
   join: "" | "and" | "or";
@@ -253,6 +266,7 @@ export function filterDraft(column: FilterColumn | undefined, items: FilterItem[
   const dates = items.some((x) => x.date);
   const none: FilterDraft = { kind: "values", a: "", join: "", kind2: "equal", b: "", off: new Set() };
   if (!column) return none;
+  if (column.period) return { ...none, ...(column.period === "aboveAverage" || column.period === "belowAverage" ? { kind: column.period } : { kind: "period", a: column.period }) };
   if (column.top) return { ...none, kind: `${column.top.bottom ? "bottom" : "top"}${column.top.percent ? "Percent" : "Values"}`, a: String(column.top.count) };
   if (column.tests) {
     const [kind, a] = testParts(column.tests[0]!, dates);
@@ -277,6 +291,8 @@ function fileTest(kind: TestKind, typed: string): FilterTest {
 
 /** A column's filter from the panel's fields: null for one that shows everything, or what is missing. */
 export function draftColumn(d: FilterDraft, col: number, items: FilterItem[]): FilterColumn | null | "value" | "tick" | "count" {
+  if (d.kind === "aboveAverage" || d.kind === "belowAverage") return { col, period: d.kind };
+  if (d.kind === "period") return { col, period: DATE_PERIODS.find((p): p is DatePeriod => p === d.a) ?? "today" };
   if (isTop(d.kind)) {
     const percent = d.kind.endsWith("Percent");
     const text = d.a.trim();

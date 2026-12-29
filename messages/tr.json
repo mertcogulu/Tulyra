@@ -22741,7 +22741,7 @@
         },
         {
           "q": "Satırları süzebilir miyim?",
-          "a": "Evet. Başlık satırı olan bir tablodan hücre seçip Süz'e basın: bir sütunda gösterilecek değerleri işaretleyin içerir, büyüktür gibi bir veya iki koşul koyun ya da en yüksek veya en düşük on taneyi gösterin. Birden çok sütun birlikte süzebilir. Satırlar süzülüyken silme, kopyalama, biçimlendirme ve doldurma, Excel'deki gibi gizli satırlara dokunmaz; bir hücre bloğu yapıştırmak ise onların üzerine de yazar. Hücreleri değiştirdikten sonra Yeniden uygula'yı kullanın. XLSX, ODS ve XLS dosyalarındaki değer, koşul ve en yüksek ya da en düşük sayı süzgeçleri okunur ve kaydedilir. Renge veya geçen ay gibi dönemlere göre süzgeçler korunmaz: gizledikleri satırlar gizli kalır. XLS dosyaları bir sütun için en çok iki değer ya da karşılaştırma tutar; CSV dosyaları süzgeç olmadan kaydedilir."
+          "a": "Evet. Başlık satırı olan bir tablodan hücre seçip Süz'e basın: bir sütunda gösterilecek değerleri işaretleyin içerir, büyüktür gibi bir veya iki koşul koyun ya da en yüksek veya en düşük on taneyi, ortalamanın üstündekileri ya da geçen ay gibi bir dönemin tarihlerini gösterin. Birden çok sütun birlikte süzebilir. Satırlar süzülüyken silme, kopyalama, biçimlendirme ve doldurma, Excel'deki gibi gizli satırlara dokunmaz; bir hücre bloğu yapıştırmak ise onların üzerine de yazar. Hücreleri değiştirdikten sonra Yeniden uygula'yı kullanın. XLSX, ODS ve XLS dosyalarındaki değer, koşul, en yüksek ya da en düşük sayı, ortalama ve dönem süzgeçleri okunur ve kaydedilir. ODS ve XLS dosyalarında dönemler ve ortalamalar o gün karşılık geldikleri tarih ve sayılara dönüşür. Renge göre süzgeçler korunmaz: gizledikleri satırlar gizli kalır. XLS dosyaları bir sütun için en çok iki değer ya da karşılaştırma tutar; CSV dosyaları süzgeç olmadan kaydedilir."
         },
         {
           "q": "Hücrelere ad verebilir miyim?",
@@ -23215,7 +23215,31 @@
         "filterCount": "Kaç tane",
         "filterPercent": "Yüzde",
         "filterTopHint": "Diğer sütunların gizlediklerine bakmadan tüm sütunun sayıları arasında arar. Sonuncuyla eşit olan hücreler de gösterilir.",
-        "filterNeedCount": "1 ile 500 arasında, yüzde için en çok 100 olan bir tam sayı girin."
+        "filterNeedCount": "1 ile 500 arasında, yüzde için en çok 100 olan bir tam sayı girin.",
+        "fl_aboveAverage": "ortalamanın üstünde",
+        "fl_belowAverage": "ortalamanın altında",
+        "fl_period": "şu dönemde bir tarih",
+        "fp_today": "bugün",
+        "fp_yesterday": "dün",
+        "fp_tomorrow": "yarın",
+        "fp_thisWeek": "bu hafta",
+        "fp_lastWeek": "geçen hafta",
+        "fp_nextWeek": "gelecek hafta",
+        "fp_thisMonth": "bu ay",
+        "fp_lastMonth": "geçen ay",
+        "fp_nextMonth": "gelecek ay",
+        "fp_thisQuarter": "bu çeyrek",
+        "fp_lastQuarter": "geçen çeyrek",
+        "fp_nextQuarter": "gelecek çeyrek",
+        "fp_thisYear": "bu yıl",
+        "fp_lastYear": "geçen yıl",
+        "fp_nextYear": "gelecek yıl",
+        "fp_yearToDate": "yılbaşından bugüne",
+        "fp_quarter": "herhangi bir yılın {n}. çeyreği",
+        "filterPeriod": "Dönem",
+        "filterPeriodHint": "Süzgeç uygulandığı günün tarihine göre çalışır. Haftalar Excel’deki gibi pazar günü başlar. Adıyla seçilen ay veya çeyrek her yıl için geçerlidir.",
+        "filterAverageHint": "Diğer sütunların gizlediklerine bakmadan sütundaki tüm sayıların ortalamasıyla karşılaştırır.",
+        "filterNotePeriod": "Dönem ve ortalama süzgeçleri bu biçimde bugün karşılık geldikleri tarih ve sayılarla kaydedilir."
       }
     },
     "presentation-editor": {

@@ -4,6 +4,7 @@
  * Spreadsheet::WriteExcel. The arrows in the header are drawn objects (see xls-note-write.ts).
  */
 import { topFilter, type FilterColumn, type FilterTest, type SheetFilter } from "./filter";
+import { fixedFilter } from "./filter-period";
 import type { MergedRange } from "./merges";
 import { numberText } from "./sheet/formula";
 import { pack } from "./xls-write";
@@ -127,7 +128,7 @@ export function xlsFilterRange(f: SheetFilter | undefined): MergedRange | undefi
 /** How many columns' conditions an XLS file leaves out; the rows they hid stay hidden. */
 export function xlsFilterLeft(f: SheetFilter | undefined): number {
   if (!f) return 0;
-  return xlsFilterRange(f) ? f.columns.filter((c) => !record(c, f.range.left)).length : Math.max(1, f.columns.length);
+  return xlsFilterRange(f) ? fixedFilter(f, []).columns.filter((c) => !record(c, f.range.left)).length : Math.max(1, f.columns.length);
 }
 
 /** The records of a sheet's filter, as [type, contents], which go before DIMENSIONS. */

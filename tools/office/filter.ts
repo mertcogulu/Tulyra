@@ -25,7 +25,17 @@ export interface FilterColumn {
   both?: boolean;
   /** Among the highest (or lowest) numbers of the column: so many of them, or so many in a hundred. */
   top?: TopFilter;
+  /** Dates of a period, or numbers above or below the column's average. */
+  period?: FilterPeriod;
 }
+
+const AROUND = ["today", "yesterday", "tomorrow", "thisWeek", "lastWeek", "nextWeek", "thisMonth", "lastMonth", "nextMonth", "thisQuarter", "lastQuarter", "nextQuarter", "thisYear", "lastYear", "nextYear", "yearToDate"] as const;
+const YEARLY = ["Q1", "Q2", "Q3", "Q4", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12"] as const;
+/** Periods around today, and quarters and months of any year. */
+export const DATE_PERIODS = [...AROUND, ...YEARLY];
+export type DatePeriod = (typeof DATE_PERIODS)[number];
+export type FilterPeriod = DatePeriod | "aboveAverage" | "belowAverage";
+const PERIODS: readonly FilterPeriod[] = [...DATE_PERIODS, "aboveAverage", "belowAverage"];
 
 export interface TopFilter {
   count: number;
@@ -66,7 +76,7 @@ function dateStart(a: Record<string, string>): string | null {
   return out || null;
 }
 
-/** A sheet's filter. Columns filtered in ways not known here (colours, periods) have no say; the rows they hid stay hidden. */
+/** A sheet's filter. Columns filtered in ways not known here (colours) have no say; the rows they hid stay hidden. */
 export function readFilter(worksheet: XNode): SheetFilter | undefined {
   const node = kids(worksheet, "autoFilter")[0];
   const range = node && parseSqref(node.attrs.ref ?? "")[0];
@@ -78,6 +88,7 @@ export function readFilter(worksheet: XNode): SheetFilter | undefined {
     const list = kids(n, "filters")[0];
     const custom = kids(n, "customFilters")[0];
     const ten = kids(n, "top10")[0];
+    const dynamic = kids(n, "dynamicFilter")[0];
     if (list) {
       const values = kids(list, "filter").flatMap((f) => f.attrs.val ?? []).slice(0, MAX_VALUES);
       const dates = kids(list, "dateGroupItem").flatMap((d) => dateStart(d.attrs) ?? []).slice(0, MAX_VALUES);
@@ -88,6 +99,9 @@ export function readFilter(worksheet: XNode): SheetFilter | undefined {
     } else if (ten) {
       const top = topFilter(Number(ten.attrs.val), ten.attrs.top !== undefined && !on(ten.attrs.top), on(ten.attrs.percent));
       if (top) columns.push({ col, top });
+    } else if (dynamic) {
+      const period = PERIODS.find((p) => p === dynamic.attrs.type);
+      if (period) columns.push({ col, period });
     }
   }
   return { range, columns };
@@ -98,6 +112,7 @@ export function filterXml(f: SheetFilter, ref: (m: MergedRange) => string, esc: 
   const columns = [...f.columns].sort((a, b) => a.col - b.col).map((c) => {
     let body: string;
     if (c.top) body = `<top10${c.top.bottom ? ' top="0"' : ""}${c.top.percent ? ' percent="1"' : ""} val="${c.top.count}"/>`;
+    else if (c.period) body = `<dynamicFilter type="${c.period}"/>`;
     else if (c.tests) body = `<customFilters${c.both ? ' and="1"' : ""}>${c.tests.map((t) => `<customFilter${t.operator === "equal" ? "" : ` operator="${t.operator}"`} val="${esc(t.value)}"/>`).join("")}</customFilters>`;
     else {
       const dates = (c.dates ?? []).map((d) => {
