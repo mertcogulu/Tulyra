@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { bytesReader, readVideoInfo } from "../../tools/video/container";
-import { assertNoFileUpload, downloadResult, fixture, near, recordRequests } from "./helpers";
+import { assertNoFileUpload, downloadResult, fixture, installFrameAt, near, recordRequests } from "./helpers";
 
 // VP9 and Opus decode in every Chromium build, so the MP4 made from the VP9 WebM is played;
 // H.264 results are checked by reading the files (H.264 decoding depends on the platform).
@@ -10,6 +10,7 @@ const BLUE = [16, 48, 208];
 const info = (b: Buffer) => readVideoInfo(bytesReader(new Uint8Array(b)), b.length);
 
 async function play(page: Page, bytes: Buffer, type: string, times: number[]) {
+  await installFrameAt(page);
   return page.evaluate(
     async ({ data, type, times }) => {
       const v = document.createElement("video");
@@ -23,10 +24,7 @@ async function play(page: Page, bytes: Buffer, type: string, times: number[]) {
       const ctx = c.getContext("2d")!;
       const colours: number[][] = [];
       for (const t of times) {
-        await new Promise((resolve) => {
-          v.onseeked = resolve;
-          v.currentTime = t;
-        });
+        await (window as unknown as { frameAt(v: HTMLVideoElement, t: number): Promise<void> }).frameAt(v, t);
         ctx.drawImage(v, 0, 0);
         colours.push(Array.from(ctx.getImageData(2, 2, 1, 1).data));
       }
