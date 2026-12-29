@@ -10,7 +10,8 @@ const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 
 /**
  * Clicks a cell of the grid by its position, scrolling the grid first so that the cell is in view.
- * Columns differ in width (files carry theirs), so the column's place is read from its letter.
+ * Columns differ in width and rows in height (files carry theirs), so the column's place is read
+ * from its letter and the row's from its number.
  */
 async function clickCell(page: Page, name: string) {
   const m = /^([A-Z])(\d+)$/.exec(name)!;
@@ -18,26 +19,30 @@ async function clickCell(page: Page, name: string) {
   const row = Number(m[2]) - 1;
   const grid = page.getByTestId("sheet-grid");
   await grid.scrollIntoViewIfNeeded();
-  const { x, w, left, top } = await grid.evaluate(
+  const { x, w, y, h, left, top } = await grid.evaluate(
     async (el, [c, r, letter]) => {
       const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const head = () => document.querySelector<HTMLElement>(`[data-col="${letter}"]`);
-      // Letters are drawn for the columns in view: scroll near the column when its letter isn't.
-      if (!head()) {
-        el.scrollLeft = Number(c) * 112;
+      const rowHead = () => document.querySelector<HTMLElement>(`[data-row="${Number(r) + 1}"]`);
+      // Letters and numbers are drawn for the lines in view: scroll near the cell when they aren't.
+      if (!head() || !rowHead()) {
+        if (!head()) el.scrollLeft = Number(c) * 112;
+        if (!rowHead()) el.scrollTop = Number(r) * 28;
         await frames();
       }
-      const h = head();
-      const cx = h ? parseFloat(h.style.left) : Number(c) * 112;
-      const cw = h ? parseFloat(h.style.width) : 112;
-      const y = Number(r) * 28;
+      const ch = head();
+      const rh = rowHead();
+      const cx = ch ? parseFloat(ch.style.left) : Number(c) * 112;
+      const cw = ch ? parseFloat(ch.style.width) : 112;
+      const ry = rh ? parseFloat(rh.style.top) : Number(r) * 28;
+      const rhh = rh ? parseFloat(rh.style.height) : 28;
       if (cx < el.scrollLeft || cx + cw > el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, cx - 8);
-      if (y < el.scrollTop || y + 28 > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, y - 8);
-      return { x: cx, w: cw, left: el.scrollLeft, top: el.scrollTop };
+      if (ry < el.scrollTop || ry + rhh > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, ry - 8);
+      return { x: cx, w: cw, y: ry, h: rhh, left: el.scrollLeft, top: el.scrollTop };
     },
     [col, row, m[1]!] as const,
   );
-  await grid.click({ position: { x: x + Math.min(40, w / 2) - left, y: row * 28 + 14 - top } });
+  await grid.click({ position: { x: x + Math.min(40, w / 2) - left, y: y + h / 2 - top } });
 }
 const cell = (page: Page, name: string) => page.locator(`[data-cell="${name}"]`);
 
@@ -377,6 +382,62 @@ test.describe("Spreadsheet editor", () => {
 
     const { path } = await downloadResult(page, "people.xlsx");
     expect(readXlsx(new Uint8Array(readFileSync(path)), { widths: true }).sheets[0]!.widths).toEqual([12, 14, 12]);
+  });
+
+  test("changes row heights by dragging and from the Height panel, keeping them in XLSX and ODS", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    // An XLSX with a taller first row opens with it, its text on the bottom line.
+    const xlsx = writeXlsx([{ name: "Sheet1", rows: [["Name", "City"], ["Ada", "London"], ["Bob", "Paris"]], heights: [36] }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "people.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(xlsx) });
+    await expect(cell(page, "A1")).toHaveText("Name");
+    const height = async (name: string) => Math.round((await cell(page, name).boundingBox())!.height);
+    const top = async (name: string) => Math.round((await cell(page, name).boundingBox())!.y);
+    expect(await height("A1")).toBe(48);
+    expect(await height("A2")).toBe(28);
+    expect((await top("A2")) - (await top("A1"))).toBe(48);
+    await expect(cell(page, "A1")).toHaveCSS("padding-top", "20px");
+
+    // Dragging the bottom edge of a row's number, then undo.
+    await page.getByTestId("sheet-row-resize-2").scrollIntoViewIfNeeded();
+    const handle = (await page.getByTestId("sheet-row-resize-2").boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 + 12, { steps: 3 });
+    await page.mouse.up();
+    expect(await height("A2")).toBe(40);
+    expect((await top("A3")) - (await top("A2"))).toBe(40);
+    await page.getByTestId("sheet-undo").click();
+    expect(await height("A2")).toBe(28);
+
+    // An exact height for the selected rows, checked first.
+    await clickCell(page, "A2");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.getByTestId("sheet-height-open").click();
+    await expect(page.getByTestId("sheet-height-rows")).toHaveText("Height of rows 2 to 3 (points)");
+    const input = page.getByTestId("sheet-height-input");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("21");
+    await input.fill("0");
+    await input.press("Enter");
+    await expect(page.getByTestId("sheet-height-error")).toHaveText("Enter a height from 1 to 409.");
+    await input.fill("30");
+    await input.press("Enter");
+    await expect(page.getByTestId("sheet-height")).toHaveCount(0);
+    await expect(page.getByTestId("sheet-grid")).toBeFocused();
+    expect([await height("A2"), await height("B3")]).toEqual([40, 40]);
+    // Clicking finds cells below taller rows.
+    await clickCell(page, "B3");
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("B3");
+
+    let { path } = await downloadResult(page, "people.xlsx");
+    expect(readXlsx(new Uint8Array(readFileSync(path)), { heights: true }).sheets[0]!.heights).toEqual([36, 30, 30]);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    ({ path } = await downloadResult(page, "people.ods"));
+    expect(readOds(new Uint8Array(readFileSync(path)), { heights: true }).sheets[0]!.heights).toEqual([36, 30, 30]);
+
+    // Double-clicking the edge puts back the editor's own height.
+    await page.getByTestId("sheet-row-resize-3").dblclick();
+    expect(await height("A3")).toBe(28);
   });
 
   test("formats cells: bold, italic and the rest from buttons and keys, colours, fills and alignment, kept in XLSX and ODS", async ({ page }) => {

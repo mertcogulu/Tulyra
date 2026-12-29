@@ -11,6 +11,7 @@ import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader
 import { EDGES, odfBorder, odfBorderValue, type Edge } from "./cell-border";
 import { styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from "./cell-style";
 import { lengthToWidth, tidyWidths, widthToLength } from "./col-width";
+import { fileRowHeight, heightToLength, lengthToHeight } from "./row-height";
 import { ordered, rowMerges, tidyMerges, type MergedRange } from "./merges";
 import { cssColor } from "./text-color";
 import { NUMBER_STYLES, odfCode, odfNumberStyles } from "./odf-number";
@@ -81,7 +82,7 @@ function cellValue(cell: XNode): string {
   }
 }
 
-/** `widths`: also return the sheets' column widths (Sheet.widths). */
+/** `widths`: also return the sheets' column widths (Sheet.widths); `heights`: their row heights (Sheet.heights). */
 /** A cell style's look from its OpenDocument properties, over what its parent style gave. */
 /** The OpenDocument attribute of each edge's border. */
 const ODF_EDGE: Record<Edge, string> = { borderTop: "fo:border-top", borderBottom: "fo:border-bottom", borderLeft: "fo:border-left", borderRight: "fo:border-right" };
@@ -122,7 +123,7 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
   return out;
 }
 
-export function readOds(data: Uint8Array, o: { widths?: boolean; styles?: boolean; merges?: boolean } = {}): XlsxBook {
+export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; styles?: boolean; merges?: boolean } = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
     entries = listZip(data, { maxEntries: 50_000 }).entries;
@@ -186,9 +187,23 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; styles?: boolea
       if (w) columnWidths.set(st.attrs["style:name"] ?? "", w);
     }
   }
+  // Row styles: their heights, kept as row-height.ts says (LibreOffice's default row is 0.178in).
+  const rowHeights = new Map<string, number>();
+  if (o.heights) {
+    const styles = find(root, "office:automatic-styles");
+    for (const st of styles ? elements(styles) : []) {
+      if (st.name !== "style:style" || st.attrs["style:family"] !== "table-row") continue;
+      const props = elements(st).find((c) => c.name === "style:table-row-properties");
+      const h = lengthToHeight(props?.attrs["style:row-height"]);
+      const kept = h ? fileRowHeight(h, props?.attrs["style:use-optimal-row-height"] === "false", 12.8) : undefined;
+      if (kept) rowHeights.set(st.attrs["style:name"] ?? "", kept);
+    }
+  }
   for (const table of elements(book)) {
     if (table.name !== "table:table") continue;
     const rows: string[][] = [];
+    // With o.heights: rows with a height, as [first row, count, height].
+    const heightRuns: [number, number, number][] = [];
     let emptyRows = 0;
     // With o.styles: the cells that name their style, as [first column, count, style] for rows from `at`.
     const named: { at: number; repeat: number; runs: [number, number, string][] }[] = [];
@@ -197,6 +212,8 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; styles?: boolea
     const addRow = (row: XNode) => {
       const repeatRows = Math.max(1, Number(row.attrs["table:number-rows-repeated"] ?? "1") || 1);
       const at = rows.length + emptyRows;
+      const height = rowHeights.get(row.attrs["table:style-name"] ?? "");
+      if (height) heightRuns.push([at, repeatRows, height]);
       const runs: [number, number, string][] = [];
       let col = 0;
       const values: string[] = [];
@@ -247,6 +264,14 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; styles?: boolea
     if (o.merges) {
       const merges = tidyMerges(mergeList, 1_048_576, 16_384);
       if (merges) sheet.merges = merges;
+    }
+    if (o.heights) {
+      // Repeated rows (often to the sheet's edge) are cut a little past the data.
+      const cap = rows.length + 64;
+      const heights: number[] = [];
+      for (const [at, repeat, h] of heightRuns) for (let r = at; r < Math.min(at + repeat, cap); r++) heights[r] = h;
+      const tidy = tidyWidths(heights);
+      if (tidy) sheet.heights = tidy;
     }
     if (o.widths) {
       // Repeated columns (often a thousand to the sheet's edge) are cut a little past the data.
@@ -319,6 +344,15 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const used = new Set<string>();
   const enc = new TextEncoder();
   /** Column styles by width (an OpenDocument length). */
+  const rowStyles = new Map<string, string>();
+  const rowStyle = (length: string) => {
+    let name = rowStyles.get(length);
+    if (!name) {
+      name = `ro${rowStyles.size + 1}`;
+      rowStyles.set(length, name);
+    }
+    return name;
+  };
   const colStyles = new Map<string, string>();
   const colStyle = (length: string) => {
     let name = colStyles.get(length);
@@ -409,7 +443,8 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       // A merged range's top-left cell spans it; the others are covered cells.
       const inRow = rowMerges(sheet.merges);
       const mergeEnd = (sheet.merges ?? []).reduce((end, m) => Math.max(end, m.bottom + 1), 0);
-      const rows = Array.from({ length: Math.max(sheet.rows.length, styleRows.length, mergeEnd) }, (_, r) => {
+      const heights = sheet.heights ?? [];
+      const rows = Array.from({ length: Math.max(sheet.rows.length, styleRows.length, mergeEnd, heights.length) }, (_, r) => {
         const row = sheet.rows[r] ?? [];
         const rowStyles = styleRows[r] ?? [];
         const merges = inRow(r);
@@ -445,7 +480,8 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
           cells += span ? xml.replace(/^<table:table-cell/, `<table:table-cell${span}`) : xml;
         }
         flush();
-        return `<table:table-row>${cells || "<table:table-cell/>"}</table:table-row>`;
+        const tall = heights[r] ? ` table:style-name="${rowStyle(heightToLength(heights[r]!))}"` : "";
+        return `<table:table-row${tall}>${cells || "<table:table-cell/>"}</table:table-row>`;
       }).join("");
       return `<table:table table:name="${esc(sheetName(sheet.name, used))}">${cols}${rows || "<table:table-row><table:table-cell/></table:table-row>"}</table:table>`;
     })
@@ -459,6 +495,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     '<number:time-style style:name="N3" number:truncate-on-overflow="false"><number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/></number:time-style>';
   const automatic =
     [...colStyles].map(([length, name]) => `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${length}"/></style:style>`).join("") +
+    [...rowStyles].map(([length, name]) => `<style:style style:name="${name}" style:family="table-row"><style:table-row-properties style:row-height="${length}" style:use-optimal-row-height="false"/></style:style>`).join("") +
     '<style:style style:name="ceH" style:family="table-cell" style:parent-style-name="Default"><style:text-properties fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"/></style:style>' +
     '<style:style style:name="ceD" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N1"/><style:style style:name="ceDT" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N2"/><style:style style:name="ceT" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N3"/>' +
     [...looks.values()].map(lookXml).join("");

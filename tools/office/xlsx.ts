@@ -12,6 +12,7 @@ import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader
 import { ooxmlColor, styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from "./cell-style";
 import { EDGES, ooxmlBorder, ooxmlBorderXml } from "./cell-border";
 import { roundWidth, tidyWidths } from "./col-width";
+import { fileRowHeight, roundHeight } from "./row-height";
 import { parseRangeRef, rangeRef, tidyMerges, type MergedRange } from "./merges";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
 import { shiftFormula } from "./sheet/formula";
@@ -27,6 +28,11 @@ export interface Sheet {
    * the default width, none after the last set one. When writing, a set width is used as it is.
    */
   widths?: number[];
+  /**
+   * With ReadOptions.heights: row heights in points (see row-height.ts), 0 for a row with the
+   * default height, none after the last set one. When writing, a set height is stored as set by hand.
+   */
+  heights?: number[];
   /**
    * With ReadOptions.styles: each cell's formatting (see cell-style.ts) within the data, by row and
    * column. When writing, cells with a style are stored with it, empty ones too.
@@ -162,6 +168,8 @@ export interface ReadOptions {
   formulas?: boolean;
   /** Also return the sheets' column widths. */
   widths?: boolean;
+  /** Also return the sheets' row heights (the ones set by hand or taller than the editor's rows). */
+  heights?: boolean;
   /** Also return the cells' formatting (bold, italic, underline, strikethrough, colours, alignment). */
   styles?: boolean;
   /** Also return the sheets' merged cells. */
@@ -295,8 +303,14 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
     const cellXf = new Map<number, number[]>();
     const rowXf = new Map<number, number>();
     let rowCount = 0;
+    const heights: number[] = [];
+    const defaultHeight = Number(find(doc, "sheetFormatPr")?.attrs.defaultRowHeight) || 15;
     for (const row of data ? children(data, "row") : []) {
       const r = row.attrs.r ? Number(row.attrs.r) - 1 : rowCount;
+      if (o.heights && row.attrs.ht && r >= 0 && r < 1_048_576) {
+        const h = fileRowHeight(Number(row.attrs.ht), row.attrs.customHeight === "1" || row.attrs.customHeight === "true", defaultHeight);
+        if (h) heights[r] = h;
+      }
       if (!(r >= 0) || r > 1_048_575) continue;
       rowCount = r + 1;
       const out: string[] = [];
@@ -362,6 +376,11 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
       while (formulas.length < rows.length) formulas.push([]);
       for (const row of formulas) while (row.length < width) row.push("");
       sheet.formulas = formulas;
+    }
+    if (o.heights) {
+      // Heights of empty rows are kept a little past the data.
+      const tidy = tidyWidths(heights.slice(0, rows.length + 64));
+      if (tidy) sheet.heights = tidy;
     }
     if (o.widths) {
       // Ranges such as min="1" max="16384" are cut a little past the data.
@@ -556,7 +575,8 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     const widths: number[] = [];
     const rowsXml: string[] = [];
     const styleRows = sheet.styles ?? [];
-    for (let r = 0; r < Math.max(sheet.rows.length, styleRows.length); r++) {
+    const heights = sheet.heights ?? [];
+    for (let r = 0; r < Math.max(sheet.rows.length, styleRows.length, heights.length); r++) {
       const row = sheet.rows[r] ?? [];
       const rowStyles = styleRows[r] ?? [];
       const cells: string[] = [];
@@ -599,7 +619,8 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
         else cells.push(`<c r="${ref}"${style} t="s"><v>${sharedIndex(value)}</v></c>`);
       };
       for (let c = 0; c < Math.max(row.length, rowStyles.length); c++) put(c);
-      if (cells.length) rowsXml.push(`<row r="${r + 1}">${cells.join("")}</row>`);
+      const ht = heights[r] ? ` ht="${roundHeight(heights[r]!)}" customHeight="1"` : "";
+      if (cells.length || ht) rowsXml.push(`<row r="${r + 1}"${ht}>${cells.join("")}</row>`);
     }
     // A width the sheet sets is kept; other columns with text are fitted to it.
     const set = sheet.widths ?? [];

@@ -3477,3 +3477,23 @@ lost and the whole document took the one font chosen when saving.
   document's font, drawn through `--doc-font`). Fonts given by CSS are left out: websites name fonts
   for their own pages (system and web fonts) that a document can't count on.
 - Monospace text stays `mono` (written in Courier New), as before.
+
+## D-180 — Row heights in the spreadsheet editor (2026-12-26)
+Sheets gain row heights (`heights`, in points as Excel keeps them), and the editor draws each row
+at its own height: a running total of row tops (`tops`, found by binary search for the rows in
+view, the cell under the pointer and scrolling), as columns already had for widths. Before this,
+every row was drawn at one height and heights in opened files were lost.
+
+- Which heights a file's rows keep (`fileRowHeight` in `tools/office/row-height.ts`, unit-tested):
+  none for the sheet's own default height, which LibreOffice and others write on every row; a height
+  set by hand (`customHeight`, ODF `use-optimal-row-height="false"`); and a height the program worked
+  out from the row's text only when it is taller than the editor's rows (Excel and LibreOffice grow
+  rows for large or wrapped text). Smaller worked-out heights would make rows shorter than the
+  editor's own for no reason.
+- Rows are dragged taller or shorter at the bottom edge of their number, or set in points for every
+  selected row from the width panel, which now also serves rows; double-clicking the edge puts back
+  the default height (there is no wrapped text to fit yet). Saved as `customHeight` rows in XLSX
+  (empty rows too) and as ODS row styles. Heights move with inserted and deleted rows and stay with
+  their rows' positions when sorting, as in Excel.
+- Text in a taller row sits on its bottom line, as Excel shows it, the way merged cells already did;
+  grid lines between rows are drawn per row in view instead of a repeating background.
