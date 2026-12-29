@@ -117,6 +117,22 @@ describe("tool registry", () => {
       }
   });
 
+  it("names every format that tools with a choice save", () => {
+    const formats: Record<string, string> = {
+      "docx-visual-editor": ".docx/.odt/.html/.txt",
+      "spreadsheet-editor": ".xlsx/.ods/.xls/.csv",
+      "presentation-editor": ".pptx/.odp",
+      "chart-from-csv": ".png/.svg",
+      "json-to-csv": ".csv/.tsv",
+      "lorem-ipsum-generator": ".txt/.html",
+      "zip-to-tar": ".tar/.tar.gz",
+      "social-media-image-resizer": ".jpg/.png/.webp",
+      "extract-audio-from-video": ".wav/.flac",
+      "open-graph-image-maker": ".png/.jpg",
+    };
+    for (const [slug, extension] of Object.entries(formats)) expect(TOOLS.find((t) => t.slug === slug)!.output, slug).toMatchObject({ type: "file", extension });
+  });
+
   it("never links related tools that are not released", () => {
     const released = new Set(getReleasedTools().map((t) => t.slug));
     for (const t of TOOLS) for (const r of getRelatedReleasedTools(t)) expect(released.has(r.slug)).toBe(true);
