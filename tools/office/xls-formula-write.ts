@@ -65,9 +65,11 @@ const chars = (s: string) => [1, ...Array.from({ length: s.length }, (_, i) => w
 
 /**
  * A formula as tokens; null when the format can't hold it: a newer function, cells past its last row or column, or too
- * much of it. `place` gives the number by which the file refers to a sheet; `array` is for array formulas.
+ * much of it. `place` gives the number by which the file refers to a sheet; `array` is for array formulas. `rule` is for
+ * rules, which stand for many cells: references are stored as distances from the first of them, and none leads to other
+ * sheets; with `cells` the formula gives cells rather than a value.
  */
-export function xlsTokens(node: Node, place: (sheet: string) => number | null, array = false): XlsTokens | null {
+export function xlsTokens(node: Node, place: (sheet: string) => number | null, array = false, rule?: { row: number; col: number; sheet: string; cells: boolean }): XlsTokens | null {
   const out: number[] = [];
   const extra: number[] = [];
   const put = (...b: number[]) => {
@@ -76,7 +78,12 @@ export function xlsTokens(node: Node, place: (sheet: string) => number | null, a
   };
   const kindOf = (want: Kind, own: Kind, force: boolean): Kind => (want === "V" ? (force ? "A" : "V") : want === "A" ? "A" : force ? "R" : own);
   const cell = (row: number, col: number, relRow: boolean, relCol: boolean) => col | (relCol ? 0x4000 : 0) | (relRow ? 0x8000 : 0);
+  const row16 = (row: number, rel: boolean) => w16(rule && rel ? (row - rule.row) & 0xffff : row);
+  const col16 = (col: number, relRow: boolean, relCol: boolean) => w16(cell(0, rule && relCol ? (col - rule.col) & 0xff : col, relRow, relCol));
+  /** The sheet a reference names, unless it is the rule's own. */
+  const other = (sheet: string | undefined) => (rule && sheet?.toLowerCase() === rule.sheet.toLowerCase() ? undefined : sheet);
   const sheetPlace = (sheet: string) => {
+    if (rule) throw new DoesNotFit();
     const i = place(sheet);
     if (i === null) throw new DoesNotFit();
     return w16(i);
@@ -96,15 +103,17 @@ export function xlsTokens(node: Node, place: (sheet: string) => number | null, a
     const along = (a: number, b: number, absA: boolean, absB: boolean, all: number, last: number) => {
       const [lo, hi, absLo, absHi] = a <= b ? [a, b, absA, absB] : [b, a, absB, absA];
       // Whole columns and rows end where the sheet does.
-      const end = lo === 0 && hi === all - 1 ? last : hi;
+      const whole = lo === 0 && hi === all - 1;
+      const end = whole ? last : hi;
       if (end > last) throw new DoesNotFit();
-      return { lo, hi: end, relLo: !absLo, relHi: !absHi };
+      return { lo, hi: end, relLo: !absLo && !(rule && whole), relHi: !absHi && !(rule && whole) };
     };
     const r = along(from.row, to.row, from.absRow, to.absRow, MAX_ROWS, LAST_ROW);
     const c = along(from.col, to.col, from.absCol, to.absCol, MAX_COLS, LAST_COL);
-    const body = [...w16(r.lo), ...w16(r.hi), ...w16(cell(r.lo, c.lo, r.relLo, c.relLo)), ...w16(cell(r.hi, c.hi, r.relHi, c.relHi))];
-    if (from.sheet !== undefined) put(kind | 0x1b, ...sheetPlace(from.sheet), ...body);
-    else put(kind | 0x05, ...body);
+    const body = [...row16(r.lo, r.relLo), ...row16(r.hi, r.relHi), ...col16(c.lo, r.relLo, c.relLo), ...col16(c.hi, r.relHi, c.relHi)];
+    const sheet = other(from.sheet);
+    if (sheet !== undefined) put(kind | 0x1b, ...sheetPlace(sheet), ...body);
+    else put(kind | (rule && (r.relLo || r.relHi || c.relLo || c.relHi) ? 0x0d : 0x05), ...body);
   };
 
   const walk = (n: Node, want: Kind, force: boolean, nested: number): void => {
@@ -135,12 +144,13 @@ export function xlsTokens(node: Node, place: (sheet: string) => number | null, a
         put(0x16);
         return;
       case "ref": {
-        const { sheet, row, col, absRow, absCol } = n.ref;
+        const { row, col, absRow, absCol } = n.ref;
+        const sheet = other(n.ref.sheet);
         if (row > LAST_ROW || col > LAST_COL) throw new DoesNotFit();
         const kind = KIND[kindOf(want, "R", force)];
-        const at = [...w16(row), ...w16(cell(row, col, !absRow, !absCol))];
+        const at = [...row16(row, !absRow), ...col16(col, !absRow, !absCol)];
         if (sheet !== undefined) put(kind | 0x1a, ...sheetPlace(sheet), ...at);
-        else put(kind | 0x04, ...at);
+        else put(kind | (rule && !(absRow && absCol) ? 0x0c : 0x04), ...at);
         return;
       }
       case "range":
@@ -199,8 +209,8 @@ export function xlsTokens(node: Node, place: (sheet: string) => number | null, a
 
   const changing = (n: Node): boolean => (n.t === "call" ? VOLATILE.has(n.name) || n.args.some(changing) : n.t === "bin" ? changing(n.a) || changing(n.b) : n.t === "neg" || n.t === "pct" ? changing(n.a) : false);
   try {
-    if (changing(node)) put(0x19, 1, 0, 0);
-    walk(node, array ? "A" : "V", false, 0);
+    if (!rule && changing(node)) put(0x19, 1, 0, 0);
+    walk(node, array ? "A" : rule?.cells ? "R" : "V", false, 0);
     if (out.length + extra.length > 8000) return null;
     return { rgce: Uint8Array.from(out), extra: Uint8Array.from(extra) };
   } catch (e) {

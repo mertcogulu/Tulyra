@@ -107,6 +107,7 @@ import { ICON_SETS } from "./icons";
 import { ConditionalPanel } from "./ConditionalPanel";
 import { EntryPanel } from "./EntryPanel";
 import type { Validation } from "../validation";
+import { validationFitsXls } from "../xls-validation";
 import { allows, entryDraft, listItems, MAX_OFFERED, setValidation, takesTwo, validationAt } from "./validate";
 import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, PrintTooLarge, sheetToPrintHtml, type PrintRange } from "./print";
@@ -1555,7 +1556,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             ({ sheets, names } = readOds(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, names: true, page: true }));
           }
           next = bookFromSheets(sheets, names);
-        } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true, conditional: true, page: true }).sheets);
+        } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true, conditional: true, validations: true, page: true }).sheets);
         else {
           const decoded = decodeText(bytes);
           if (!decoded.ok) throw new ToolError("wrong_format");
@@ -1596,6 +1597,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     return l.rows || l.columns || l.longText ? l : null;
   }, [saveFormat, book]);
 
+  const entriesLeft = useMemo(
+    () => (saveFormat === "xls" ? ruledSheets({ ...book, sheets: book.sheets.map((s) => ({ ...s, cells: [] })) }, calc, true).reduce((n, s) => n + (s.validations?.filter((v) => !validationFitsXls(v, s.name)).length ?? 0), 0) : 0),
+    [saveFormat, book, calc],
+  );
   const xlsLeft = useMemo(() => (saveFormat === "xls" ? xlsFormulaCells(book, calc).left : 0), [saveFormat, book, calc]);
 
   function download() {
@@ -3417,9 +3422,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             {ui.nameNote}
           </p>
         )}
-        {(saveFormat === "xls" || saveFormat === "csv") && book.sheets.some((s) => s.validations) && (
+        {(saveFormat === "csv" ? book.sheets.some((s) => s.validations) : entriesLeft > 0) && (
           <p className="text-muted text-xs" data-testid="sheet-validation-note">
-            {ui.dvNote}
+            {saveFormat === "xls" ? format(ui.dvNoteXls!, { count: nf.format(entriesLeft) }) : ui.dvNote}
           </p>
         )}
         {(saveFormat === "csv" ? book.sheets.some((s) => s.conditional) : saveFormat === "xls" && book.sheets.some((s) => s.conditional?.some((rule) => !fitsXls(rule)))) && (

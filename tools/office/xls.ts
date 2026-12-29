@@ -18,6 +18,7 @@ import { fileRowHeight } from "./row-height";
 import { linkRecord, pack, xlsFormats } from "./xls-write";
 import { conditionalRecords, ruleColors } from "./xls-conditional-write";
 import { XLS_CONDITIONAL, XlsConditional } from "./xls-conditional";
+import { validationRecords, XlsValidations } from "./xls-validation";
 import { readLink, readPalette, xlsLooks, XlsNotes } from "./xls-style";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
 import { sharedAt, tokensAt, XLS_ERRORS, xlsFormulas, type XlsLinks, type XlsTokens } from "./xls-formula";
@@ -165,7 +166,7 @@ const some = <K extends keyof Sheet>(key: K, value: Sheet[K] | undefined) => (va
 
 /** `formulas`: also return each cell's formula, as it is typed (Excel 97 and later), and `styles` the sheets' formatting: cell formats, links,
  * notes, merged cells, column widths, row heights, hidden lines and frozen panes (from Excel 5/95 files without fonts, colours and borders). */
-export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: boolean; /** Conditional formatting, with styles (Excel 97 and later). */ conditional?: boolean; /** How the sheets are printed. */ page?: boolean } = {}): XlsBook {
+export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: boolean; /** Conditional formatting, with styles (Excel 97 and later). */ conditional?: boolean; /** What may be entered in cells (Excel 97 and later). */ validations?: boolean; /** How the sheets are printed. */ page?: boolean } = {}): XlsBook {
   const cfb = readCfb(data);
   if (cfb.read("EncryptedPackage")) throw new ToolError("encrypted");
   const stream = cfb.read("Workbook") ?? cfb.read("Book");
@@ -312,6 +313,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
     const links: { top: number; bottom: number; left: number; right: number; link: string }[] = [];
     const notes = new XlsNotes();
     const rules = o.conditional && o.styles && biff === 8 ? new XlsConditional({ palette, code: (id) => formats.get(id) ?? BUILTIN_DATE_FORMATS[id] ?? BUILTIN_FORMATS[id], formula: (tokens, row, col) => formulaText(tokens, row, col, true) }) : null;
+    const entries = o.validations && biff === 8 ? new XlsValidations({ text: (d, at) => biff8String(d, at, 2), formula: (tokens, row, col) => formulaText(tokens, row, col, true), date1904 }) : null;
     const style = (row: number, col: number, xf: number) => {
       if (!o.styles || col > 255) return;
       const line = cellXf.get(row);
@@ -344,6 +346,10 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
       if (r.type === 0x000a) break;
       page?.add(r.type, d, biff === 8 ? (x) => biff8String(x, 0, 2).text : undefined);
       if (o.styles && biff === 8) notes.add(r.type, d);
+      if (r.type === 0x01be) {
+        entries?.add(d);
+        continue;
+      }
       if (rules && XLS_CONDITIONAL.has(r.type)) {
         rules.add(r.type, d);
         continue;
@@ -511,6 +517,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
         ...some("merges", tidyMerges(merges, XLS_MAX_ROWS, XLS_MAX_COLS)),
       } satisfies Partial<Sheet>);
     }
+    Object.assign(sheet, some("validations", entries?.list()));
     Object.assign(sheet, some("page", page?.list(printNames.get(place))));
     sheets.push(sheet);
   }
@@ -526,7 +533,7 @@ export interface WriteXlsOptions {
   types: boolean;
   /** Bold, frozen first row. */
   header: boolean;
-  /** Also write the sheets' formatting: looks, number formats, links, merged cells, sizes, hidden lines, frozen panes and the conditional formatting that fits (not notes). */
+  /** Also write the sheets' formatting: looks, number formats, links, merged cells, sizes, hidden lines, frozen panes, and the conditional formatting and rules for entries that fit (not notes). */
   styles?: boolean;
   /** The formula of a cell whose value the sheet holds, and whether it is an array formula. Ones the format can't hold leave their value. */
   formula?: (sheet: number, row: number, col: number) => { node: Node; array?: boolean } | null;
@@ -669,7 +676,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   const drafts = sheets.map((sheet, si) => {
     const b = new Out();
     b.record(0x0809, fields([["u16", 0x0600], ["u16", 0x0010], ["u16", 0x0dbb], ["u16", 0x07cc], ["u32", 0], ["u32", 6]]));
-    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze, conditional = [], page } = o.styles ? sheet.from : ({} as Partial<Sheet>);
+    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze, conditional = [], validations = [], page } = o.styles ? sheet.from : ({} as Partial<Sheet>);
     const width = Math.min(XLS_MAX_COLS, styles.reduce((w, r) => Math.max(w, r.length), sheet.rows.reduce((w, r) => Math.max(w, r.length), 0)));
     const length = Math.min(XLS_MAX_ROWS, Math.max(sheet.rows.length, styles.length));
     const [noRows, noCols] = [new Set(hiddenRows), new Set(hiddenCols)];
@@ -742,6 +749,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     return (color: (c: string) => number) => {
       for (const [type, body] of conditionalRecords(conditional, color)) b.record(type, body);
       for (const l of links) b.record(0x01b8, l);
+      for (const [type, body] of validationRecords(validations, sheet.from.name)) b.record(type, body);
       b.record(0x000a, new Uint8Array(0));
       return b.bytes();
     };

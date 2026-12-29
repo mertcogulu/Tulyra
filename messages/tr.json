@@ -22801,7 +22801,7 @@
         },
         {
           "q": "Hücrede açılır liste olabilir mi?",
-          "a": "Evet. Hücreleri seçin, Giriş'i açıp öğeleri yazın ya da öğelerin bulunduğu hücreleri verin: seçili hücrede listeden seçmek için bir ok çıkar. Hücreleri tam sayılarla, sayılarla, tarihlerle, saatlerle, belirli uzunlukta metinle veya bir formülün izin verdikleriyle de sınırlayabilir, kendi iletinizi ve ipucunuzu ekleyebilirsiniz. Diğer değerler yazıldığında kabul edilmez ya da uyarıyla kabul edilir; yapıştırılan ve doldurulan hücreler Excel'deki gibi denetlenmez, kendi kurallarını getirir. XLSX ve ODS dosyalarındaki listeler ve kurallar okunur ve kaydedilir; INDIRECT gibi bir formülle bulunan liste korunur ama burada açılamaz. XLS ve CSV dosyaları bunlar olmadan kaydedilir."
+          "a": "Evet. Hücreleri seçin, Giriş'i açıp öğeleri yazın ya da öğelerin bulunduğu hücreleri verin: seçili hücrede listeden seçmek için bir ok çıkar. Hücreleri tam sayılarla, sayılarla, tarihlerle, saatlerle, belirli uzunlukta metinle veya bir formülün izin verdikleriyle de sınırlayabilir, kendi iletinizi ve ipucunuzu ekleyebilirsiniz. Diğer değerler yazıldığında kabul edilmez ya da uyarıyla kabul edilir; yapıştırılan ve doldurulan hücreler Excel'deki gibi denetlenmez, kendi kurallarını getirir. XLSX, ODS ve XLS dosyalarındaki listeler ve kurallar okunur ve kaydedilir; INDIRECT gibi bir formülle bulunan liste korunur ama burada açılamaz. XLS dosyaları başka sayfadaki listeleri ve yeni işlevleri tutamaz, iletileri de daha kısadır; CSV dosyaları kurallar olmadan kaydedilir."
         },
         {
           "q": "Hücrelerdeki notlar ve açıklamalar korunur mu?",
@@ -23123,7 +23123,7 @@
         "dvBad_long": "Yazılan öğeler toplam 255 karakter olabilir: onları hücrelere yazıp o hücreleri verin.",
         "dvBad_value": "Bir sayı, 2026-01-31 gibi bir tarih, 09:00:00 gibi bir saat ya da bunlardan birini veren bir formül yazın.",
         "dvBad_formula": "Bu formül okunamıyor.",
-        "dvNote": "Listeler ve giriş kuralları yalnızca .xlsx ve .ods dosyalarında korunur: bu biçim onlarsız kaydedilir.",
+        "dvNote": "Listeler ve giriş kuralları .csv dosyalarında korunmaz.",
         "filter": "Süz",
         "filterTitle": "Satırları süz",
         "filterOf": "Süz: {name}",
@@ -23204,7 +23204,8 @@
         "printSizeWide": "Tüm sütunları bir sayfaya sığdır",
         "printSizeOne": "Bir sayfaya sığdır",
         "printSizeFile": "Dosyadaki gibi sığdır",
-        "xlsLeft": ".xls biçimine sığmadığı için (örneğin daha yeni işlevler) değeriyle kaydedilen formüller: {count}."
+        "xlsLeft": ".xls biçimine sığmadığı için (örneğin daha yeni işlevler) değeriyle kaydedilen formüller: {count}.",
+        "dvNoteXls": ".xls biçimine sığmadığı için (örneğin başka sayfadaki bir liste) dışarıda kalan liste ve giriş kuralları: {count}."
       }
     },
     "presentation-editor": {
