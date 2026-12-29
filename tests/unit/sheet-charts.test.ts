@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PAGE } from "../../tools/office/page-setup";
 import { readOds, writeOds } from "../../tools/office/ods";
 import { CHART_TYPES, chartRange, mapChart, ownValues, readOwn, type SheetChart } from "../../tools/office/sheet-charts";
-import { NO_FILE, type SheetPicture } from "../../tools/office/sheet-pictures";
+import { niceTicks } from "../../tools/data/pivot";
+import { chartShelf, NO_FILE, type SheetPicture } from "../../tools/office/sheet-pictures";
 import { areaAround, chartArea, chartData, chartFromRange, chartSvg, withType } from "../../tools/office/sheet/chart-draw";
 import { convertSheets } from "../../tools/office/sheet/convert";
 import { bookFromSheets, Calculator, copySheet, deleteSheet, insertDelete, odsSheets, renameSheet, xlsxSheets } from "../../tools/office/sheet/model";
@@ -89,6 +90,29 @@ describe("charts in files", () => {
   });
 });
 
+describe("many charts in a file", () => {
+  it("are read once each, up to the limits", () => {
+    let [reads, parses] = [0, 0];
+    const shelf = chartShelf(
+      (path) => {
+        reads++;
+        if (path === "bad") throw new Error("damaged");
+        return new Uint8Array(path.startsWith("big") ? 30 * 1024 * 1024 : 10);
+      },
+      () => {
+        parses++;
+        return null;
+      },
+    );
+    for (let i = 0; i < 1000; i++) expect([shelf("same"), shelf("bad")]).toEqual([null, null]);
+    expect([reads, parses]).toEqual([2, 1]);
+    for (let i = 0; i < 1000; i++) shelf(`c${i}`);
+    expect(reads).toBe(500);
+    const large = chartShelf(() => new Uint8Array(30 * 1024 * 1024), () => ({ type: "line", series }));
+    expect([large("a"), large("b"), large("c")].map(Boolean)).toEqual([true, false, false]);
+  });
+});
+
 describe("charts and their cells", () => {
   it("point at cells, or hold values of their own", () => {
     expect(chartRange("='My data'!$B$9:B2")).toEqual({ sheet: "My data", top: 1, left: 1, bottom: 8, right: 1 });
@@ -169,6 +193,13 @@ describe("drawn charts", () => {
     expect(draw({ type: "line", series: [series[1]!] })).toMatch(/<path d="M[\d.,]+M[\d.,]+" fill="none"/);
     expect(draw({ type: "pie", series }).match(/<path /g)).toHaveLength(3);
     expect(draw({ type: "column", series: [{ ...series[0]!, color: "none" }] })).not.toContain('fill="none"/>');
+  });
+
+  it("are drawn with axis ends no number stands between", () => {
+    for (const [min, max] of [[1e16, 1e16 + 2], [-1e300, -1e300], [1, 1 + 1e-15], [-1.7e308, 1.7e308], [5, -5]] as const)
+      for (const type of ["line", "column"] as const) expect(draw({ type, series, min, max }).length).toBeLessThan(20_000);
+    expect(niceTicks(1e16, 1e16 + 2, 5).length).toBeLessThan(1001);
+    expect(niceTicks(0, 950, 5)).toEqual([0, 200, 400, 600, 800, 1000]);
   });
 
   it("stay quick with many cells", () => {

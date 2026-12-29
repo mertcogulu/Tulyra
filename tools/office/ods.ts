@@ -6,7 +6,7 @@
  * their last calculated values. Own code.
  */
 import { chartRange, odfChartXml, readOdfChart } from "./sheet-charts";
-import { cellAtPlace, MAX_PICTURES, odfPictureXml, pictureFiles, pictureShelf, readOdfPictures, type SheetPicture } from "./sheet-pictures";
+import { cellAtPlace, chartShelf, MAX_PICTURES, odfPictureXml, pictureFiles, pictureShelf, readOdfPictures, type SheetPicture } from "./sheet-pictures";
 import { odfProtectionXml, readOdfProtection } from "./protection";
 import { odfPages, pageLayoutXml, printRangesXml, readOdfPage, runningXml } from "./odf-page";
 import { fromOdfAngle } from "./rotation";
@@ -335,15 +335,10 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
   const shelf = pictureShelf(read);
   const tableNames = new Set(elements(book).flatMap((t) => (t.name === "table:table" ? [(t.attrs["table:name"] ?? "").toLowerCase()] : [])));
   /** The chart of an embedded object, when it is one that can be shown. */
-  const chartAt = (path: string) => {
-    let bytes: Uint8Array | null = null;
-    try {
-      bytes = read(`${path}/content.xml`);
-    } catch {
-      // A damaged object doesn't keep the rest of the file from opening.
-    }
-    return bytes && readOdfChart(parseXml(utf8.decode(bytes)), tableNames);
-  };
+  const chartAt = chartShelf(
+    (path) => read(`${path}/content.xml`),
+    (bytes) => readOdfChart(parseXml(utf8.decode(bytes)), tableNames),
+  );
   for (const table of elements(book)) {
     if (table.name !== "table:table") continue;
     const formulas: { row: number; col: number; formula: string }[] = [];

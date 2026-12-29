@@ -7,7 +7,7 @@
  * fflate builds the ZIP package.
  */
 import { readXlsxChart, xlsxChartXml } from "./sheet-charts";
-import { pictureFiles, pictureShelf, readXlsxPictures, xlsxDrawingXml, type SheetPicture } from "./sheet-pictures";
+import { chartShelf, pictureFiles, pictureShelf, readXlsxPictures, xlsxDrawingXml, type SheetPicture } from "./sheet-pictures";
 import { readXlsxProtection, xlsxProtectionXml, type SheetProtection } from "./protection";
 import { fromExcelRotation, toExcelRotation } from "./rotation";
 import { closedAt, tidyOutline, type Outline } from "./outline";
@@ -310,15 +310,9 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
   };
   const shelf = pictureShelf(read);
   let chartTheme: string[] = [];
-  const chartAt = (path: string) => {
-    let doc: XNode | null = null;
-    try {
-      doc = xml(path);
-    } catch {
-      // A damaged chart doesn't keep the rest of the file from opening.
-    }
-    return doc && readXlsxChart(doc, { sheets: new Set(children(first(wbRoot ?? undefined, "sheets"), "sheet").map((s) => (s.attrs.name ?? "").toLowerCase())), theme: chartTheme });
-  };
+  const chartAt = chartShelf(read, (bytes) =>
+    readXlsxChart(parseXml(utf8.decode(bytes)), { sheets: new Set(children(first(wbRoot ?? undefined, "sheets"), "sheet").map((s) => (s.attrs.name ?? "").toLowerCase())), theme: chartTheme }),
+  );
   const pkgRels = xml("_rels/.rels");
   const wbTarget = children(first(pkgRels ?? undefined, "Relationships"), "Relationship").find((r) => (r.attrs.Type ?? "").endsWith("/officeDocument"))?.attrs.Target;
   const workbookPath = wbTarget ? resolve("", wbTarget) : "xl/workbook.xml";

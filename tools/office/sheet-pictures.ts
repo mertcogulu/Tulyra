@@ -85,6 +85,32 @@ export function pictureShelf(read: (path: string) => Uint8Array | null) {
     return p || null;
   };
 }
+/** All the charts of a file together, unpacked. */
+const MAX_CHART_BYTES = 50 * 1024 * 1024;
+
+/** Reads a file's charts up to the limits, each part once however often it is used; damaged ones are left out. */
+export function chartShelf(read: (path: string) => Uint8Array | null, parse: (bytes: Uint8Array) => SheetChart | null) {
+  const charts = new Map<string, SheetChart | null>();
+  let size = 0;
+  return (path: string): SheetChart | null => {
+    let chart = charts.get(path);
+    if (chart === undefined) {
+      chart = null;
+      if (charts.size < MAX_PICTURES && size < MAX_CHART_BYTES) {
+        try {
+          const bytes = read(path);
+          size += bytes?.length ?? 0;
+          if (bytes && size <= MAX_CHART_BYTES) chart = parse(bytes);
+        } catch {
+          // A damaged chart doesn't keep the rest of the file from opening.
+        }
+        charts.set(path, chart);
+      }
+    }
+    return chart;
+  };
+}
+
 export type PictureShelf = ReturnType<typeof pictureShelf>;
 
 /** The cell a place on the sheet is in, by the sizes of its columns and rows. */

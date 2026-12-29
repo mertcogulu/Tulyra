@@ -97,7 +97,8 @@ function scaleOf(values: number[], o: { zero: boolean; min?: number; max?: numbe
   if (o.zero || low <= 0 || high <= 0 || (high - low) / high > 1 / 6) [low, high] = [Math.min(0, low), Math.max(0, high)];
   if (o.min !== undefined) low = o.min;
   if (o.max !== undefined) high = o.max;
-  if (!(high > low)) high = low + (Math.abs(low) || 1);
+  // Ends too close for numbers of their size to stand between them are moved apart.
+  if (!(high - low > Math.max(Math.abs(low), Math.abs(high)) * 1e-9)) high = low + (Math.abs(low) || 1);
   let marks = niceTicks(low, high, o.count).slice(0, 50);
   if (o.min !== undefined) marks = marks.filter((t) => t >= low);
   if (o.max !== undefined) marks = marks.filter((t) => t <= high);

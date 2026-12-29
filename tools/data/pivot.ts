@@ -144,7 +144,9 @@ export function niceTicks(min: number, max: number, count = 5): number[] {
   const start = Math.floor(min / step) * step;
   const end = Math.ceil(max / step) * step;
   const out: number[] = [];
-  for (let v = start; v <= end + step / 2; v += step) out.push(Number(v.toPrecision(12)));
+  // Counted, since far from zero a small step may not change a number at all.
+  const marks = Math.min(1000, Math.round((end - start) / step));
+  for (let i = 0; i <= marks; i++) out.push(Number((start + i * step).toPrecision(12)));
   return out;
 }
 
