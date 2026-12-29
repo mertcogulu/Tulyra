@@ -95,7 +95,40 @@ export async function pixels(page: Page, bytes: Uint8Array, points: [number, num
 
 /** True when two colours are within `tolerance` per channel (lossy formats). */
 export function near(actual: number[], expected: number[], tolerance = 40): boolean {
-  return expected.every((v, i) => Math.abs(actual[i] - v) <= tolerance);
+  const close = expected.every((v, i) => Math.abs(actual[i] - v) <= tolerance);
+  // Said in the log, as "expected true, received false" doesn't tell which colour came.
+  if (!close) console.log(`near: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)} ± ${tolerance}`);
+  return close;
+}
+
+/**
+ * Gives the page `frameAt(video, seconds)`: moves a video and waits until the new frame can be drawn.
+ * "seeked" alone can come before that on a slow machine, and the canvas then gets an older frame or none.
+ */
+export async function installFrameAt(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const frameAt = async (v: HTMLVideoElement, t: number) => {
+      const shown = new Promise<void>((resolve) => {
+        const on = (_: number, m: { mediaTime: number }) => (Math.abs(m.mediaTime - t) < 0.3 ? resolve() : void v.requestVideoFrameCallback(on));
+        v.requestVideoFrameCallback(on);
+        // No new frame comes when the right one was already shown.
+        setTimeout(resolve, 2_000);
+      });
+      await new Promise((resolve) => {
+        v.onseeked = resolve;
+        v.currentTime = t;
+      });
+      await shown;
+      // A video's pixels are opaque: while a clear one comes back, nothing was drawn.
+      const ctx = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+      for (let i = 0; i < 40; i++) {
+        ctx.drawImage(v, 0, 0, 1, 1);
+        if (ctx.getImageData(0, 0, 1, 1).data[3] === 255) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    };
+    Object.assign(window, { frameAt });
+  });
 }
 
 /** Prints the page as the browser would (print CSS, @page size) and returns page sizes in points and page texts. */
