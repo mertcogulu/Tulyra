@@ -9,7 +9,7 @@ const RTF = String.raw`{\rtf1\ansi\ansicpg1254\deff0{\fonttbl{\f0\fswiss\fcharse
 {\stylesheet{\s0 Normal;}{\s1\outlinelevel0 heading 1;}}{\info{\title Toplant\'fd}}
 {\header\pard Tutanak\par}{\footer\pard\qc {\field{\*\fldinst PAGE}{\fldrslt 1}}\par}
 \pard\s1 Toplant\'fd notlar\'fd\par
-\pard\s0 B\'fct\'e7e {\b onayland\'fd}. {\field{\*\fldinst HYPERLINK "https://example.com/"}{\fldrslt Ayr\'fdnt\'fdlar}}\par
+\pard\s0 B\'fct\'e7e{\super\chftn}{\footnote\pard {\super\chftn} 2027 y\'fdl\'fd\par} {\b onayland\'fd}. {\field{\*\fldinst HYPERLINK "https://example.com/"}{\fldrslt Ayr\'fdnt\'fdlar}}\par
 \trowd\cellx3000\cellx6000\pard\intbl Kalem\cell Tutar\cell\row
 \pard {\pict\pngblip ${PNG_HEX}}\par
 }`;
@@ -30,6 +30,7 @@ test.describe("RTF to DOCX", () => {
     expect(doc).toContain('<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">onaylandı</w:t></w:r>');
     expect(doc).toContain("<w:hyperlink");
     expect(doc).toContain("<w:tbl>");
+    expect(strFromU8(files["word/footnotes.xml"]!)).toContain("2027 yılı");
     expect(files["word/media/image1.png"]).toHaveLength(70);
     expect(strFromU8(files["docProps/core.xml"]!)).toContain("<dc:title>Toplantı</dc:title>");
     assertNoFileUpload(requests, new URL(baseURL!).origin);

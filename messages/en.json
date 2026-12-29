@@ -22542,7 +22542,7 @@
         },
         {
           "q": "Can I add footnotes?",
-          "a": "Yes. Put the caret where the number goes and use Insert footnote, or press Ctrl+Alt+F (Cmd+Option+F on a Mac), then write the note and choose a footnote or an endnote. Notes are numbered by themselves and listed below the page; click a number or a note in the list to change or remove it. The notes of DOCX and ODT files you open are kept as text, and saved as real footnotes and endnotes in both. When you print, or save a web page or plain text, all notes come at the end of the document."
+          "a": "Yes. Put the caret where the number goes and use Insert footnote, or press Ctrl+Alt+F (Cmd+Option+F on a Mac), then write the note and choose a footnote or an endnote. Notes are numbered by themselves and listed below the page; click a number or a note in the list to change or remove it. The notes of DOCX, ODT, DOC and RTF files you open are kept as text, and saved as real footnotes and endnotes in DOCX and ODT files. When you print, or save a web page or plain text, all notes come at the end of the document."
         },
         {
           "q": "Can I save the document as a PDF?",
@@ -22550,7 +22550,7 @@
         },
         {
           "q": "What is kept from the files I open?",
-          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers, the text of footnotes and endnotes (from DOCX and ODT files), and PNG, JPEG or GIF pictures. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers, footers and notes, the notes of DOC and RTF files, comments, tracked changes and text boxes are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
+          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers, the text of footnotes and endnotes, and PNG, JPEG or GIF pictures. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers, footers and notes, comments, tracked changes and text boxes are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
         },
         {
           "q": "Which formats can I save?",
@@ -23351,7 +23351,7 @@
         },
         {
           "q": "What is not kept?",
-          "a": "Colours, pictures and formatting in headers and footers, footnotes, comments and drawing objects. Where sections, first pages or left and right pages have headers of their own, one is used throughout. Pictures stored as Windows metafiles or bitmaps are left out."
+          "a": "Colours, pictures and formatting in headers, footers and notes, comments and drawing objects. Where sections, first pages or left and right pages have headers of their own, one is used throughout. Pictures stored as Windows metafiles or bitmaps are left out."
         },
         {
           "q": "Which programs write RTF?",
@@ -23369,7 +23369,7 @@
         "points": "{n} pt",
         "download": "Download DOCX",
         "skipped": "{n} pictures are in a format other than PNG or JPEG and were left out.",
-        "note": "Carries over paragraphs, heading styles, alignment, bold, italic, underline, strikethrough, superscript, subscript, fonts, text sizes, links, lists, tables, PNG and JPEG pictures, the paper size, margins, and header and footer text. Colours, footnotes and comments are not carried over.",
+        "note": "Carries over paragraphs, heading styles, alignment, bold, italic, underline, strikethrough, superscript, subscript, fonts, text sizes, links, lists, tables, PNG and JPEG pictures, the paper size, margins, header and footer text, footnotes and endnotes. Colours and comments are not carried over.",
         "err_wrong_format": "{name} isn't an RTF file.",
         "err_legacy": "{name} is an older binary Word 97–2003 (.doc) file. Convert it with DOC to DOCX first.",
         "err_encrypted": "{name} is password-protected. Remove the password first.",
@@ -27059,7 +27059,7 @@
         },
         {
           "q": "What is not kept?",
-          "a": "Fonts, colours, pictures and formatting in headers and footers, footnotes, comments and text boxes. Where sections, first pages or left and right pages have headers of their own, one is used throughout. Hidden text is left out, and tracked changes count as accepted. Pictures stored as Windows metafiles or bitmaps are left out and counted."
+          "a": "Fonts, colours, pictures and formatting in headers, footers and notes, comments and text boxes. Where sections, first pages or left and right pages have headers of their own, one is used throughout. Hidden text is left out, and tracked changes count as accepted. Pictures stored as Windows metafiles or bitmaps are left out and counted."
         },
         {
           "q": "What about password-protected files?",
@@ -27077,7 +27077,7 @@
         "points": "{n} pt",
         "download": "Download DOCX",
         "skipped": "{n} pictures are in a format other than PNG or JPEG and were left out.",
-        "note": "Carries over paragraphs, headings, alignment, bold, italic, underline, strikethrough, superscript, subscript, links, lists, tables, PNG and JPEG pictures, the paper size, margins, and header and footer text. Fonts, colours, footnotes, comments and text boxes are not carried over.",
+        "note": "Carries over paragraphs, headings, alignment, bold, italic, underline, strikethrough, superscript, subscript, links, lists, tables, PNG and JPEG pictures, the paper size, margins, header and footer text, footnotes and endnotes. Fonts, colours, comments and text boxes are not carried over.",
         "err_wrong_format": "{name} isn't a Word 97–2003 (.doc) file.",
         "err_old": "{name} was saved by Word 6 or Word 95, an older format this tool doesn't read. Open it in Word or LibreOffice and save it as .docx.",
         "err_encrypted": "{name} is password-protected. Remove the password first.",

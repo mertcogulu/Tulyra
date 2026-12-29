@@ -5,19 +5,20 @@
  * \pn bullets, tables (with horizontal merges) and PNG/JPEG pictures. Text is
  * decoded with the document code page or the font's charset; \u escapes give
  * Unicode. The first section's header and footer are read as text (running-text.ts);
- * footnotes, comments and other destinations are skipped. Own code.
+ * so are footnotes and endnotes (notes.ts). Comments and other destinations are skipped. Own code.
  */
 import { ToolError } from "@/lib/validation/errors";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
 import { tidyPage, twips } from "./page-setup";
 import { tidyFont } from "./text-font";
+import { noteRun } from "./notes";
 import { joinLines, lineOf, pageField, rowLine, tidyRunning, type Part, type TabStop, type RunningLine } from "./running-text";
 import { halfPoints, liftBody, liftBodySize } from "./text-size";
 
 type Format = Omit<Run, "text" | "image">;
 
 interface State {
-  dest: "text" | "skip" | "fonttbl" | "stylesheet" | "info" | "title" | "pict" | "fldinst" | "list" | "listlevel" | "listoverride" | "pn" | "running";
+  dest: "text" | "skip" | "fonttbl" | "stylesheet" | "info" | "title" | "pict" | "fldinst" | "list" | "listlevel" | "listoverride" | "pn" | "running" | "note";
   b: boolean;
   i: boolean;
   ul: boolean;
@@ -32,6 +33,8 @@ interface State {
   field?: { inst: string };
   /** Inside a header or footer, its fields included. */
   hf?: boolean;
+  /** Inside a footnote or endnote, its fields included. */
+  nt?: boolean;
   // Paragraph properties (RTF keeps them in groups too).
   align?: Paragraph["align"];
   style: number;
@@ -76,7 +79,7 @@ const RUNNING: Record<string, "header" | "footer"> = { header: "header", headerr
 const TAB_KINDS: Record<string, Part> = { tqc: "center", tqr: "right" };
 /** Destinations whose content is not document text. */
 const SKIP = new Set([
-  "colortbl", "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "footnote", "annotation", "atnid", "atnauthor", "atrfstart", "atrfend",
+  "colortbl", "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "annotation", "atnid", "atnauthor", "atrfstart", "atrfend",
   "object", "objdata", "nonshppict", "themedata", "colorschememapping", "datastore", "latentstyles", "rsidtbl", "generator", "xmlnstbl", "mmathPr", "pgdsctbl", "revtbl", "filetbl",
   "userprops", "docvar", "bkmkstart", "bkmkend", "xe", "tc", "listtext", "pntext", "pntxta", "pntxtb", "author", "operator", "company", "subject", "keywords", "comment", "doccomm",
   "creatim", "revtim", "printim", "buptim", "hlinkbase", "fchars", "lchars", "wgrffmtfilter", "passwordhash", "protusertbl", "aftnsep", "aftnsepc", "aftncn", "ftnsep", "ftnsepc", "ftncn",
@@ -177,6 +180,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
       case "running":
         line.text += text;
         return;
+      case "note":
+        note.text += text;
+        return;
       case "fldinst":
         if (st.field) st.field.inst += text;
         return;
@@ -205,7 +211,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
 
   const finishParagraph = (force = false) => {
     flushBytes();
-    const kept = runs.filter((r) => r.image || r.text);
+    const kept = runs.filter((r) => r.image || r.note || r.text);
     runs = [];
     const p: Paragraph = { type: "p", heading: 0, runs: kept };
     const h = st.outline >= 0 && st.outline < 9 ? st.outline + 1 : (styleHeading.get(st.style) ?? 0);
@@ -245,6 +251,19 @@ export function readRtf(data: Uint8Array): DocxDocument {
       line.cells = [];
       line.cell = [];
     }
+  };
+  // The footnote or endnote being read; its number stands where its group is in the text.
+  let note = { text: "", end: false };
+  /** Control words inside a note; false for those that work as in the text. */
+  const noteControl = (word: string): boolean => {
+    if (word === "f" || word === "uc") return false;
+    flushBytes();
+    if (word === "ftnalt") note.end = true;
+    else if (word === "par" || word === "line" || word === "sect" || word === "row" || word === "nestrow") addText("\n");
+    else if (word === "tab" || word === "cell" || word === "nestcell") addText("\t");
+    else if (word === "plain") st.font = defaultFont;
+    else if (SYMBOLS[word]) addText(SYMBOLS[word]!);
+    return true;
   };
   /** Control words inside a header or footer; false for those that work as in the text. */
   const runningControl = (word: string, param: number | null): boolean => {
@@ -316,7 +335,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
   };
   const endRow = () => {
     flushBytes();
-    if (runs.some((r) => r.text || r.image)) endCell();
+    if (runs.some((r) => r.text || r.image || r.note)) endCell();
     table ??= { type: "table", rows: [] };
     if (row.length) table.rows.push({ cells: row });
     row = [];
@@ -371,6 +390,10 @@ export function readRtf(data: Uint8Array): DocxDocument {
         st.dest = "fldinst";
         return;
       case "fldrslt": {
+        if (st.nt) {
+          st.dest = "note";
+          return;
+        }
         if (st.hf) {
           // In a header or footer, a page number's result gives way to what it stands for.
           const token = pageField(st.field?.inst ?? "");
@@ -413,6 +436,17 @@ export function readRtf(data: Uint8Array): DocxDocument {
         return;
       default:
     }
+    if (word === "footnote") {
+      if (st.dest !== "text") {
+        st.dest = "skip";
+        return;
+      }
+      flushBytes();
+      st.dest = "note";
+      st.nt = true;
+      note = { text: "", end: false };
+      return;
+    }
     if (RUNNING[word] && firstSection && st.dest === "text") {
       flushBytes();
       st.dest = "running";
@@ -428,6 +462,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
       return;
     }
     if (st.dest === "running" && runningControl(word, param)) return;
+    if (st.dest === "note" && noteControl(word)) return;
     // Table definitions.
     switch (word) {
       case "trowd":
@@ -671,7 +706,10 @@ export function readRtf(data: Uint8Array): DocxDocument {
       const parent = stack.pop();
       depthGuard--;
       // Complete the destination this group held.
-      if (closing.dest === "running" && parent?.dest !== "running") {
+      if (closing.dest === "note" && parent?.dest === "text") {
+        const run = noteRun(note.text, note.end);
+        if (run) runs.push(run);
+      } else if (closing.dest === "running" && parent?.dest !== "running") {
         if (line.text) endLine();
         if (line.cells.length) running[line.into].push(rowLine(line.cells));
       } else if (closing.dest === "fonttbl") completeFont();
@@ -743,7 +781,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
           continue;
         }
         const v = parseInt(hex, 16);
-        if (!Number.isNaN(v) && (st.dest === "text" || st.dest === "fonttbl" || st.dest === "stylesheet" || st.dest === "title" || st.dest === "running" || st.dest === "fldinst")) pending.push(v);
+        if (!Number.isNaN(v) && (st.dest === "text" || st.dest === "fonttbl" || st.dest === "stylesheet" || st.dest === "title" || st.dest === "running" || st.dest === "note" || st.dest === "fldinst")) pending.push(v);
         continue;
       }
       if (skipChars > 0) {
@@ -761,6 +799,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
       else if (next === 0x5f) addText("\u2011");
       else if (next === 0x0a || next === 0x0d) {
         if (st.dest === "running") endLine();
+        else if (st.dest === "note") addText("\n");
         else endPar();
       }
       // \- (optional hyphen) and others add nothing.
@@ -795,7 +834,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
     }
   }
   flushBytes();
-  if (runs.some((r) => r.text.trim() || r.image)) endPar();
+  if (runs.some((r) => r.text.trim() || r.image || r.note)) endPar();
   closeTable();
 
   // Paragraph spacing: strip the trailing spaces RTF writers put before \par.
