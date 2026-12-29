@@ -5,7 +5,7 @@
  * than the file format. Own code.
  */
 import { formatNumber } from "../num-format";
-import { arg, compare, criterion, dateSerial, err, isError, matrixArg, num, numbers, numberText, roundTo, serialDate, sizeOf, text, toBool, toNumber, wildTest, type EvalContext, type FormulaError, type Matrix, type Node, type Scalar } from "./formula";
+import { arg, compare, criterion, dateSerial, err, evaluate, isError, matrixArg, num, numbers, numberText, roundTo, serialDate, sizeOf, text, toBool, toNumber, wildTest, type EvalContext, type FormulaError, type Matrix, type Node, type Scalar } from "./formula";
 
 type Value = Scalar | Matrix;
 type Fn = (args: Node[], ctx: EvalContext) => Value;
@@ -86,6 +86,60 @@ function percentile(ns: number[], p: number): number {
   const low = Math.floor(at);
   return sorted[low]! + (at - low) * ((sorted[low + 1] ?? sorted[low]!) - sorted[low]!);
 }
+
+/** As above, for shares strictly between those of the lowest and highest number. */
+function percentileExc(ns: number[], p: number): number {
+  const sorted = [...ns].sort((a, b) => a - b);
+  const at = Number((p * (sorted.length + 1)).toPrecision(15));
+  if (!(p > 0 && p < 1) || at < 1 || at > sorted.length) fail("#NUM!");
+  const low = Math.floor(at);
+  return sorted[low - 1]! + (at - low) * ((sorted[low] ?? 0) - sorted[low - 1]!) * (at > low ? 1 : 0);
+}
+
+/** What SUBTOTAL and AGGREGATE count with, by number from 1; from the 14th on with a second value. */
+const TOTALS = ["AVERAGE", "COUNT", "COUNTA", "MAX", "MIN", "PRODUCT", "STDEV", "STDEVP", "SUM", "VAR", "VARP", "MEDIAN", "MODE", "LARGE", "SMALL", "PERCENTILE", "QUARTILE", "PERCENTILE.EXC", "QUARTILE.EXC"];
+
+/** The filled cells of a reference, without the rows and the subtotals to leave out. */
+function cellsOf(node: Node, ctx: EvalContext, skip: { filter: boolean; hand: boolean; totals: boolean }): Scalar[] {
+  if (node.t !== "ref" && node.t !== "range") return fail("#VALUE!");
+  const [from, to] = node.t === "ref" ? [node.ref, node.ref] : [node.from, node.to];
+  const sheet = from.sheet ?? ctx.sheet;
+  const used = ctx.extent(sheet) ?? fail("#REF!");
+  const [top, bottom] = [Math.min(from.row, to.row), Math.min(Math.max(from.row, to.row), used.rows - 1)];
+  const [left, right] = [Math.min(from.col, to.col), Math.min(Math.max(from.col, to.col), used.cols - 1)];
+  if ((bottom - top + 1) * (right - left + 1) > 5_000_000) fail("#NUM!");
+  const out: Scalar[] = [];
+  for (let r = top; r <= bottom; r++) {
+    const hidden = skip.filter || skip.hand ? ctx.hidden?.(sheet, r) : null;
+    if (hidden && skip[hidden]) continue;
+    for (let c = left; c <= right; c++) if (!(skip.totals && ctx.subtotal?.(sheet, r, c))) out.push(ctx.cell(sheet, r, c));
+  }
+  return out;
+}
+
+const total = (kind: number, values: Scalar[], ctx: EvalContext, k?: Scalar): Scalar =>
+  evaluate({ t: "call", name: TOTALS[kind - 1]!, args: [{ t: "val", v: [values] }, ...(k === undefined ? [] : [{ t: "val" as const, v: k }])] }, ctx);
+
+const subtotal: Fn = (args, ctx) => {
+  const code = Math.trunc(n(args, 0, ctx));
+  const kind = code > 100 ? code - 100 : code;
+  if (kind < 1 || kind > 11 || args.length < 2) fail("#VALUE!");
+  // Rows a filter hides never count, ones hidden by hand do unless the number is over 100.
+  return total(kind, args.slice(1).flatMap((a) => cellsOf(a, ctx, { filter: true, hand: code > 100, totals: true })), ctx);
+};
+
+const aggregate: Fn = (args, ctx) => {
+  const kind = Math.trunc(n(args, 0, ctx));
+  const option = Math.trunc(n(args, 1, ctx, 0));
+  if (kind < 1 || kind > 19 || option < 0 || option > 7 || args.length < (kind > 13 ? 4 : 3)) fail("#VALUE!");
+  const rows = option % 2 === 1;
+  const skip = { filter: rows, hand: rows, totals: option < 4 };
+  const from = args[2]!;
+  // The last ones also take values worked out in the formula.
+  const values = kind > 13 && from.t !== "ref" && from.t !== "range" ? ok(matrixArg(args, 2, ctx)).flat() : (kind > 13 ? [from] : args.slice(2)).flatMap((a) => cellsOf(a, ctx, skip));
+  const errors = option % 4 > 1;
+  return total(kind, errors ? values.filter((v) => !isError(v)) : values, ctx, kind > 13 ? n(args, 3, ctx) : undefined);
+};
 
 const rank =
   (average: boolean): Fn =>
@@ -423,6 +477,10 @@ export const MORE: Record<string, Fn> = {
   "PERCENTILE.INC": (args, ctx) => percentile(ok(numbers(args.slice(0, 1), ctx)), n(args, 1, ctx)),
   QUARTILE: (args, ctx) => percentile(ok(numbers(args.slice(0, 1), ctx)), Math.trunc(n(args, 1, ctx)) / 4),
   "QUARTILE.INC": (args, ctx) => percentile(ok(numbers(args.slice(0, 1), ctx)), Math.trunc(n(args, 1, ctx)) / 4),
+  "PERCENTILE.EXC": (args, ctx) => percentileExc(ok(numbers(args.slice(0, 1), ctx)), n(args, 1, ctx)),
+  "QUARTILE.EXC": (args, ctx) => percentileExc(ok(numbers(args.slice(0, 1), ctx)), Math.trunc(n(args, 1, ctx)) / 4),
+  SUBTOTAL: subtotal,
+  AGGREGATE: aggregate,
   GEOMEAN: (args, ctx) => {
     const ns = ok(numbers(args, ctx));
     if (!ns.length || ns.some((x) => x <= 0)) return err("#NUM!");
@@ -589,7 +647,7 @@ export function callMore(name: string, args: Node[], ctx: EvalContext): Value | 
 
 /** Functions newer than the XLSX format: files name them with "_xlfn." before, or Excel shows #NAME?. */
 const NEWER = new Set([
-  "CONCAT", "DAYS", "IFNA", "IFS", "ISOWEEKNUM", "MAXIFS", "MINIFS", "MODE.SNGL", "PERCENTILE.INC", "QUARTILE.INC", "RANK.AVG", "RANK.EQ",
+  "AGGREGATE", "CONCAT", "DAYS", "IFNA", "IFS", "ISOWEEKNUM", "MAXIFS", "MINIFS", "MODE.SNGL", "PERCENTILE.EXC", "PERCENTILE.INC", "QUARTILE.EXC", "QUARTILE.INC", "RANK.AVG", "RANK.EQ",
   "STDEV.P", "STDEV.S", "SWITCH", "TEXTAFTER", "TEXTBEFORE", "TEXTJOIN", "UNICHAR", "UNICODE", "VAR.P", "VAR.S", "XLOOKUP", "XMATCH", "XOR",
 ]);
 

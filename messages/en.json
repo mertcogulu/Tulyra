@@ -22729,7 +22729,7 @@
         },
         {
           "q": "Which formulas work?",
-          "a": "Arithmetic with + - * / ^ and %, joining text with &, comparisons, references like A1, $B$2, A1:C10, whole columns (A:A) and Sheet2!A1, and 160 functions including SUM, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS and PMT. Functions can also calculate with whole ranges and typed arrays, as in =SUM(B2:B9*C2:C9) or =SUM(LARGE(A1:A9,{1,2,3})); a result that would fill several cells shows #VALUE!. The full list is under the editor."
+          "a": "Arithmetic with + - * / ^ and %, joining text with &, comparisons, references like A1, $B$2, A1:C10, whole columns (A:A) and Sheet2!A1, and 164 functions including SUM, SUBTOTAL, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS and PMT. Functions can also calculate with whole ranges and typed arrays, as in =SUM(B2:B9*C2:C9) or =SUM(LARGE(A1:A9,{1,2,3})); a result that would fill several cells shows #VALUE!. The full list is under the editor."
         },
         {
           "q": "What is kept when I save?",

@@ -661,6 +661,10 @@ export interface EvalContext {
   cell(sheet: string, row: number, col: number): Scalar;
   /** Last used row and column of a sheet, to bound whole-sheet work. */
   extent(sheet: string): { rows: number; cols: number } | null;
+  /** Whether a row is hidden: by a filter, or by hand (for SUBTOTAL and AGGREGATE). */
+  hidden?(sheet: string, row: number): "filter" | "hand" | null;
+  /** Whether a cell's formula is itself a subtotal, which others leave out. */
+  subtotal?(sheet: string, row: number, col: number): boolean;
   /** Today's date as an Excel serial number (for TODAY and NOW). */
   now?: () => number;
   /** The cell being worked out (for ROW and COLUMN without a reference). */
@@ -811,7 +815,7 @@ export function needsArray(node: Node): boolean {
     if (own && (!plain || (n.t === "call" && n.name === "IF"))) return true;
     if (n.t === "neg" || n.t === "pct") return walk(n.a, plain);
     if (n.t === "bin") return walk(n.a, plain) || walk(n.b, plain);
-    return n.t === "call" && n.args.some((a) => walk(a, plain || n.name === "SUMPRODUCT"));
+    return n.t === "call" && n.args.some((a) => walk(a, plain || n.name === "SUMPRODUCT" || n.name === "AGGREGATE"));
   };
   return walk(node, false);
 }
@@ -1200,15 +1204,15 @@ export function serialDate(serial: number): Date {
 }
 
 export const FUNCTIONS = [
-  "ABS", "ACOS", "AND", "ASIN", "ATAN", "ATAN2", "AVERAGE", "AVERAGEIF", "AVERAGEIFS", "CEILING", "CHAR", "CHOOSE", "CLEAN", "CODE", "COLUMN",
+  "ABS", "ACOS", "AGGREGATE", "AND", "ASIN", "ATAN", "ATAN2", "AVERAGE", "AVERAGEIF", "AVERAGEIFS", "CEILING", "CHAR", "CHOOSE", "CLEAN", "CODE", "COLUMN",
   "COLUMNS", "COMBIN", "CONCAT", "CONCATENATE", "COS", "COUNT", "COUNTA", "COUNTBLANK", "COUNTIF", "COUNTIFS", "DATE", "DATEDIF", "DAY", "DAYS",
   "DEGREES", "EDATE", "EOMONTH", "EVEN", "EXACT", "EXP", "FACT", "FALSE", "FIND", "FLOOR", "FV", "GCD", "GEOMEAN", "HLOOKUP", "HOUR", "IF", "IFERROR",
   "IFNA", "IFS", "INDEX", "INT", "IRR", "ISBLANK", "ISERR", "ISERROR", "ISEVEN", "ISLOGICAL", "ISNA", "ISNONTEXT", "ISNUMBER", "ISODD", "ISOWEEKNUM",
   "ISTEXT", "LARGE", "LCM", "LEFT", "LEN", "LN", "LOG", "LOG10", "LOOKUP", "LOWER", "MATCH", "MAX", "MAXIFS", "MEDIAN", "MID", "MIN", "MINIFS",
   "MINUTE", "MOD", "MODE", "MODE.SNGL", "MONTH", "MROUND", "NA", "NETWORKDAYS", "NOT", "NOW", "NPER", "NPV", "ODD", "OR", "PERCENTILE",
-  "PERCENTILE.INC", "PERMUT", "PI", "PMT", "POWER", "PRODUCT", "PROPER", "PV", "QUARTILE", "QUARTILE.INC", "QUOTIENT", "RADIANS", "RANK", "RANK.AVG",
+  "PERCENTILE.EXC", "PERCENTILE.INC", "PERMUT", "PI", "PMT", "POWER", "PRODUCT", "PROPER", "PV", "QUARTILE", "QUARTILE.EXC", "QUARTILE.INC", "QUOTIENT", "RADIANS", "RANK", "RANK.AVG",
   "RANK.EQ", "RATE", "REPLACE", "REPT", "RIGHT", "ROUND", "ROUNDDOWN", "ROUNDUP", "ROW", "ROWS", "SEARCH", "SECOND", "SIGN", "SIN", "SMALL", "SQRT",
-  "STDEV", "STDEV.P", "STDEV.S", "STDEVP", "SUBSTITUTE", "SUM", "SUMIF", "SUMIFS", "SUMPRODUCT", "SUMSQ", "SWITCH", "TAN", "TEXT", "TEXTAFTER",
+  "STDEV", "STDEV.P", "STDEV.S", "STDEVP", "SUBSTITUTE", "SUBTOTAL", "SUM", "SUMIF", "SUMIFS", "SUMPRODUCT", "SUMSQ", "SWITCH", "TAN", "TEXT", "TEXTAFTER",
   "TEXTBEFORE", "TEXTJOIN", "TIME", "TODAY", "TRIM", "TRUE", "TRUNC", "UNICHAR", "UNICODE", "UPPER", "VALUE", "VAR", "VAR.P", "VAR.S", "VARP",
   "VLOOKUP", "WEEKDAY", "WEEKNUM", "WORKDAY", "XLOOKUP", "XMATCH", "XOR", "YEAR",
 ] as const;

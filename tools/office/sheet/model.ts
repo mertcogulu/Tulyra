@@ -8,7 +8,7 @@ import { roundWidth, tidyWidths } from "../col-width";
 import { roundHeight } from "../row-height";
 import { mapRule, shiftRules, type CondRule } from "../conditional";
 import type { Validation } from "../validation";
-import { shiftFilter, type SheetFilter } from "../filter";
+import { filteredRows, shiftFilter, type SheetFilter } from "../filter";
 import { growToMerges, overlaps, shiftMerges, type MergedRange } from "../merges";
 import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell, type Freeze, tidyFreeze, tidyHidden } from "../xlsx";
 import { fileFormula, typedFormula } from "./functions";
@@ -401,6 +401,13 @@ export type CellNote = "syntax" | "circular" | "kept" | { unknown: string[] } | 
 const EMPTY = "'";
 
 /** Values of a book's cells, calculated when first asked for and kept until the book changes. */
+/** Whether a formula has a SUBTOTAL or AGGREGATE in it. */
+function hasTotal(n: Node): boolean {
+  if (n.t === "neg" || n.t === "pct") return hasTotal(n.a);
+  if (n.t === "bin") return hasTotal(n.a) || hasTotal(n.b);
+  return n.t === "call" && (n.name === "SUBTOTAL" || n.name === "AGGREGATE" || n.args.some(hasTotal));
+}
+
 export class Calculator {
   private memo = new Map<number, Scalar>();
   private busy = new Set<number>();
@@ -408,6 +415,7 @@ export class Calculator {
   private names: Map<string, number>;
   private extents: { rows: number; cols: number }[];
   private ctxs: EvalContext[];
+  private hidden = new Map<EditSheet, { all: Set<number>; filter: Set<number> }>();
 
   constructor(
     private book: EditBook,
@@ -428,7 +436,26 @@ export class Calculator {
         const i = this.names.get(name.toLowerCase());
         return i === undefined ? err("#REF!") : this.inner(i, r, c);
       },
+      hidden: (name, r) => {
+        const rows = this.hiddenRows(this.names.get(name.toLowerCase()));
+        return rows.filter.has(r) ? "filter" : rows.all.has(r) ? "hand" : null;
+      },
+      subtotal: (name, r, c) => {
+        const raw = book.sheets[this.names.get(name.toLowerCase()) ?? -1]?.cells[r]?.[c] ?? "";
+        const node = isFormula(raw) && /(SUBTOTAL|AGGREGATE)\s*\(/i.test(raw) ? parsed(raw) : null;
+        return !!node && hasTotal(node);
+      },
     }));
+  }
+
+  private hiddenRows(sheet: number | undefined) {
+    const s = this.book.sheets[sheet ?? -1];
+    let rows = s && this.hidden.get(s);
+    if (!rows) {
+      rows = { all: new Set(s?.hiddenRows), filter: new Set(s ? filteredRows(s) : []) };
+      if (s) this.hidden.set(s, rows);
+    }
+    return rows;
   }
 
   /** A cell's value. */
