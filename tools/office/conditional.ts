@@ -33,8 +33,8 @@ const TYPES = ["cellIs", "expression", "containsText", "notContainsText", "begin
 const ATTRS = ["operator", "text", "timePeriod", "rank", "percent", "bottom", "aboveAverage", "equalAverage", "stdDev", "iconSet", "reverse"] as const;
 const STEPS = ["min", "max", "num", "percent", "percentile", "formula"] as const;
 /** The most rules and ranges kept for a sheet; a damaged file could give any number. */
-const MAX_RULES = 2000;
-const MAX_RANGES = 10_000;
+export const MAX_RULES = 2000;
+export const MAX_RANGES = 10_000;
 
 /** The cell a rule's formulas are written for: the top left of all its ranges. */
 export function anchorOf(ranges: MergedRange[]): { row: number; col: number } {
@@ -74,7 +74,8 @@ export function shiftRules(rules: CondRule[] | undefined, axis: "row" | "col", a
 const kids = (n: XNode, name: string) => elements(n).filter((c) => localName(c.name) === name);
 const on = (v: string | undefined) => v === "1" || v === "true";
 
-function parseSqref(sqref: string): MergedRange[] {
+/** Ranges as "A1:B5 D2"; what can't be read is left out. */
+export function parseSqref(sqref: string): MergedRange[] {
   const cell = (s: string) => {
     const m = /^\$?([A-Z]{1,3})\$?([1-9]\d{0,6})$/i.exec(s);
     if (!m) return null;

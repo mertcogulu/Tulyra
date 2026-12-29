@@ -531,6 +531,22 @@ export function formulaDates(s: Sheet): StyleGrid | undefined {
   return out ?? s.styles;
 }
 
+/**
+ * A file's rules of conditional formatting, with formulas as they are typed. Ones with formulas the editor can't
+ * read, such as those that point to other files, would break the file they are saved in: they are left out.
+ */
+export function readableRules(rules: CondRule[] | undefined): CondRule[] | undefined {
+  const out = rules
+    ?.map((rule) => mapRule(rule, typedFormula))
+    .filter((rule) =>
+      [...rule.formulas, ...(rule.steps ?? []).flatMap((x) => (x.val?.startsWith("=") ? [x.val] : []))].every((f) => {
+        const node = parsed(f);
+        return node && !usesNames(node);
+      }),
+    );
+  return out?.length ? out : undefined;
+}
+
 export function bookFromSheets(sheets: Sheet[]): EditBook {
   return {
     sheets: sheets.map((s) => {
@@ -550,13 +566,8 @@ export function bookFromSheets(sheets: Sheet[]): EditBook {
       const styles = formulaDates(s);
       if (styles) sheet.styles = styles;
       if (s.merges) sheet.merges = s.merges;
-      // Rules with formulas the editor can't read, such as ones that point to other files, would break the file they are saved in.
-      const readable = (rule: CondRule) => [...rule.formulas, ...(rule.steps ?? []).flatMap((x) => (x.val?.startsWith("=") ? [x.val] : []))].every((f) => {
-        const node = parsed(f);
-        return node && !usesNames(node);
-      });
-      const rules = s.conditional?.map((rule) => mapRule(rule, typedFormula)).filter(readable);
-      if (rules?.length) sheet.conditional = rules;
+      const rules = readableRules(s.conditional);
+      if (rules) sheet.conditional = rules;
       return sheet;
     }),
   };
@@ -611,7 +622,7 @@ export function odsSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; 
     if (!node || note === "kept" || foreign(note, /^_XL/i)) return null;
     return { formula: toOdf(raw), ...(needsArray(node) ? { array: true } : {}) };
   };
-  return { sheets: valueSheets(book, calc), formula };
+  return { sheets: valueSheets(book, calc).map((s, i) => ({ ...s, ...(book.sheets[i]!.conditional ? { conditional: book.sheets[i]!.conditional } : {}) })), formula };
 }
 
 /** Sheets of shown values, for formats saved without formulas (XLS, CSV). */

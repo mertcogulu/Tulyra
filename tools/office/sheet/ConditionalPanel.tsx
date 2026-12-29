@@ -154,7 +154,7 @@ export function ConditionalPanel({ ui, rules = EMPTY, selection, onChange, onClo
                   <span className="inline-flex h-6 w-14 shrink-0 items-center justify-center rounded border border-[var(--color-border)] text-xs" style={sample(rule)} aria-hidden="true">
                     {rule.colors ? "" : "123"}
                   </span>
-                  <span className="min-w-0 flex-1 truncate" title={text}>
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     {text}
                   </span>
                   <button

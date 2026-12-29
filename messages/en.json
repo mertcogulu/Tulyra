@@ -22761,7 +22761,7 @@
         },
         {
           "q": "Is conditional formatting kept?",
-          "a": "Rules in XLSX files are shown, printed and saved in XLSX: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. Icon sets are saved but not drawn. Choose Rules to add, change or remove them; new rules come first. Rules that point to other files are dropped, and copying cells doesn't copy their rules. ODS, XLS and CSV files are saved without them."
+          "a": "Rules in XLSX and ODS files are shown, printed and saved in both: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. Icon sets are saved but not drawn. Choose Rules to add, change or remove them; new rules come first. Rules that point to other files are dropped, and copying cells doesn't copy their rules. XLS and CSV files are saved without them. In ODS files they are stored the way LibreOffice does, which Excel may not show."
         },
         {
           "q": "Can I keep the header row in view while scrolling?",
@@ -22970,7 +22970,7 @@
         "printTooLarge": "That is too much to print at once: select at most {max} cells and print the selection.",
         "printHelp": "A sheet wider than the paper is made smaller, down to half size; past that its columns go over several pages. Frozen rows repeat at the top of each page. For a PDF, choose “Save as PDF” as the printer.",
         "limitXls": "The .xls format holds at most 65,536 rows, 256 columns and 32,767 characters per cell: anything beyond that is left out. Choose .xlsx to keep everything.",
-        "conditionalNote": "Conditional formatting is kept in .xlsx files only: this format is saved without it.",
+        "conditionalNote": "Conditional formatting is kept in .xlsx and .ods files only: this format is saved without it.",
         "note": "Charts from opened files are not kept: the editor keeps values, formulas, column widths, row heights, hidden rows and columns, frozen panes, links, notes, merged cells and the formatting it can change, fonts and text sizes included.",
         "functionsTitle": "Functions you can use ({count})",
         "functionsHelp": "Formulas start with =, for example =SUM({example}). Use commas or semicolons between arguments.",
@@ -23477,7 +23477,7 @@
         },
         {
           "q": "What about formulas and formatting?",
-          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros, conditional formatting and rotated text are not carried over. Untick the options to get plain values."
+          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, conditional formatting, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros and rotated text are not carried over. Untick the options to get plain values."
         },
         {
           "q": "Can it open old .xls files?",
@@ -23492,7 +23492,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold first row",
         "download": "Download ODS",
-        "note": "Converts every sheet with its values, formulas and formatting. Charts, images, macros and conditional formatting are not carried over.",
+        "note": "Converts every sheet with its values, formulas and formatting. Charts, images and macros are not carried over.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",
@@ -23536,7 +23536,7 @@
         },
         {
           "q": "What about formulas and formatting?",
-          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros, conditional formatting and rotated text are not carried over. Untick the options to get plain values."
+          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, conditional formatting, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros and rotated text are not carried over. Untick the options to get plain values."
         },
         {
           "q": "Is there a size limit?",
@@ -23551,7 +23551,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold first row",
         "download": "Download XLSX",
-        "note": "Converts every sheet with its values, formulas and formatting. Charts, images, macros and conditional formatting are not carried over.",
+        "note": "Converts every sheet with its values, formulas and formatting. Charts, images and macros are not carried over.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",
