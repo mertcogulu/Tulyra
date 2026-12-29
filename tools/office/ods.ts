@@ -17,6 +17,7 @@ import { fileRowHeight, heightToLength, lengthToHeight } from "./row-height";
 import { ordered, rowMerges, tidyMerges, type MergedRange } from "./merges";
 import { cssColor } from "./text-color";
 import { anchorOf, mapRule } from "./conditional";
+import { NamedCells, odfValidationXml, readOdfValidations, rowsOfRules, type RowRule } from "./odf-validation";
 import { odfConditionalXml, readOdfConditional } from "./odf-conditional";
 import { NUMBER_STYLES, odfCode, odfNumberStyles } from "./odf-number";
 import { isDateCode, isPlainDateCode } from "./num-format";
@@ -165,7 +166,7 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
   return out;
 }
 
-export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean } = {}): XlsxBook {
+export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean; /** Rules for what may be entered in cells. */ validations?: boolean } = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
     entries = listZip(data, { maxEntries: 50_000 }).entries;
@@ -308,6 +309,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     // With o.styles: cells whose text links somewhere, as [row, column, rows, columns, link].
     const linkRuns: [number, number, number, number, string][] = [];
     const notes: { row: number; col: number; note: string }[] = [];
+    const entryCells = new NamedCells();
     const addRow = (row: XNode) => {
       const repeatRows = Math.max(1, Number(row.attrs["table:number-rows-repeated"] ?? "1") || 1);
       const at = rows.length + emptyRows;
@@ -330,6 +332,8 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
           const annotation = elements(c).find((x) => x.name === "office:annotation");
           if (annotation) notes.push({ row: at, col, note: cellText(annotation) });
         }
+        const entry = c.attrs["table:content-validation-name"];
+        if (o.validations && entry) entryCells.add(entry, at, repeatRows, col, repeat);
         if (o.merges && c.name === "table:table-cell") {
           const across = Number(c.attrs["table:number-columns-spanned"] ?? "1") || 1;
           const down = Number(c.attrs["table:number-rows-spanned"] ?? "1") || 1;
@@ -388,6 +392,14 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       });
       if (rules)
         sheet.conditional = rules.map((rule) => {
+          const { row, col } = anchorOf(rule.ranges);
+          return inline ? mapRule(rule, (f) => inline(f, sheets.length, row, col)) : rule;
+        });
+    }
+    if (o.validations) {
+      const rules = readOdfValidations(book, entryCells);
+      if (rules)
+        sheet.validations = rules.map((rule) => {
           const { row, col } = anchorOf(rule.ranges);
           return inline ? mapRule(rule, (f) => inline(f, sheets.length, row, col)) : rule;
         });
@@ -636,9 +648,38 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     return entry.name;
   };
   const frozenTables: [string, Freeze][] = [];
+  const entryRules: string[] = [];
   const tables = sheets
     .map((sheet, sheetIndex) => {
       const width = sheet.rows.reduce((w, r) => Math.max(w, r.length), 0);
+      const name = sheetName(sheet.name, used);
+      // Rules for entries: listed for the whole workbook, and named by their cells.
+      const entries = rowsOfRules(
+        (sheet.validations ?? []).map((v) => {
+          const id = `val${entryRules.length + 1}`;
+          entryRules.push(odfValidationXml(v, id, name, esc));
+          return { ranges: v.ranges, name: id };
+        }),
+      );
+      const ruleEnd = (sheet.validations ?? []).reduce((end, v) => v.ranges.reduce((e, m) => Math.max(e, m.right + 1), end), 0);
+      /** Empty cells from one column up to another, with the rules they have. */
+      const emptyCells = (from: number, to: number, rules: RowRule[]) => {
+        let xml = "";
+        const put = (count: number, rule?: string) => {
+          if (count > 0) xml += `<table:table-cell${count > 1 ? ` table:number-columns-repeated="${count}"` : ""}${rule ? ` table:content-validation-name="${rule}"` : ""}/>`;
+        };
+        let at = from;
+        for (const r of rules) {
+          if (r.right < at || r.left >= to) continue;
+          put(r.left - at);
+          at = Math.max(at, r.left);
+          const end = Math.min(r.right + 1, to);
+          put(end - at, r.name);
+          at = end;
+        }
+        put(to - at);
+        return xml;
+      };
       // A width the sheet sets is kept; other columns are fitted to their text.
       const set = sheet.widths ?? [];
       const hiddenCols = new Set(sheet.hiddenCols ?? []);
@@ -647,12 +688,17 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         set[c] ? widthToLength(set[c]!) : `${(Math.max(8, Math.min(60, sheet.rows.reduce((w, r) => Math.max(w, Math.min(60, [...(r[c] ?? "")].length)), 0) + 2)) * 0.19).toFixed(3)}cm`,
       );
       const cols = widths.map((w, c) => `<table:table-column table:style-name="${colStyle(w)}"${hiddenCols.has(c) ? ' table:visibility="collapse"' : ""} table:default-cell-style-name="Default"/>`).join("") || '<table:table-column table:default-cell-style-name="Default"/>';
+      const moreCols = ruleEnd > widths.length && widths.length ? `<table:table-column${ruleEnd - widths.length > 1 ? ` table:number-columns-repeated="${ruleEnd - widths.length}"` : ""} table:default-cell-style-name="Default"/>` : "";
       const styleRows = sheet.styles ?? [];
       // A merged range's top-left cell spans it; the others are covered cells.
       const inRow = rowMerges(sheet.merges);
       const mergeEnd = (sheet.merges ?? []).reduce((end, m) => Math.max(end, m.bottom + 1), 0);
       const heights = sheet.heights ?? [];
-      const rows = Array.from({ length: Math.max(sheet.rows.length, styleRows.length, mergeEnd, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1) }, (_, r) => {
+      const rowCount = Math.max(sheet.rows.length, styleRows.length, mergeEnd, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1);
+      let entryAt = 0;
+      const rows = Array.from({ length: rowCount }, (_, r) => {
+        while (entryAt + 1 < entries.length && entries[entryAt + 1]!.from <= r) entryAt++;
+        const rowRules = entries[entryAt]!.rules;
         const row = sheet.rows[r] ?? [];
         const rowStyles = styleRows[r] ?? [];
         const merges = inRow(r);
@@ -663,13 +709,16 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         let cells = "";
         let empty = 0;
         let covered = 0;
+        // The column the cells written so far end at, with the empty ones still to write.
+        let at = 0;
         const flush = () => {
-          if (empty) cells += empty > 1 ? `<table:table-cell table:number-columns-repeated="${empty}"/>` : "<table:table-cell/>";
+          if (empty) cells += emptyCells(at - empty, at, rowRules);
           if (covered) cells += covered > 1 ? `<table:covered-table-cell table:number-columns-repeated="${covered}"/>` : "<table:covered-table-cell/>";
           empty = 0;
           covered = 0;
         };
         for (let c = 0; c < last; c++) {
+          at = c;
           const m = merges.find((x) => c >= x.left && c <= x.right);
           if (m && (m.top !== r || m.left !== c)) {
             if (empty) flush();
@@ -688,16 +737,26 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
           flush();
           const xml = cellXml(v, o.header && r === 0, look);
           const formula = f ? ` table:formula="${esc(f.formula)}"${f.array ? ' table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"' : ""}${v === "" ? ' office:value-type="string"' : ""}` : "";
-          cells += span || formula ? xml.replace("<table:table-cell", () => `<table:table-cell${span}${formula}`) : xml;
+          const rule = rowRules.length ? rowRules.find((x) => c >= x.left && c <= x.right)?.name : undefined;
+          const entry = rule ? ` table:content-validation-name="${rule}"` : "";
+          cells += span || formula || entry ? xml.replace("<table:table-cell", () => `<table:table-cell${entry}${span}${formula}`) : xml;
         }
+        at = last;
         flush();
+        const rulesEnd = (rowRules.at(-1)?.right ?? -1) + 1;
+        if (rulesEnd > last) cells += emptyCells(last, rulesEnd, rowRules);
         const tall = (heights[r] ? ` table:style-name="${rowStyle(heightToLength(heights[r]!))}"` : "") + (hiddenRows.has(r) ? ' table:visibility="collapse"' : "");
         return `<table:table-row${tall}>${cells || "<table:table-cell/>"}</table:table-row>`;
       }).join("");
-      const name = sheetName(sheet.name, used);
+      // Rules go on below the rows with anything in them.
+      const below = entries
+        .map((e, i) => ({ from: Math.max(e.from, rowCount), to: entries[i + 1]?.from ?? e.from, rules: e.rules }))
+        .filter((e) => e.to > e.from)
+        .map((e) => `<table:table-row${e.to - e.from > 1 ? ` table:number-rows-repeated="${e.to - e.from}"` : ""}>${emptyCells(0, (e.rules.at(-1)?.right ?? -1) + 1, e.rules) || "<table:table-cell/>"}</table:table-row>`)
+        .join("");
       const freeze = sheet.freeze && tidyFreeze(sheet.freeze);
       if (freeze) frozenTables.push([name, freeze]);
-      return `<table:table table:name="${esc(name)}">${cols}${rows || "<table:table-row><table:table-cell/></table:table-row>"}${sheet.conditional ? odfConditionalXml(sheet.conditional, name, ruleStyle, esc) : ""}</table:table>`;
+      return `<table:table table:name="${esc(name)}">${cols}${moreCols}${rows + below || "<table:table-row><table:table-cell/></table:table-row>"}${sheet.conditional ? odfConditionalXml(sheet.conditional, name, ruleStyle, esc) : ""}</table:table>`;
     })
     .join("");
 
@@ -717,7 +776,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const faces = [...new Set([...looks.values()].map((v) => v.look.font).filter((f): f is string => !!f))];
   const faceDecls = faces.length ? `<office:font-face-decls>${faces.map((f) => `<style:font-face style:name="${esc(f)}" svg:font-family="${esc(`'${f}'`)}"/>`).join("")}</office:font-face-decls>` : "";
   const content = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-content ${NS}>${faceDecls}<office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${tables}</office:spreadsheet></office:body></office:document-content>`;
+<office:document-content ${NS}>${faceDecls}<office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${entryRules.length ? `<table:content-validations>${entryRules.join("")}</table:content-validations>` : ""}${tables}</office:spreadsheet></office:body></office:document-content>`;
   const styles = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles ${NS}><office:styles><style:default-style style:family="table-cell"><style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/></style:default-style><style:style style:name="Default" style:family="table-cell"/>${[...ruleLooks.values()].map((r) => r.xml).join("")}</office:styles></office:document-styles>`;
   const meta = `<?xml version="1.0" encoding="UTF-8"?>

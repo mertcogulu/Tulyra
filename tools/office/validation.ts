@@ -68,7 +68,9 @@ export function readValidations(worksheet: XNode, date1904 = false): Validation[
 /** The rules as XML. */
 export function validationsXml(rules: Validation[], ref: (m: MergedRange) => string, esc: (s: string) => string): string {
   const attr = (name: string, v: string | undefined) => (v ? ` ${name}="${esc(v).replace(/\n/g, "&#10;")}"` : "");
-  const list = rules.map((v) => {
+  // Excel takes a longer list of typed items for damage.
+  const fits = (v: Validation) => v.type !== "list" || !v.formulas[0]!.startsWith('="') || v.formulas[0]!.replace(/""/g, '"').length <= 258;
+  const list = rules.filter(fits).map((v) => {
     const f = v.formulas.map((x, i) => `<formula${i + 1}>${esc(x.replace(/^=/, ""))}</formula${i + 1}>`).join("");
     return `<dataValidation${v.type === "none" ? "" : attr("type", v.type)}${v.lenient && v.lenient !== "off" ? attr("errorStyle", v.lenient) : ""}${v.operator && v.operator !== "between" ? attr("operator", v.operator) : ""}${v.noBlank ? "" : ' allowBlank="1"'}${v.noArrow ? ' showDropDown="1"' : ""}${v.noPrompt ? "" : ' showInputMessage="1"'}${v.lenient === "off" ? "" : ' showErrorMessage="1"'}${TEXTS.map((k) => attr(k, v[k]?.slice(0, k.endsWith("Title") ? 32 : 255))).join("")} sqref="${v.ranges.map(ref).join(" ")}">${f}</dataValidation>`;
   });

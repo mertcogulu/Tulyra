@@ -1469,6 +1469,10 @@ test.describe("Spreadsheet editor", () => {
       { type: "whole", operator: "between", formulas: ["=1", "=10"], lenient: "warning", ranges: [{ top: 4, left: 3, bottom: 5, right: 3 }] },
     ]);
     await page.getByTestId("sheet-format").selectOption("ods");
+    await expect(page.getByTestId("sheet-validation-note")).toHaveCount(0);
+    const ods = readOds(new Uint8Array(readFileSync((await downloadResult(page, "spreadsheet.ods")).path)), { validations: true });
+    expect(ods.sheets[0]!.validations).toEqual(readXlsx(new Uint8Array(readFileSync(path)), { validations: true }).sheets[0]!.validations);
+    await page.getByTestId("sheet-format").selectOption("xls");
     await expect(page.getByTestId("sheet-validation-note")).toBeVisible();
   });
 
