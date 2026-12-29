@@ -21,6 +21,7 @@ import { filterXml, readFilter, type SheetFilter } from "./filter";
 import { readValidations, validationsXml, type Validation } from "./validation";
 import { anchorOf, conditionalXml, mapRule, readConditional, type CondRule } from "./conditional";
 import { shiftFormula } from "./sheet/formula";
+import { readSheetPage, sheetPageNames, sheetPageXml, type SheetPage } from "./sheet-page";
 import { firstShown, tidyStates, type SheetState } from "./tabs";
 import { inlineNames, keptNames, type DefinedName } from "./sheet/names";
 import { elements, find, localName, parseXml, type XNode } from "./xml";
@@ -84,6 +85,8 @@ export interface Sheet {
   validations?: Validation[];
   /** With ReadOptions.filter: the table with filter buttons (see filter.ts); the rows it hides are among the hidden ones. When writing, it is stored. */
   filter?: SheetFilter;
+  /** With ReadOptions.page: how the sheet is printed (see sheet-page.ts). When writing, it is stored. */
+  page?: SheetPage;
   /** With ReadOptions.hidden: whether the sheet itself is hidden. When writing, it is. */
   state?: SheetState;
   /** With ReadOptions.styles: the colour of the sheet's tab ("C00000"). When writing, it is stored. */
@@ -239,6 +242,8 @@ export interface ReadOptions {
   styles?: boolean;
   /** Also return the sheets' merged cells. */
   merges?: boolean;
+  /** Also return how the sheets are printed. */
+  page?: boolean;
 }
 
 /** The workbook's defined names, for `inlineNames`. */
@@ -500,6 +505,14 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
       const pane = children(find(doc, "sheetView"), "pane")[0];
       const freeze = pane && (pane.attrs.state === "frozen" || pane.attrs.state === "frozenSplit") ? tidyFreeze({ rows: Number(pane.attrs.ySplit), cols: Number(pane.attrs.xSplit) }) : undefined;
       if (freeze) sheet.freeze = freeze;
+    }
+    if (o.page) {
+      const own = (key: string) => {
+        const name = children(first(wbRoot, "definedNames"), "definedName").find((d) => d.attrs.name === `_xlnm.${key}` && d.attrs.localSheetId === String(sheetIndex));
+        return name?.children.filter((x) => typeof x === "string").join("");
+      };
+      const page = readSheetPage(doc, own("Print_Area"), own("Print_Titles"));
+      if (page) sheet.page = page;
     }
     if (o.styles) {
       const tab = readColor(first(find(doc, "sheetPr"), "tabColor")?.attrs);
@@ -932,12 +945,12 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     sheetRels.push(relXml.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml.join("")}</Relationships>` : null);
     const hyperlinks = linkXml.length ? `<hyperlinks>${linkXml.join("")}</hyperlinks>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length || sheet.tabColor ? `<sheetPr${sheet.filter?.columns.length ? ' filterMode="1"' : ""}${sheet.tabColor ? `><tabColor rgb="FF${sheet.tabColor}"/></sheetPr>` : "/>"}` : ""}${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s))) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${legacyDrawing}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheet.filter?.columns.length || sheet.tabColor || sheet.page?.fit ? `<sheetPr${sheet.filter?.columns.length ? ' filterMode="1"' : ""}${sheet.tabColor || sheet.page?.fit ? `>${sheet.tabColor ? `<tabColor rgb="FF${sheet.tabColor}"/>` : ""}${sheet.page?.fit ? '<pageSetUpPr fitToPage="1"/>' : ""}</sheetPr>` : "/>"}` : ""}${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${sheet.filter ? filterXml(sheet.filter, rangeRef, (s) => esc(clean(s))) : ""}${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${sheet.page ? sheetPageXml(sheet.page, (s) => esc(clean(s))) : ""}${legacyDrawing}</worksheet>`;
   });
-  // Excel also names each filter's table.
+  // Excel also names each filter's table, and what is printed.
   const definedXml = (o.names ?? []).map((x) => `<definedName name="${esc(x.name)}">${esc(clean(x.formula.slice(1)))}</definedName>`).join("");
   const filterNames = sheets
-    .map((s, i) => (s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${esc(`'${names[i]!.replace(/'/g, "''")}'!${rangeRef(s.filter.range).replace(/([A-Z]+)(\d+)/g, "$$$1$$$2")}`)}</definedName>` : ""))
+    .map((s, i) => (s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${esc(`'${names[i]!.replace(/'/g, "''")}'!${rangeRef(s.filter.range).replace(/([A-Z]+)(\d+)/g, "$$$1$$$2")}`)}</definedName>` : "") + (s.page ? sheetPageNames(s.page, names[i]!, i, esc) : ""))
     .join("");
   const enc = new TextEncoder();
   const files: Record<string, string> = {

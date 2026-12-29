@@ -1278,6 +1278,45 @@ test.describe("Spreadsheet editor", () => {
     expect(await copy.locator("td div").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   });
 
+  test("prints with a file's settings and saves changed ones", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.print = () => {};
+    });
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const rows = [["Head"], ["one"], ["two"], ["three"]];
+    const margins = { left: 0.5, right: 0.5, top: 1, bottom: 1, header: 0.3, footer: 0.3 };
+    const file = writeXlsx([{ name: "S", rows, page: { paper: "a5", landscape: true, margins, titleRows: [0, 0], areas: [{ top: 2, left: 0, bottom: 3, right: 0 }] } }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "page.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(file) });
+    await expect(page.getByTestId("sheet-print-area")).toHaveText("Print area: A3:A4");
+    await expect(page.getByTestId("sheet-paper")).toHaveValue("a5");
+    await expect(page.getByTestId("sheet-orientation")).toHaveValue("landscape");
+    await expect(page.getByTestId("sheet-print-titles")).toHaveValue("1:1");
+    const copy = page.getByTestId("sheet-print-copy");
+    await page.getByTestId("sheet-print").click();
+    await expect(copy.locator("thead td")).toHaveText(["Head"]);
+    await expect(copy.locator("tbody td")).toHaveText(["two", "three"]);
+    expect(await copy.locator("style").textContent()).toContain("margin:25.4mm 12.7mm 25.4mm 12.7mm");
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+
+    await clickCell(page, "A2");
+    await page.getByTestId("sheet-print-area-set").click();
+    await expect(page.getByTestId("sheet-print-area")).toHaveText("Print area: A2");
+    const titles = page.getByTestId("sheet-print-titles");
+    await titles.fill("x");
+    await titles.press("Enter");
+    await expect(titles).toHaveAttribute("aria-invalid", "true");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(axe.violations).toEqual([]);
+    await titles.fill("1:2");
+    await titles.press("Enter");
+    await page.getByTestId("sheet-paper").selectOption("a4");
+    const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "page.xlsx")).path)), { page: true }).sheets[0]!.page;
+    expect(saved).toEqual({ paper: "a4", landscape: true, margins, titleRows: [0, 1], areas: [{ top: 1, left: 0, bottom: 1, right: 0 }] });
+    await page.getByTestId("sheet-print-area-clear").click();
+    await expect(page.getByTestId("sheet-print-area")).toHaveText("Prints all cells in use.");
+  });
+
   test("shows, follows and saves conditional formatting", async ({ page }) => {
     const box = (top: number, left: number, bottom: number, right: number) => ({ top, left, bottom, right });
     const file = writeXlsx(
