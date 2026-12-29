@@ -28,6 +28,7 @@ import {
   Download,
   Eraser,
   Grid2x2,
+  Highlighter,
   Italic,
   Link2,
   MoveHorizontal,
@@ -82,6 +83,8 @@ import { changeDecimals, formatNumber } from "../num-format";
 import { DEFAULT_PAGE, mm, PAPERS, withMargins, withPaper, type PaperName } from "../page-setup";
 import { findMatches, replaceIn, stepMatch } from "./find";
 import { Conditional } from "./conditional";
+import { ConditionalPanel } from "./ConditionalPanel";
+import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
 import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
@@ -288,6 +291,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [colorPanel, setColorPanel] = useState<null | "color" | "fill" | "border">(null);
   const [linkPanel, setLinkPanel] = useState<{ draft: string; invalid: boolean } | null>(null);
   const [notePanel, setNotePanel] = useState<{ draft: string } | null>(null);
+  const [condOpen, setCondOpen] = useState(false);
   const [borderLine, setBorderLine] = useState<BorderStyle>("thin");
   const [borderColor, setBorderColor] = useState("");
   const [findNote, setFindNote] = useState<string | null>(null);
@@ -668,6 +672,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setWidthPanel(null);
     setLinkPanel(null);
     setNotePanel(null);
+    setCondOpen(false);
     setColorPanel(colorPanel === kind ? null : kind);
   };
   const closeColor = () => {
@@ -722,6 +727,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setColorPanel(null);
     setLinkPanel(null);
     setNotePanel(null);
+    setCondOpen(false);
     const range: Range = b.top === b.bottom && b.left === b.right ? currentRegion(cells, sel.row, sel.col) : { ...b };
     setSel({ row: range.top, col: range.left, row2: range.bottom, col2: range.right });
     setSorting({ range, header: looksLikeHeader(cells, range, (r, c) => calc.value(sheet, r, c)), key: clamp(sel.col, range.left, range.right) });
@@ -860,6 +866,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setColorPanel(null);
     setLinkPanel(null);
     setNotePanel(null);
+    setCondOpen(false);
     // The panel changes every selected row.
     const current = heights?.[sel.row] || DEFAULT_ROW_HEIGHT;
     setWidthPanel({ axis: "row", from: b.top, to: b.bottom, draft: String(current), invalid: false });
@@ -871,6 +878,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setColorPanel(null);
     setLinkPanel(null);
     setNotePanel(null);
+    setCondOpen(false);
     // The panel changes every selected column.
     const current = widths?.[sel.col] || pxToWidth(COL_W);
     setWidthPanel({ from: b.left, to: b.right, draft: String(Math.round(current * 100) / 100), invalid: false });
@@ -914,6 +922,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setColorPanel(null);
     setLinkPanel(null);
     setNotePanel(null);
+    setCondOpen(false);
     setFinding((f) => (f ? { ...f, replacing: f.replacing || replacing } : { query: "", replacement: "", matchCase: false, wholeCell: false, replacing }));
     findRef.current?.focus();
     findRef.current?.select();
@@ -931,6 +940,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setWidthPanel(null);
     setColorPanel(null);
     setNotePanel(null);
+    setCondOpen(false);
     setLinkPanel({ draft: book.sheets[sheet]!.styles?.[b.top]?.[b.left]?.link ?? "", invalid: false });
   };
   const closeLink = () => {
@@ -962,11 +972,24 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setWidthPanel(null);
     setColorPanel(null);
     setLinkPanel(null);
+    setCondOpen(false);
     setNotePanel({ draft: activeNote ?? "" });
   };
   const closeNote = () => {
     setNotePanel(null);
+    setCondOpen(false);
     focusGrid();
+  };
+  /** Opens the conditional formatting panel, closing the others. */
+  const openCond = () => {
+    commit();
+    setFinding(null);
+    setSorting(null);
+    setWidthPanel(null);
+    setColorPanel(null);
+    setLinkPanel(null);
+    setNotePanel(null);
+    setCondOpen(!condOpen);
   };
   /** Gives the active cell a note; none takes its note away. */
   const applyNote = (text: string) => {
@@ -2059,6 +2082,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <span className="hidden sm:inline">{ui.link}</span>
             <span className="sr-only sm:hidden">{ui.link}</span>
           </button>
+          <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openCond} title={ui.cfTitle} aria-expanded={condOpen} data-testid="sheet-cf-open">
+            <Highlighter size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">{ui.cfOpen}</span>
+            <span className="sr-only sm:hidden">{ui.cfOpen}</span>
+          </button>
           <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openNote} title={`${ui.cellNote} (Shift+F2)`} aria-expanded={notePanel !== null} data-testid="sheet-note-open">
             <StickyNote size={16} aria-hidden="true" />
             <span className="hidden sm:inline">{ui.cellNote}</span>
@@ -2278,6 +2306,19 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               <X size={16} aria-hidden="true" />
             </button>
           </div>
+        )}
+        {condOpen && (
+          <ConditionalPanel
+            key={sheet}
+            ui={ui}
+            rules={book.sheets[sheet]!.conditional}
+            selection={rangesText([b])}
+            onChange={(rules) => apply((bk) => setRules(bk, sheet, rules))}
+            onClose={() => {
+              setCondOpen(false);
+              focusGrid();
+            }}
+          />
         )}
         {notePanel && (
           <div

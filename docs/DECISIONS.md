@@ -3869,3 +3869,12 @@ The editor dropped a workbook's conditional formatting without saying so. It now
   show their own formatting, so a damaged file can't hold the page.
 - Not yet: adding or changing rules, and rules in ODS and XLS files. The page says so when saving in those formats.
 - Checked with rule XML as the standard describes it and by reading files back; not opened in Excel.
+
+## D-205 — Adding and changing conditional formatting (2026-12-29)
+A panel ("Rules") lists the sheet's rules and adds, changes and removes them, each as a step of undo.
+
+- **Offered** (`tools/office/sheet/cond-edit.ts`): comparisons, text, duplicates, highest and lowest, average, empty cells,
+  formulas, colour scales and data bars, with a short list of looks. A rule from a file keeps its own look unless another is chosen.
+- **New rules come first**, as in Excel. The order can't be changed otherwise; rules the panel has no fields for (icon
+  sets, dates, percentages) can only be removed.
+- Values typed are numbers, dates or text, or formulas; formulas that can't be read are refused, since they would break the file.
