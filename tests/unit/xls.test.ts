@@ -108,6 +108,7 @@ describe("XLS writing and reading", () => {
     expect(book.sheets[0]!.rows[2999]).toEqual(["item 2998 " + "x".repeat(2998 % 40), "\u00fc2998"]);
   });
 
+  // About 5 seconds on its own; given two minutes, as it can take over 30 seconds on a busy machine.
   it("writes files past 7 MB (extra DIFAT sectors) that read back", () => {
     const rows = Array.from({ length: 40_000 }, (_, r) => Array.from({ length: 12 }, (_, c) => String(r * 12 + c)));
     const file = writeXls([{ name: "Numbers", rows }], { types: true, header: false });
@@ -115,7 +116,7 @@ describe("XLS writing and reading", () => {
     const back = readXls(file).sheets[0]!.rows;
     expect(back).toHaveLength(40_000);
     expect(back[39_999]![11]).toBe(String(39_999 * 12 + 11));
-  });
+  }, 120_000);
 
   it("reports and applies the XLS limits", () => {
     const rows = Array.from({ length: 65_540 }, (_, i) => (i === 0 ? Array.from({ length: 300 }, () => "a") : i === 1 ? ["y".repeat(40_000)] : []));
