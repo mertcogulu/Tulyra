@@ -1,11 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
+import { readDocx } from "../../tools/office/docx";
 import { assertNoFileUpload, downloadResult, recordRequests } from "./helpers";
 
 const PNG_HEX = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg==", "base64").toString("hex");
 const RTF = String.raw`{\rtf1\ansi\ansicpg1254\deff0{\fonttbl{\f0\fswiss\fcharset162 Arial;}}
 {\stylesheet{\s0 Normal;}{\s1\outlinelevel0 heading 1;}}{\info{\title Toplant\'fd}}
+{\header\pard Tutanak\par}{\footer\pard\qc {\field{\*\fldinst PAGE}{\fldrslt 1}}\par}
 \pard\s1 Toplant\'fd notlar\'fd\par
 \pard\s0 B\'fct\'e7e {\b onayland\'fd}. {\field{\*\fldinst HYPERLINK "https://example.com/"}{\fldrslt Ayr\'fdnt\'fdlar}}\par
 \trowd\cellx3000\cellx6000\pard\intbl Kalem\cell Tutar\cell\row
@@ -23,6 +25,7 @@ test.describe("RTF to DOCX", () => {
     expect(saved.name).toBe("notlar.docx");
     const files = unzipSync(new Uint8Array(await readFile(saved.path)));
     const doc = strFromU8(files["word/document.xml"]!);
+    expect(readDocx(new Uint8Array(await readFile(saved.path))).running).toEqual({ header: { left: "Tutanak" }, footer: { center: "{page}" } });
     expect(doc).toContain('<w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t xml:space="preserve">Toplantı notları</w:t></w:r>');
     expect(doc).toContain('<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">onaylandı</w:t></w:r>');
     expect(doc).toContain("<w:hyperlink");

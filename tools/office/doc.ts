@@ -9,6 +9,7 @@
 import { ToolError } from "@/lib/validation/errors";
 import { readCfb } from "./cfb";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
+import { joinLines, lineOf, pageField, rowLine, tidyRunning, type Part, type RunningLine, type RunningText } from "./running-text";
 import { tidyPage, twips, type PageSetup } from "./page-setup";
 
 /** A Word 6 or Word 95 file: the older binary format before Word 97, which this reader doesn't read. */
@@ -457,6 +458,7 @@ export function readDoc(data: Uint8Array): DocDocument {
   const cslw = u16(wd, lwAt - 2);
   need(wd, lwAt + cslw * 4 + 2);
   const ccpText = i32(wd, lwAt + 3 * 4);
+  const ccpFtn = i32(wd, lwAt + 4 * 4);
   const pairsAt = lwAt + cslw * 4 + 2;
   const pairCount = u16(wd, pairsAt - 2);
   const pair = (k: number): [number, number] => {
@@ -622,6 +624,7 @@ export function readDoc(data: Uint8Array): DocDocument {
   // gives none: Letter, 1.25-inch margins left and right, 1 inch top and bottom).
   const sectionStarts = new Map<number, boolean>();
   let page: PageSetup | undefined;
+  let skipFirst = false;
   const [fcSed, lcbSed] = pair(6);
   if (lcbSed >= 20 && fcSed + lcbSed <= table.length) {
     const count = Math.floor((lcbSed - 4) / 16);
@@ -633,6 +636,7 @@ export function readDoc(data: Uint8Array): DocDocument {
         const g = wd.subarray(fcSepx + 2, Math.min(wd.length, fcSepx + 2 + u16(wd, fcSepx)));
         eachSprm(g, (sprm, at) => {
           if (sprm === 0x3009) bkc = g[at] ?? 2;
+          else if (sprm === 0x300a && k === 0) skipFirst = g[at] !== 0;
           else if (sprm === 0xb01f) sep.xaPage = u16(g, at);
           else if (sprm === 0xb020) sep.yaPage = u16(g, at);
           else if (sprm === 0xb021) sep.dxaLeft = u16(g, at);
@@ -854,6 +858,105 @@ export function readDoc(data: Uint8Array): DocDocument {
   if (runs.length) endParagraph(-1, 0x0d, null);
   while (stack.length) closeTable();
 
+  // The first section's header and footer. They are stories of the header document, which follows the
+  // text and the footnotes: six separators of notes, then for each section the even pages' header, the
+  // odd (ordinary) pages', the two footers likewise, and the first page's own.
+  const [fcHdd, lcbHdd] = pair(11);
+  const story = (k: number): RunningLine | undefined => {
+    if ((k + 2) * 4 > lcbHdd || fcHdd + lcbHdd > table.length) return undefined;
+    const first = ccpText + ccpFtn;
+    return storyLine(first + i32(table, fcHdd + k * 4), first + i32(table, fcHdd + k * 4 + 4));
+  };
+  /** Tab stops a paragraph's properties add and take away (sprmPChgTabsPapx and sprmPChgTabs). */
+  const addTabs = (stops: Map<number, Part>, g: Uint8Array) =>
+    eachSprm(g, (sprm, at, len) => {
+      if (sprm !== 0xc60d && sprm !== 0xc615) return;
+      let i = at + 1;
+      const gone = g[i++] ?? 0;
+      for (let k = 0; k < gone; k++) stops.delete(i16(g, i + k * 2));
+      i += gone * (sprm === 0xc615 ? 4 : 2);
+      const added = g[i++] ?? 0;
+      if (i + added * 3 > at + len) return;
+      for (let k = 0; k < added; k++) {
+        const jc = g[i + added * 2 + k]! & 7;
+        if (jc !== 4) stops.set(i16(g, i + k * 2), jc === 1 ? "center" : jc === 2 ? "right" : "left");
+      }
+    });
+  const styleTabs = (stops: Map<number, Part>, istd: number, depth = 0) => {
+    const s = styles[istd];
+    if (!s || depth > 10) return;
+    if (s.base < 0xffe && s.base !== istd) styleTabs(stops, s.base, depth + 1);
+    if (s.papx) addTabs(stops, s.papx);
+  };
+  const storyLine = (from: number, to: number): RunningLine => {
+    const lines: RunningLine[] = [];
+    let cells: RunningLine[] = [];
+    let cellLines: RunningLine[] = [];
+    let text = "";
+    const open: { code: string; result: boolean; page: boolean }[] = [];
+    for (const piece of pieces) {
+      const width = piece.compressed ? 1 : 2;
+      for (let c = Math.max(from, piece.cp); c < Math.min(to, piece.cpEnd); c++) {
+        const at = piece.fc + (c - piece.cp) * width;
+        need(wd, at + width);
+        const code = piece.compressed ? wd[at] : u16(wd, at);
+        if (code === 0x0d || code === 0x07) {
+          const papx = find(papxs, at);
+          const props: ParaProps = { ...stylePara(papx?.istd ?? 0) };
+          const stops = new Map<number, Part>();
+          styleTabs(stops, papx?.istd ?? 0);
+          for (const g of [papx?.g, piece.prm])
+            if (g) {
+              applyPara(props, g);
+              addTabs(stops, g);
+            }
+          if (props.ttp) {
+            if (cells.length) lines.push(rowLine(cells));
+            cells = [];
+            cellLines = [];
+          } else {
+            const line = lineOf([{ text, align: props.jc === 1 ? "center" : props.jc === 2 ? "right" : undefined, stops: [...stops].map(([pos, kind]) => ({ at: pos, kind })) }]);
+            if (code === 0x07) {
+              cells.push(joinLines([...cellLines, line]));
+              cellLines = [];
+            } else if (props.inTable) cellLines.push(line);
+            else lines.push(line);
+          }
+          text = "";
+          continue;
+        }
+        const field = open[open.length - 1];
+        if (code === 0x13) open.push({ code: "", result: false, page: false });
+        else if (code === 0x14 || code === 0x15) {
+          if (field && !field.result) {
+            // A page number's result gives way to what it stands for.
+            const token = pageField(field.code);
+            field.result = true;
+            if (token && !open.some((f) => !f.result || f.page)) text += token;
+            field.page = token !== null;
+          }
+          if (code === 0x15) open.pop();
+        } else if (field && !field.result) field.code += String.fromCharCode(code!);
+        else if (!open.some((f) => !f.result || f.page)) {
+          let out = false;
+          const scan = (g: Uint8Array) =>
+            eachSprm(g, (sprm, k) => {
+              if (sprm === 0x0800 || sprm === 0x0802 || sprm === 0x083c) out = g[k] !== 0;
+            });
+          const chpx = find(chpxs, at);
+          if (chpx) scan(chpx.g);
+          if (out) continue;
+          if (code === 0x09) text += "\t";
+          else if (code === 0x0b) text += " ";
+          else if (code === 0x1e) text += "\u2011";
+          else if (code! >= 0x20) text += piece.compressed ? CP1252[code!] : String.fromCharCode(code!);
+        }
+      }
+    }
+    return joinLines(lines);
+  };
+  const running: RunningText | undefined = tidyRunning({ header: story(7), footer: story(9), skipFirst });
+
   return {
     title: summaryTitle(cfb.read("\u0005SummaryInformation")),
     blocks: body,
@@ -862,6 +965,7 @@ export function readDoc(data: Uint8Array): DocDocument {
     skippedImages,
     info: { skippedImages, nFib },
     ...(page ? { page } : {}),
+    ...(running ? { running } : {}),
   };
 }
 

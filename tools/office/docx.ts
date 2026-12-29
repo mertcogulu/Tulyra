@@ -10,7 +10,7 @@
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
 import { tidyPage, twips, type PageSetup } from "./page-setup";
-import { joinLines, lineOf, rowLine, tidyRunning, type Part, type RunningLine, type RunningText, type TabStop } from "./running-text";
+import { joinLines, lineOf, pageField, rowLine, tidyRunning, type Part, type RunningLine, type RunningText, type TabStop } from "./running-text";
 import { hexColor, WORD_HIGHLIGHT } from "./text-color";
 import { rFontsFamily } from "./text-font";
 import { halfPoints, liftBody, liftBodySize } from "./text-size";
@@ -462,10 +462,6 @@ function docxRunning(sect: XNode, styles: Map<string, XNode>, part: (relId: stri
     addStops(pPr, stops);
     return (pPr && find(pPr, "w:jc")?.attrs["w:val"]) ?? base;
   };
-  const fieldText = (instr: string) => {
-    const name = /^\s*([A-Z]+)/i.exec(instr)?.[1]?.toUpperCase();
-    return name === "PAGE" ? "{page}" : name === "NUMPAGES" || name === "SECTIONPAGES" ? "{pages}" : null;
-  };
   const textOf = (p: XNode): string => {
     let out = "";
     // Fields being read: their code, then their result, which a page number's stands in for.
@@ -483,7 +479,7 @@ function docxRunning(sect: XNode, styles: Map<string, XNode>, part: (relId: stri
               if (type === "begin") fields.push({ instr: "", result: false, hide: false });
               else if (f && (type === "separate" || type === "end")) {
                 if (!f.result) {
-                  const token = fieldText(f.instr);
+                  const token = pageField(f.instr);
                   f.result = true;
                   if (token) {
                     if (!hidden()) out += token;
@@ -503,7 +499,7 @@ function docxRunning(sect: XNode, styles: Map<string, XNode>, part: (relId: stri
             else if (r.name === "w:pgNum") out += "{page}";
           }
         } else if (c.name === "w:fldSimple") {
-          const token = fieldText(c.attrs["w:instr"] ?? "");
+          const token = pageField(c.attrs["w:instr"] ?? "");
           if (!token) walk(c);
           else if (!hidden()) out += token;
         } else if (c.name === "w:sdt") walk(find(c, "w:sdtContent") ?? c);

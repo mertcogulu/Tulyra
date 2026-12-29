@@ -3680,7 +3680,7 @@ The document editor has a header and a footer, each one line with a left, a cent
   number fields are recognised, other fields keep the result in the file, and tabs go where the
   paragraph's or its style's tab stops send them; a table's two or three cells go to the ends and the
   middle. Several paragraphs become one line. Pictures, formatting, a first page's own text and separate
-  even pages are not kept. DOC and RTF headers are still not read.
+  even pages are not kept. DOC and RTF headers followed in D-193.
 - **Written** as Word and LibreOffice do: a header part with centre and right tab stops and PAGE and
   NUMPAGES fields, `titlePg` for a first page without them; in ODF, inside the margin's room so the text
   starts where it did, with ODF 1.3's empty `header-first`. An ODT's margins now count the room its
@@ -3705,3 +3705,16 @@ so they move with sorting and with inserted and deleted rows and columns, withou
   or Shift+F2 (Excel's key) opens a panel to write, change or remove it. Clearing a cell's formatting
   keeps its note, as Excel does. Notes are not printed.
 - The files are checked by reading them back and by their XML, not in Excel or LibreOffice.
+
+## D-193 — Headers and footers of DOC and RTF files (2026-12-29)
+The document editor and the converters now take the header and footer of Word 97–2003 and RTF files too,
+in the form of D-191: the first section's, as text with page numbers, by tab stops, alignment and table
+cells, without pictures and formatting.
+
+- **DOC:** from the header document (`PlcfHdd`), whose stories come six at a time per section after six
+  for note separators; the ordinary (odd) pages' two are read. `sprmSFTitlePage` leaves out the first page.
+- **RTF:** `\header` and `\footer`, or `\headerr` and `\footerr` where left and right pages differ;
+  `\chpgn` and PAGE and NUMPAGES fields; `\titlepg` leaves out the first page.
+- Separate left-hand (even) pages and a first page's own text are left out, as in D-191.
+- Checked with files built by the tests from the published formats, not with files from Word itself.
+- The RTF and DOC converters' texts no longer say that the paper size, margins, headers and footers are lost.

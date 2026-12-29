@@ -4,19 +4,20 @@
  * super/subscript, text sizes, monospace fonts, HYPERLINK fields, Word list tables and old
  * \pn bullets, tables (with horizontal merges) and PNG/JPEG pictures. Text is
  * decoded with the document code page or the font's charset; \u escapes give
- * Unicode. Headers, footers, footnotes, comments and other destinations are
- * skipped. Own code.
+ * Unicode. The first section's header and footer are read as text (running-text.ts);
+ * footnotes, comments and other destinations are skipped. Own code.
  */
 import { ToolError } from "@/lib/validation/errors";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
 import { tidyPage, twips } from "./page-setup";
 import { tidyFont } from "./text-font";
+import { joinLines, lineOf, pageField, rowLine, tidyRunning, type Part, type TabStop, type RunningLine } from "./running-text";
 import { halfPoints, liftBody, liftBodySize } from "./text-size";
 
 type Format = Omit<Run, "text" | "image">;
 
 interface State {
-  dest: "text" | "skip" | "fonttbl" | "stylesheet" | "info" | "title" | "pict" | "fldinst" | "list" | "listlevel" | "listoverride" | "pn";
+  dest: "text" | "skip" | "fonttbl" | "stylesheet" | "info" | "title" | "pict" | "fldinst" | "list" | "listlevel" | "listoverride" | "pn" | "running";
   b: boolean;
   i: boolean;
   ul: boolean;
@@ -29,6 +30,8 @@ interface State {
   uc: number;
   href?: string;
   field?: { inst: string };
+  /** Inside a header or footer, its fields included. */
+  hf?: boolean;
   // Paragraph properties (RTF keeps them in groups too).
   align?: Paragraph["align"];
   style: number;
@@ -68,6 +71,9 @@ function decoderFor(label: string): TextDecoder {
   }
 }
 
+/** The headers and footers read: those of all pages, or of right-hand pages where left ones have their own. */
+const RUNNING: Record<string, "header" | "footer"> = { header: "header", headerr: "header", footer: "footer", footerr: "footer" };
+const TAB_KINDS: Record<string, Part> = { tqc: "center", tqr: "right" };
 /** Destinations whose content is not document text. */
 const SKIP = new Set([
   "colortbl", "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "footnote", "annotation", "atnid", "atnauthor", "atrfstart", "atrfend",
@@ -168,6 +174,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
       case "title":
         title += text;
         return;
+      case "running":
+        line.text += text;
+        return;
       case "fldinst":
         if (st.field) st.field.inst += text;
         return;
@@ -218,6 +227,60 @@ export function readRtf(data: Uint8Array): DocxDocument {
   const pageDoc: Record<string, number> = {};
   const pageSect: Record<string, number> = {};
   let firstSection = true;
+  // The first section's header and footer: their lines, and the one being read.
+  const running: Record<"header" | "footer", RunningLine[]> = { header: [], footer: [] };
+  let line = { text: "", stops: [] as TabStop[], kind: "left" as Part, cells: [] as RunningLine[], cell: [] as RunningLine[], into: "header" as "header" | "footer" };
+  let skipFirst = false;
+  const endLine = (end: "par" | "cell" | "row" = "par") => {
+    flushBytes();
+    const read = lineOf([{ text: line.text, align: st.align, stops: line.stops }]);
+    line.text = "";
+    if (end === "par" && !st.intbl) running[line.into].push(read);
+    else line.cell.push(read);
+    if (end === "cell") {
+      line.cells.push(joinLines(line.cell));
+      line.cell = [];
+    } else if (end === "row") {
+      if (line.cells.length) running[line.into].push(rowLine(line.cells));
+      line.cells = [];
+      line.cell = [];
+    }
+  };
+  /** Control words inside a header or footer; false for those that work as in the text. */
+  const runningControl = (word: string, param: number | null): boolean => {
+    if (word === "f" || word === "uc") return false;
+    if (word === "par" || word === "line" || word === "sect") endLine();
+    else if (word === "cell" || word === "nestcell") endLine("cell");
+    else if (word === "row" || word === "nestrow") endLine("row");
+    else if (word === "tab") {
+      flushBytes();
+      addText("\t");
+    } else if (word === "chpgn") {
+      flushBytes();
+      addText("{page}");
+    } else if (word === "pard") {
+      flushBytes();
+      line.stops = [];
+      line.kind = "left";
+      st.align = undefined;
+      st.intbl = false;
+    } else if (word === "plain") {
+      flushBytes();
+      st.font = defaultFont;
+    } else if (word === "intbl") st.intbl = true;
+    else if (word === "qc") st.align = "center";
+    else if (word === "qr") st.align = "right";
+    else if (word === "ql" || word === "qj") st.align = undefined;
+    else if (TAB_KINDS[word]) line.kind = TAB_KINDS[word]!;
+    else if (word === "tx") {
+      line.stops.push({ at: param ?? 0, kind: line.kind });
+      line.kind = "left";
+    } else if (SYMBOLS[word]) {
+      flushBytes();
+      addText(SYMBOLS[word]!);
+    }
+    return true;
+  };
   const place = (b: Block, before = false) => {
     if (breakPending || sectionBreak || (before && blocks.length)) b.pageBreak = true;
     breakPending = false;
@@ -308,6 +371,16 @@ export function readRtf(data: Uint8Array): DocxDocument {
         st.dest = "fldinst";
         return;
       case "fldrslt": {
+        if (st.hf) {
+          // In a header or footer, a page number's result gives way to what it stands for.
+          const token = pageField(st.field?.inst ?? "");
+          st.dest = "running";
+          if (token) {
+            addText(token);
+            st.dest = "skip";
+          }
+          return;
+        }
         const m = /HYPERLINK\s+(?:\\l\s+)?"([^"]*)"/i.exec(st.field?.inst ?? "") ?? /HYPERLINK\s+(\S+)/i.exec(st.field?.inst ?? "");
         const href = m?.[1]?.trim();
         st.href = href && /^(https?:|mailto:)/i.test(href) ? href : undefined;
@@ -340,10 +413,21 @@ export function readRtf(data: Uint8Array): DocxDocument {
         return;
       default:
     }
+    if (RUNNING[word] && firstSection && st.dest === "text") {
+      flushBytes();
+      st.dest = "running";
+      st.hf = true;
+      st.align = undefined;
+      st.intbl = false;
+      line = { text: "", stops: [], kind: "left", cells: [], cell: [], into: RUNNING[word]! };
+      running[line.into] = [];
+      return;
+    }
     if (SKIP.has(word) || (star && !["fldinst", "shppict", "listtable", "listoverridetable"].includes(word)) || st.dest === "info") {
       st.dest = "skip";
       return;
     }
+    if (st.dest === "running" && runningControl(word, param)) return;
     // Table definitions.
     switch (word) {
       case "trowd":
@@ -435,6 +519,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
         return;
       case "lndscpsxn":
         if (firstSection) pageSect.landscape = 1;
+        return;
+      case "titlepg":
+        if (firstSection) skipFirst = true;
         return;
       case "sbknone":
       case "sbkcol":
@@ -584,7 +671,10 @@ export function readRtf(data: Uint8Array): DocxDocument {
       const parent = stack.pop();
       depthGuard--;
       // Complete the destination this group held.
-      if (closing.dest === "fonttbl") completeFont();
+      if (closing.dest === "running" && parent?.dest !== "running") {
+        if (line.text) endLine();
+        if (line.cells.length) running[line.into].push(rowLine(line.cells));
+      } else if (closing.dest === "fonttbl") completeFont();
       else if (closing.dest === "stylesheet" && (styleEntry.name || styleEntry.id > 0)) completeStyle();
       else if (closing.dest === "pn" && parent && parent.dest !== "pn") parent.pnBullet = closing.pnBullet;
       else if (closing.dest === "pict" && parent?.dest !== "pict") {
@@ -653,7 +743,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
           continue;
         }
         const v = parseInt(hex, 16);
-        if (!Number.isNaN(v) && (st.dest === "text" || st.dest === "fonttbl" || st.dest === "stylesheet" || st.dest === "title" || st.dest === "fldinst")) pending.push(v);
+        if (!Number.isNaN(v) && (st.dest === "text" || st.dest === "fonttbl" || st.dest === "stylesheet" || st.dest === "title" || st.dest === "running" || st.dest === "fldinst")) pending.push(v);
         continue;
       }
       if (skipChars > 0) {
@@ -669,7 +759,10 @@ export function readRtf(data: Uint8Array): DocxDocument {
       if (next === 0x5c || next === 0x7b || next === 0x7d) addText(String.fromCharCode(next));
       else if (next === 0x7e) addText("\u00a0");
       else if (next === 0x5f) addText("\u2011");
-      else if (next === 0x0a || next === 0x0d) endPar();
+      else if (next === 0x0a || next === 0x0d) {
+        if (st.dest === "running") endLine();
+        else endPar();
+      }
       // \- (optional hyphen) and others add nothing.
       continue;
     }
@@ -720,5 +813,6 @@ export function readRtf(data: Uint8Array): DocxDocument {
     if (v.landscape && width !== undefined && height !== undefined && width < height) [width, height] = [height, width];
     page = tidyPage({ width, height, top: twips(v.margt), right: twips(v.margr), bottom: twips(v.margb), left: twips(v.margl) });
   }
-  return { title: title.trim(), blocks, media: mediaList, read: (path) => media.get(path) ?? null, skippedImages, ...(size ? { size } : {}), ...(font ? { font } : {}), ...(page ? { page } : {}) };
+  const headers = tidyRunning({ header: joinLines(running.header), footer: joinLines(running.footer), skipFirst });
+  return { title: title.trim(), blocks, media: mediaList, read: (path) => media.get(path) ?? null, skippedImages, ...(size ? { size } : {}), ...(font ? { font } : {}), ...(page ? { page } : {}), ...(headers ? { running: headers } : {}) };
 }
