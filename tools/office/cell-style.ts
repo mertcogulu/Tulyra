@@ -1,6 +1,7 @@
 /**
  * Cell formatting kept by the spreadsheet readers, writers and editor (unit-tested): bold, italic,
- * underline, strikethrough, text colour, fill, horizontal alignment, number format and borders.
+ * underline, strikethrough, text colour, fill, horizontal and vertical alignment, wrapped text,
+ * number format and borders.
  * Colours are six uppercase hex digits ("C00000"); a missing key means the default (automatic
  * colour, no fill, alignment by the value's type, no border).
  */
@@ -14,6 +15,10 @@ export interface CellStyle {
   color?: string;
   fill?: string;
   align?: "left" | "center" | "right";
+  /** Vertical alignment; none for the bottom, as in Excel. */
+  valign?: "top" | "middle";
+  /** Text wrapped onto lines within the cell's width. */
+  wrap?: true;
   /** An Excel number format code ("#,##0.00", "0%"); none for General. See num-format.ts. */
   numFmt?: string;
   /** Each edge's line: an Excel line style with an optional colour ("thin", "medium 1F4E79"). See cell-border.ts. */
@@ -25,7 +30,7 @@ export interface CellStyle {
 /** Styles of a sheet's cells by row and column; rows may be shorter (or missing) where cells have none. */
 export type StyleGrid = (CellStyle | undefined)[][];
 
-const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES] as const;
+const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap"] as const;
 
 /** The style without unset keys, or undefined when nothing is set. */
 export function tidyStyle(s: CellStyle | undefined): CellStyle | undefined {
@@ -38,6 +43,8 @@ export function tidyStyle(s: CellStyle | undefined): CellStyle | undefined {
   if (s.color) out.color = s.color;
   if (s.fill) out.fill = s.fill;
   if (s.align) out.align = s.align;
+  if (s.valign === "top" || s.valign === "middle") out.valign = s.valign;
+  if (s.wrap) out.wrap = true;
   if (s.numFmt && !/^general$/i.test(s.numFmt)) out.numFmt = s.numFmt;
   for (const e of EDGES) {
     const line = tidyBorder(s[e]);

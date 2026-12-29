@@ -28,6 +28,34 @@ export function lengthToHeight(length: string | undefined): number | null {
   return pt > 0 ? roundHeight(pt) : null;
 }
 
+/**
+ * How many lines text takes wrapped within `width` pixels, `measure` giving a string's width: lines
+ * break at spaces, a word wider than the cell breaks where it must, and line breaks in the text stay.
+ */
+export function wrappedLines(text: string, width: number, measure: (s: string) => number): number {
+  let lines = 0;
+  for (const paragraph of text.split("\n")) {
+    let line = "";
+    lines++;
+    for (const word of paragraph.split(/(?<= )/)) {
+      if (measure(line + word.trimEnd()) <= width || !line) {
+        line += word;
+      } else {
+        lines++;
+        line = word;
+      }
+      // A word wider than the cell on a line of its own breaks across lines.
+      while (measure(line.trimEnd()) > width && line.length > 1) {
+        let fit = 1;
+        while (fit < line.length && measure(line.slice(0, fit + 1)) <= width) fit++;
+        line = line.slice(fit);
+        lines++;
+      }
+    }
+  }
+  return lines;
+}
+
 /** A height as an OpenDocument length in inches. */
 export const heightToLength = (h: number) => `${(h / 72).toFixed(4)}in`;
 

@@ -373,6 +373,7 @@ test.describe("Spreadsheet editor", () => {
     // Dragging changes only the column dragged, whatever is selected.
     await page.getByTestId("sheet-grid").evaluate((el) => el.scrollTo({ left: 0 }));
     await expect(page.locator('[data-col="A"]')).toBeInViewport();
+    await page.getByTestId("sheet-resize-B").scrollIntoViewIfNeeded();
     const b = (await page.getByTestId("sheet-resize-B").boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await page.mouse.down();
@@ -438,6 +439,60 @@ test.describe("Spreadsheet editor", () => {
     // Double-clicking the edge puts back the editor's own height.
     await page.getByTestId("sheet-row-resize-3").dblclick();
     expect(await height("A3")).toBe(28);
+  });
+
+  test("wraps text and aligns it vertically, growing rows to fit, and keeps it in XLSX and ODS", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await clickCell(page, "A1");
+    await page.keyboard.type("A long note that wraps onto several lines in its cell");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("Top");
+    await page.keyboard.press("Enter");
+    const height = async (name: string) => Math.round((await cell(page, name).boundingBox())!.height);
+    expect(await height("A1")).toBe(28);
+
+    // Wrapping the text grows its row, in one step of undo.
+    await clickCell(page, "A1");
+    await page.getByTestId("sheet-wrap").click();
+    await expect(page.getByTestId("sheet-wrap")).toHaveAttribute("aria-pressed", "true");
+    await expect(cell(page, "A1")).toHaveCSS("white-space", "pre-wrap");
+    const grown = await height("A1");
+    expect(grown).toBeGreaterThanOrEqual(68);
+    expect((grown - 8) % 20).toBe(0);
+    await page.getByTestId("sheet-undo").click();
+    expect(await height("A1")).toBe(28);
+    await expect(page.getByTestId("sheet-wrap")).toHaveAttribute("aria-pressed", "false");
+    await page.getByTestId("sheet-redo").click();
+    expect(await height("A1")).toBe(grown);
+
+    // Text at the top of the taller row; bottom is the default.
+    await clickCell(page, "B1");
+    await expect(page.getByTestId("sheet-valign-bottom")).toHaveAttribute("aria-pressed", "true");
+    await expect(cell(page, "B1")).toHaveCSS("padding-top", `${grown - 28}px`);
+    await page.getByTestId("sheet-valign-top").click();
+    await expect(page.getByTestId("sheet-valign-top")).toHaveAttribute("aria-pressed", "true");
+    await expect(cell(page, "B1")).toHaveCSS("padding-top", "0px");
+
+    // A row dragged taller fits its wrapped text again with a double-click.
+    await page.getByTestId("sheet-row-resize-1").scrollIntoViewIfNeeded();
+    const handle = (await page.getByTestId("sheet-row-resize-1").boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 + 30, { steps: 3 });
+    await page.mouse.up();
+    expect(await height("A1")).toBe(grown + 30);
+    await page.getByTestId("sheet-row-resize-1").dblclick();
+    expect(await height("A1")).toBe(grown);
+
+    let { path } = await downloadResult(page, "spreadsheet.xlsx");
+    let saved = readXlsx(new Uint8Array(readFileSync(path)), { styles: true, heights: true }).sheets[0]!;
+    expect(saved.styles?.[0]).toEqual([{ wrap: true }, { valign: "top" }]);
+    expect(saved.heights).toEqual([grown * 0.75]);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    ({ path } = await downloadResult(page, "spreadsheet.ods"));
+    saved = readOds(new Uint8Array(readFileSync(path)), { styles: true, heights: true }).sheets[0]!;
+    expect(saved.styles?.[0]).toEqual([{ wrap: true }, { valign: "top" }]);
+    expect(saved.heights).toEqual([grown * 0.75]);
   });
 
   test("formats cells: bold, italic and the rest from buttons and keys, colours, fills and alignment, kept in XLSX and ODS", async ({ page }) => {
