@@ -6,10 +6,11 @@
  * and times as ISO text when their number format shows a date, TRUE/FALSE and error codes as
  * written. Formulas give their last calculated values (the stored result), and with `formulas` their text too.
  */
-import { INDEXED_COLORS, tidyStyle, tidyStyles, withLink, withNotes, type StyleGrid } from "./cell-style";
+import { INDEXED_COLORS, linkLook, tidyLink, tidyStyle, tidyStyles, withLink, withNotes, type StyleGrid } from "./cell-style";
 import { roundWidth, tidyWidths } from "./col-width";
 import { ordered, tidyMerges, type MergedRange } from "./merges";
 import { fileRowHeight } from "./row-height";
+import { linkRecord, pack, xlsFormats } from "./xls-write";
 import { readLink, readPalette, xlsLooks, XlsNotes } from "./xls-style";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
 import { sharedAt, tokensAt, XLS_ERRORS, xlsFormulas, type XlsLinks, type XlsTokens } from "./xls-formula";
@@ -501,6 +502,8 @@ export interface WriteXlsOptions {
   types: boolean;
   /** Bold, frozen first row. */
   header: boolean;
+  /** Also write the sheets' formatting: looks, number formats, links, merged cells, sizes, hidden lines and frozen panes (not notes). */
+  styles?: boolean;
 }
 
 export interface XlsLimits {
@@ -609,7 +612,8 @@ const XF_BOLD = 19;
 /** Writes the sheets as an Excel 97–2003 workbook (BIFF8 in a compound file). */
 export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   const used = new Set<string>();
-  const sheets = (input.length ? input : [{ name: "Sheet1", rows: [] }]).map((s) => ({ name: sheetName(s.name, used), rows: s.rows.slice(0, XLS_MAX_ROWS).map((r) => r.slice(0, XLS_MAX_COLS)) }));
+  const sheets = (input.length ? input : [{ name: "Sheet1", rows: [] }]).map((s) => ({ name: sheetName(s.name, used), rows: s.rows.slice(0, XLS_MAX_ROWS).map((r) => r.slice(0, XLS_MAX_COLS)), from: s }));
+  const formats = xlsFormats(XF_BOLD + 1, 6, 166);
   const strings: string[] = [];
   const index = new Map<string, number>();
   let total = 0;
@@ -627,25 +631,54 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   const bodies = sheets.map((sheet, si) => {
     const b = new Out();
     b.record(0x0809, fields([["u16", 0x0600], ["u16", 0x0010], ["u16", 0x0dbb], ["u16", 0x07cc], ["u32", 0], ["u32", 6]]));
-    const width = sheet.rows.reduce((w, r) => Math.max(w, r.length), 0);
-    b.record(0x0200, fields([["u32", 0], ["u32", sheet.rows.length], ["u16", 0], ["u16", width], ["u16", 0]]));
-    sheet.rows.forEach((row, r) => {
-      row.forEach((raw, c) => {
+    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze } = o.styles ? sheet.from : ({} as Partial<Sheet>);
+    const width = Math.min(XLS_MAX_COLS, styles.reduce((w, r) => Math.max(w, r.length), sheet.rows.reduce((w, r) => Math.max(w, r.length), 0)));
+    const length = Math.min(XLS_MAX_ROWS, Math.max(sheet.rows.length, styles.length));
+    const [noRows, noCols] = [new Set(hiddenRows), new Set(hiddenCols)];
+    for (let c = 0; c < Math.min(XLS_MAX_COLS, Math.max(widths.length, (hiddenCols.at(-1) ?? -1) + 1)); c++)
+      if (widths[c] || noCols.has(c)) b.record(0x007d, pack([2, c], [2, c], [2, Math.round((widths[c] || 8.43) * 256)], [2, 15], [2, noCols.has(c) ? 1 : 0], [2, 0]));
+    b.record(0x0200, fields([["u32", 0], ["u32", length], ["u16", 0], ["u16", width], ["u16", 0]]));
+    const lines = Math.min(XLS_MAX_ROWS, Math.max(length, heights.length, (hiddenRows.at(-1) ?? -1) + 1));
+    const links: Uint8Array[] = [];
+    for (let r = 0; r < lines; r++) {
+      // Rows with a height of their own or hidden come before the cells of their block of 32 rows.
+      if (r % 32 === 0)
+        for (let i = r; i < Math.min(lines, r + 32); i++)
+          if (heights[i] || noRows.has(i)) b.record(0x0208, pack([2, i], [2, 0], [2, width], [2, Math.round((heights[i] || 12.75) * 20)], [2, 0], [2, 0], [2, 0x0100 | (heights[i] ? 0x40 : 0) | (noRows.has(i) ? 0x20 : 0)], [2, 15]));
+      const row = sheet.rows[r] ?? [];
+      const looks = styles[r] ?? [];
+      for (let c = 0; c < Math.min(XLS_MAX_COLS, Math.max(row.length, looks.length)); c++) {
+        const raw = row[c] ?? "";
+        const link = tidyLink(looks[c]?.link);
+        if (link) links.push(linkRecord(r, c, link));
+        const look = linkLook(looks[c]);
+        /** The cell format for the look, or the plain one. */
+        const xf = (plain: number, format = 0) => (look ? (formats.add(look, format) ?? plain) : plain);
         const value = raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, MAX_TEXT);
-        if (value === "") return;
+        if (value === "") {
+          if (look) b.record(0x0201, fields([["u16", r], ["u16", c], ["u16", xf(15)]]));
+          continue;
+        }
         const head = o.header && r === 0;
         const typed = o.types && !head;
         const n = typed ? asNumber(value) : null;
         const date = n === null && typed ? isoToSerial(value) : null;
-        if (n !== null) b.record(0x0203, fields([["u16", r], ["u16", c], ["u16", 15], ["f64", n]]));
-        else if (date) b.record(0x0203, fields([["u16", r], ["u16", c], ["u16", XF_DATE[date.style]], ["f64", date.serial]]));
-        else if (typed && (value === "TRUE" || value === "FALSE")) b.record(0x0205, fields([["u16", r], ["u16", c], ["u16", 15], ["u8", value === "TRUE" ? 1 : 0], ["u8", 0]]));
-        else b.record(0x00fd, fields([["u16", r], ["u16", c], ["u16", head ? XF_BOLD : 15], ["u32", shared(value)]]));
-      });
-    });
-    const frozen = o.header && sheet.rows.length > 1;
+        if (n !== null) b.record(0x0203, fields([["u16", r], ["u16", c], ["u16", xf(15)], ["f64", n]]));
+        else if (date) b.record(0x0203, fields([["u16", r], ["u16", c], ["u16", xf(XF_DATE[date.style], { 2: 164, 3: 165, 4: 46 }[date.style])], ["f64", date.serial]]));
+        else if (typed && (value === "TRUE" || value === "FALSE")) b.record(0x0205, fields([["u16", r], ["u16", c], ["u16", xf(15)], ["u8", value === "TRUE" ? 1 : 0], ["u8", 0]]));
+        else b.record(0x00fd, fields([["u16", r], ["u16", c], ["u16", head ? XF_BOLD : xf(15)], ["u32", shared(value)]]));
+      }
+    }
+    const panes = freeze ?? (o.header && sheet.rows.length > 1 ? { rows: 1, cols: 0 } : null);
+    const frozen = !!panes;
     b.record(0x023e, fields([["u16", (si === 0 ? 0x0600 : 0) | 0x00b6 | (frozen ? 0x0108 : 0)], ["u16", 0], ["u16", 0], ["u16", 0x40], ["u16", 0], ["u16", 0], ["u16", 0], ["u32", 0]]));
-    if (frozen) b.record(0x0041, fields([["u16", 0], ["u16", 1], ["u16", 1], ["u16", 0], ["u8", 2], ["u8", 0]]));
+    if (panes) b.record(0x0041, fields([["u16", panes.cols], ["u16", panes.rows], ["u16", panes.rows], ["u16", panes.cols], ["u8", panes.rows && panes.cols ? 0 : panes.rows ? 2 : 1], ["u8", 0]]));
+    const joined = tidyMerges(merges, XLS_MAX_ROWS, XLS_MAX_COLS) ?? [];
+    for (let i = 0; i < joined.length; i += 1000) {
+      const part = joined.slice(i, i + 1000);
+      b.record(0x00e5, pack([2, part.length], ...part.flatMap((m): [2, number][] => [[2, m.top], [2, m.bottom], [2, m.left], [2, m.right]])));
+    }
+    for (const l of links) b.record(0x01b8, l);
     b.record(0x000a, new Uint8Array(0));
     return b.bytes();
   });
@@ -659,9 +692,12 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   // Font index 4 doesn't exist in BIFF, so the fifth FONT record is index 5 (bold).
   for (let i = 0; i < 4; i++) g.record(0x0031, font(false));
   g.record(0x0031, font(true));
+  const extra = formats.records();
+  for (const f of extra.fonts) g.record(0x0031, f);
   // Elapsed times use the built-in format 46 ("[h]:mm:ss"), which every reader knows.
   const FORMATS: [number, string][] = [[164, "yyyy\\-mm\\-dd"], [165, "yyyy\\-mm\\-dd\\ hh:mm:ss"]];
   for (const [id, code] of FORMATS) g.record(0x041e, fields([["u16", id], xlString(code, 2)]));
+  for (const f of extra.formats) g.record(0x041e, f);
   g.record(0x00e0, XF_STYLE(0, 0x00));
   for (let i = 1; i < 15; i++) g.record(0x00e0, XF_STYLE(0, 0xf4));
   g.record(0x00e0, XF_CELL(0, 0, 0x00));
@@ -669,7 +705,9 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   g.record(0x00e0, XF_CELL(0, 165, 0x04));
   g.record(0x00e0, XF_CELL(0, 46, 0x04));
   g.record(0x00e0, XF_CELL(5, 0, 0x08));
+  for (const x of extra.cells) g.record(0x00e0, x);
   g.record(0x0293, fields([["u16", 0x8000], ["u8", 0], ["u8", 0xff]]));
+  if (extra.palette) g.record(0x0092, extra.palette);
   // BOUNDSHEET records point at the sheet substreams; their offsets are known once the globals are laid out.
   const boundAt: number[] = [];
   for (const s of sheets) {

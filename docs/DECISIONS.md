@@ -3834,3 +3834,14 @@ The spreadsheet editor shows old Excel files (.xls) with their formatting and ke
   sheet (65,536 × 256 cells) in all, and a larger file is refused; merged ranges are compared with their neighbours only.
 - **An older mistake corrected:** the text of a merged cell that crosses the edge of frozen panes was cut there, in every format.
 - Saving as XLS still writes values without formatting. Checked with records written by hand; not with files saved by Excel.
+
+## D-202 — Formatting in saved XLS files (2026-12-29)
+The spreadsheet editor's XLS files (Excel 97–2003) keep the formatting that D-201 reads, not only the values.
+
+- **Written** (`tools/office/xls-write.ts`, own code from the published MS-XLS format): fonts, fills, borders, alignment,
+  number formats, web links and links within the workbook, merged cells, sizes, hidden lines and frozen panes.
+- **Colours:** the format holds 56. The usual palette is kept, with colours it lacks in place of unused ones; past 56,
+  the nearest one is used. Past 3,900 different looks or 500 fonts, cells are written plain or with the usual font.
+- **Not written:** formulas (their results are) and notes. Both need records that Excel is strict about, and there is no
+  Excel here to try files in. The converters to XLS write values as before.
+- Checked by reading written files back; not opened in Excel or LibreOffice.

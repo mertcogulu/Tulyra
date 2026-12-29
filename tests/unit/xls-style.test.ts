@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { tidyMerges } from "../../tools/office/merges";
-import { readXls } from "../../tools/office/xls";
+import { readXls, writeXls } from "../../tools/office/xls";
 import { readLink, XlsNotes } from "../../tools/office/xls-style";
+import { makePalette } from "../../tools/office/xls-write";
 import { codes, w16, w32, xlsFile, xlsStyledFile } from "./xls-builder";
 
 describe("formatting of XLS files", () => {
@@ -49,5 +50,45 @@ describe("formatting of XLS files", () => {
     const rows = Array.from({ length: 60_000 }, (_, i) => ({ top: i, bottom: i, left: 0, right: 3 }));
     expect(tidyMerges([...rows, ...rows], 65_536, 256)).toEqual(rows);
     expect(performance.now() - start).toBeLessThan(4000);
+  });
+});
+
+describe("formatting written to XLS files", () => {
+  const save = { types: true, header: false, styles: true };
+  it("is read back as it was", () => {
+    const [sheet] = readXls(xlsStyledFile(), { styles: true }).sheets;
+    const back = readXls(writeXls([sheet!], save), { styles: true }).sheets[0]!;
+    // Notes aren't written.
+    const plain = sheet!.styles!.map((line) => line.map((st) => (st?.note ? { ...st, note: undefined } : st)));
+    expect(back).toEqual({ ...sheet, styles: plain });
+  });
+
+  it("keeps dates, own number formats, mail links and cells past the values", () => {
+    const styles = [
+      [{ numFmt: "d mmmm yyyy" }, { bold: true as const }, { numFmt: "#,##0.00 \u20ba" }, { link: "mailto:a@example.com" }],
+      [undefined, undefined, undefined, undefined, { fill: "ABCDEF" }],
+    ];
+    const rows = [["2024-03-01", "2024-03-01 10:30:00", "1234.5", "Mail"], ["14:30:00", "TRUE", "x", "", ""]];
+    const back = readXls(writeXls([{ name: "S", rows, styles }], save), { styles: true }).sheets[0]!;
+    expect(back.rows).toEqual([["2024-03-01", "2024-03-01 10:30:00", "1234.5", "Mail"], ["14:30:00", "TRUE", "x", ""]].map((r) => r));
+    expect(back.styles![0]).toEqual(styles[0]);
+  });
+
+  it("leaves files without it as they were", () => {
+    const sheet = { name: "S", rows: [["a", "1"]] };
+    expect(writeXls([{ ...sheet, styles: [[{ bold: true }]], widths: [30], merges: [{ top: 0, left: 0, bottom: 1, right: 1 }] }], { types: true, header: false })).toEqual(writeXls([sheet], { types: true, header: false }));
+    expect(writeXls([sheet], save)).toEqual(writeXls([sheet], { types: true, header: false }));
+  });
+
+  it("fits any number of colours and looks", () => {
+    const hex = (i: number) => (i * 4099 + 16).toString(16).padStart(6, "0").toUpperCase();
+    const { palette, index } = makePalette(["FF0000", "123456"]);
+    expect(palette[index("123456") - 8]).toBe("123456");
+    expect(palette[index("FF0000") - 8]).toBe("FF0000");
+    expect(makePalette(Array.from({ length: 300 }, (_, i) => hex(i))).palette).toHaveLength(56);
+    const rows = Array.from({ length: 5000 }, (_, r) => [String(r)]);
+    const back = readXls(writeXls([{ name: "S", rows, styles: rows.map((_, r) => [{ size: 5 + (r % 700) / 2, fill: hex(r % 900) }]) }], save), { styles: true }).sheets[0]!;
+    expect(back.rows).toEqual(rows);
+    expect(back.styles![0]![0]!.size).toBe(5);
   });
 });
