@@ -1670,6 +1670,19 @@ test.describe("Spreadsheet editor", () => {
     await page.getByTestId("sheet-filter-kind").selectOption("greaterThan");
     await page.getByTestId("sheet-filter-apply").click();
     await expect(page.getByTestId("sheet-filter-error")).toHaveText("Enter a value to compare with.");
+    // The highest so many; then back to a comparison.
+    await page.getByTestId("sheet-filter-kind").selectOption("topValues");
+    await expect(page.getByTestId("sheet-filter-count")).toHaveValue("10");
+    await page.getByTestId("sheet-filter-count").fill("0");
+    await page.getByTestId("sheet-filter-apply").click();
+    await expect(page.getByTestId("sheet-filter-error")).toContainText("from 1 to 500");
+    await page.getByTestId("sheet-filter-count").fill("1");
+    await page.getByTestId("sheet-filter-apply").click();
+    await expect(page.getByTestId("sheet-filter-status")).toContainText("2 of 4");
+    await page.getByTestId("sheet-filter-button-B").click();
+    await expect(page.getByTestId("sheet-filter-kind")).toHaveValue("topValues");
+    await page.getByTestId("sheet-filter-kind").selectOption("greaterThan");
+    await expect(page.getByTestId("sheet-filter-a")).toHaveValue("");
     await page.getByTestId("sheet-filter-a").fill("6");
     await page.getByTestId("sheet-filter-a").press("Enter");
     await expect(page.getByTestId("sheet-filter-status")).toContainText("3 of 4");

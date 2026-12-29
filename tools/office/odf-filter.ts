@@ -3,7 +3,7 @@
  * buttons, read into those of filter.ts and written from them. Own code.
  */
 import { parseSqref } from "./conditional";
-import type { FilterColumn, FilterTest, SheetFilter } from "./filter";
+import { topFilter, type FilterColumn, type FilterTest, type SheetFilter } from "./filter";
 import { formatNumber } from "./num-format";
 import { splitOutside } from "./odf-conditional";
 import { cellName } from "./sheet/formula";
@@ -48,6 +48,11 @@ function readCondition(n: XNode): Part | null {
   const value = n.attrs["table:value"] ?? "";
   const operator = n.attrs["table:operator"] ?? "";
   if (n.attrs["loext:data-type"]) return null;
+  const ranked = /^(top|bottom) (values|percent)$/.exec(operator);
+  if (ranked) {
+    const top = topFilter(Number(value), ranked[1] === "bottom", ranked[2] === "percent");
+    return top && { top };
+  }
   if (operator === "empty") return { blanks: true };
   if (operator === "!empty") return { tests: [{ operator: "notEqual", value: " " }] };
   if (operator === "=") {
@@ -108,7 +113,7 @@ function columnsOf(groups: Group[]): Map<number, Part> | null {
     const choices = [...found.values()];
     let part: Part | null = null;
     if (choices.length === 1) part = choices[0]!.length === 1 ? choices[0]![0]! : choices[0]!.length === 2 ? twoTests(choices[0]![0]!, choices[0]![1]!, true) : null;
-    else if (choices.some((c) => c.length > 1)) return null;
+    else if (choices.some((c) => c.length > 1 || c[0]!.top)) return null;
     else if (choices.every((c) => !c[0]!.tests)) {
       const values = choices.flatMap((c) => c[0]!.values ?? []);
       part = { ...(values.length ? { values } : {}), ...(choices.some((c) => c[0]!.blanks) ? { blanks: true } : {}) };
@@ -184,6 +189,11 @@ export function odfFilterXml(f: SheetFilter, sheet: Sheet, name: string, index: 
   let groups: string[][] | null = [[]];
   for (const c of f.columns) {
     const field = c.col - f.range.left;
+    if (c.top) {
+      const one = condition(field, `${c.top.bottom ? "bottom" : "top"} ${c.top.percent ? "percent" : "values"}`, String(c.top.count));
+      groups = groups.map((g) => [...g, one]);
+      continue;
+    }
     if (c.tests) {
       const tests = c.tests.map((t) => condition(field, ...testParts(t)));
       const together = c.both || tests.length < 2;

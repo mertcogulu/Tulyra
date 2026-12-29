@@ -1,10 +1,10 @@
 "use client";
 
-/** The spreadsheet editor's panel for one column of a filter: values to tick, or one or two comparisons. */
+/** The spreadsheet editor's panel for one column of a filter: values to tick, one or two comparisons, or the highest and lowest. */
 import { X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type { FilterColumn } from "../filter";
-import { draftColumn, FILTER_KINDS, filterDraft, MAX_ITEMS, type FilterDraft, type FilterItem, type FilterKind } from "./filter";
+import { draftColumn, FILTER_KINDS, filterDraft, isTop, MAX_ITEMS, TEST_KINDS, type FilterDraft, type FilterItem, type FilterKind } from "./filter";
 
 /** Most values listed at once; searching finds the others. */
 const LISTED = 300;
@@ -26,7 +26,7 @@ export interface FilterPanelProps {
 export function FilterPanel({ ui, columns, col, column, items, locale, onColumn, onApply, onRemove, onClose }: FilterPanelProps) {
   const [draft, setDraft] = useState<FilterDraft>(() => filterDraft(column, items));
   const [search, setSearch] = useState("");
-  const [problem, setProblem] = useState<"value" | "tick" | null>(null);
+  const [problem, setProblem] = useState<"value" | "tick" | "count" | null>(null);
   const firstRef = useRef<HTMLInputElement>(null);
   const change = (d: Partial<FilterDraft>) => {
     setDraft((x) => ({ ...x, ...d }));
@@ -45,9 +45,9 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
   };
   const apply = () => {
     const next = draftColumn(draft, col, items);
-    if (next === "value" || next === "tick") {
+    if (next === "value" || next === "tick" || next === "count") {
       setProblem(next);
-      if (next === "value") firstRef.current?.focus();
+      if (next !== "tick") firstRef.current?.focus();
       return;
     }
     onApply(next);
@@ -81,11 +81,21 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
           </label>
           <label className="flex max-w-full flex-col gap-1">
             <span>{ui.filterShow}</span>
-            <select className="input min-h-9 max-w-full" value={draft.kind} onChange={(e) => change({ kind: e.target.value as FilterKind })} data-testid="sheet-filter-kind">
+            <select className="input min-h-9 max-w-full" value={draft.kind} onChange={(e) => {
+                const kind = e.target.value as FilterKind;
+                // A count and a value to compare with aren't the same thing.
+                change({ kind, ...(isTop(kind) !== isTop(draft.kind) ? { a: isTop(kind) ? "10" : "", join: "" } : {}) });
+              }} data-testid="sheet-filter-kind">
               {kinds(FILTER_KINDS)}
             </select>
           </label>
-          {draft.kind !== "values" && (
+          {isTop(draft.kind) && (
+            <label className="flex max-w-full flex-col gap-1">
+              <span>{draft.kind.endsWith("Percent") ? ui.filterPercent : ui.filterCount}</span>
+              <input ref={firstRef} inputMode="numeric" className="input min-h-9 w-24" value={draft.a} onChange={(e) => change({ a: e.target.value })} {...bad} autoComplete="off" data-testid="sheet-filter-count" />
+            </label>
+          )}
+          {draft.kind !== "values" && !isTop(draft.kind) && (
             <>
               <label className="flex max-w-full flex-col gap-1">
                 <span>{ui.filterValue}</span>
@@ -102,7 +112,7 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
               {draft.join && (
                 <>
                   <select className="input min-h-9 w-auto max-w-full" aria-label={ui.filterSecond} value={draft.kind2} onChange={(e) => change({ kind2: e.target.value as FilterDraft["kind2"] })} data-testid="sheet-filter-kind2">
-                    {kinds(FILTER_KINDS.filter((k) => k !== "values"))}
+                    {kinds(TEST_KINDS)}
                   </select>
                   <input className="input min-h-9 w-40" aria-label={ui.filterSecondValue} value={draft.b} onChange={(e) => change({ b: e.target.value })} {...(draft.b.trim() ? {} : bad)} autoComplete="off" data-testid="sheet-filter-b" />
                 </>
@@ -137,10 +147,10 @@ export function FilterPanel({ ui, columns, col, column, items, locale, onColumn,
             {items.length >= MAX_ITEMS && <p className="text-danger text-xs">{ui.filterTooMany!.replace("{count}", nf.format(MAX_ITEMS))}</p>}
           </div>
         )}
-        {draft.kind !== "values" && <p className="text-muted text-xs">{ui.filterHint}</p>}
+        {draft.kind !== "values" && <p className="text-muted text-xs">{isTop(draft.kind) ? ui.filterTopHint : ui.filterHint}</p>}
         {problem && (
           <p id="sheet-filter-error" role="alert" className="text-danger" data-testid="sheet-filter-error">
-            {problem === "value" ? ui.filterNeedValue : ui.filterNeedTick}
+            {problem === "value" ? ui.filterNeedValue : problem === "count" ? ui.filterNeedCount : ui.filterNeedTick}
           </p>
         )}
         <div className="flex flex-wrap gap-2">

@@ -63,8 +63,9 @@ describe("filters in ODS files", () => {
     const nested = [{ col: 1, values: ["a"] }, { col: 2, tests: [{ operator: "lessThan", value: "1" }, { operator: "greaterThan", value: "5" }] }];
     expect(read(`<table:filter-and>${cond(0, "=", "a")}<table:filter-or>${cond(1, "<", "1")}${cond(1, ">", "5")}</table:filter-or></table:filter-and>`)).toEqual(nested);
     expect(read(cond(0, "match", "a.*"))).toEqual([{ col: 1, tests: [{ operator: "equal", value: "a*" }] }]);
+    expect(read(`<table:filter-and>${cond(0, "top values", "3")}${cond(1, "bottom percent", "900")}</table:filter-and>`)).toEqual([{ col: 1, top: { count: 3 } }, { col: 2, top: { count: 100, bottom: true, percent: true } }]);
     // Ones that can't be told as columns, or aren't known.
-    for (const odd of [`<table:filter-or>${cond(0, "=", "a")}${cond(1, "=", "b")}</table:filter-or>`, cond(0, "top values", "3"), cond(0, "match", "(a|b)"), cond(9, "=", "a"), "<table:filter-and/>"]) expect(read(odd)).toEqual([]);
+    for (const odd of [`<table:filter-or>${cond(0, "=", "a")}${cond(1, "=", "b")}</table:filter-or>`, cond(0, "top values", "0"), `<table:filter-or>${cond(0, "top values", "3")}${cond(0, "bottom values", "3")}</table:filter-or>`, `<table:filter-and>${cond(0, "top values", "3")}${cond(0, ">", "3")}</table:filter-and>`, cond(0, "match", "(a|b)"), cond(9, "=", "a"), "<table:filter-and/>"]) expect(read(odd)).toEqual([]);
     const deep = `${"<table:filter-and>".repeat(50)}${cond(0, "=", "a")}${"</table:filter-and>".repeat(50)}`;
     expect(read(deep)).toEqual([]);
     expect(read(`<table:filter-and>${`<table:filter-or>${cond(0, "=", "a")}${cond(1, "=", "b")}</table:filter-or>`.repeat(40)}</table:filter-and>`)).toEqual([]);

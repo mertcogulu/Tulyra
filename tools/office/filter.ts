@@ -23,6 +23,22 @@ export interface FilterColumn {
   tests?: FilterTest[];
   /** Both comparisons must hold, not just one. */
   both?: boolean;
+  /** Among the highest (or lowest) numbers of the column: so many of them, or so many in a hundred. */
+  top?: TopFilter;
+}
+
+export interface TopFilter {
+  count: number;
+  bottom?: true;
+  percent?: true;
+}
+
+/** How many Excel takes. */
+export const MAX_TOP = 500;
+/** The highest or lowest so many, within what Excel takes; null for none. */
+export function topFilter(count: number, bottom: boolean, percent: boolean): TopFilter | null {
+  const n = Math.min(Math.floor(count), percent ? 100 : MAX_TOP);
+  return n >= 1 ? { count: n, ...(bottom ? { bottom: true as const } : {}), ...(percent ? { percent: true as const } : {}) } : null;
 }
 
 export interface SheetFilter {
@@ -50,7 +66,7 @@ function dateStart(a: Record<string, string>): string | null {
   return out || null;
 }
 
-/** A sheet's filter. Columns filtered in ways not known here (colours, top ten) have no say; the rows they hid stay hidden. */
+/** A sheet's filter. Columns filtered in ways not known here (colours, periods) have no say; the rows they hid stay hidden. */
 export function readFilter(worksheet: XNode): SheetFilter | undefined {
   const node = kids(worksheet, "autoFilter")[0];
   const range = node && parseSqref(node.attrs.ref ?? "")[0];
@@ -61,6 +77,7 @@ export function readFilter(worksheet: XNode): SheetFilter | undefined {
     if (!(col >= range.left && col <= range.right) || columns.some((c) => c.col === col)) continue;
     const list = kids(n, "filters")[0];
     const custom = kids(n, "customFilters")[0];
+    const ten = kids(n, "top10")[0];
     if (list) {
       const values = kids(list, "filter").flatMap((f) => f.attrs.val ?? []).slice(0, MAX_VALUES);
       const dates = kids(list, "dateGroupItem").flatMap((d) => dateStart(d.attrs) ?? []).slice(0, MAX_VALUES);
@@ -68,6 +85,9 @@ export function readFilter(worksheet: XNode): SheetFilter | undefined {
     } else if (custom) {
       const tests = kids(custom, "customFilter").slice(0, 2).map((t): FilterTest => ({ operator: TESTS.find((o) => o === t.attrs.operator) ?? "equal", value: t.attrs.val ?? "" }));
       if (tests.length) columns.push({ col, tests, ...(on(custom.attrs.and) ? { both: true } : {}) });
+    } else if (ten) {
+      const top = topFilter(Number(ten.attrs.val), ten.attrs.top !== undefined && !on(ten.attrs.top), on(ten.attrs.percent));
+      if (top) columns.push({ col, top });
     }
   }
   return { range, columns };
@@ -77,7 +97,8 @@ export function readFilter(worksheet: XNode): SheetFilter | undefined {
 export function filterXml(f: SheetFilter, ref: (m: MergedRange) => string, esc: (s: string) => string): string {
   const columns = [...f.columns].sort((a, b) => a.col - b.col).map((c) => {
     let body: string;
-    if (c.tests) body = `<customFilters${c.both ? ' and="1"' : ""}>${c.tests.map((t) => `<customFilter${t.operator === "equal" ? "" : ` operator="${t.operator}"`} val="${esc(t.value)}"/>`).join("")}</customFilters>`;
+    if (c.top) body = `<top10${c.top.bottom ? ' top="0"' : ""}${c.top.percent ? ' percent="1"' : ""} val="${c.top.count}"/>`;
+    else if (c.tests) body = `<customFilters${c.both ? ' and="1"' : ""}>${c.tests.map((t) => `<customFilter${t.operator === "equal" ? "" : ` operator="${t.operator}"`} val="${esc(t.value)}"/>`).join("")}</customFilters>`;
     else {
       const dates = (c.dates ?? []).map((d) => {
         const parts = d.split(/[-T:]/).slice(0, 6);

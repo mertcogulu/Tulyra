@@ -22741,7 +22741,7 @@
         },
         {
           "q": "Can I filter rows?",
-          "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, or set one or two conditions such as contains or greater than. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values and conditions in XLSX, ODS and XLS files are read and saved. Filters by colour or for the top values are not kept: the rows they hid stay hidden. XLS files hold up to two values or comparisons for a column; CSV files are saved without the filter."
+          "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, set one or two conditions such as contains or greater than, or show the highest or lowest ten. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values, conditions and highest or lowest numbers in XLSX, ODS and XLS files are read and saved. Filters by colour or by periods such as last month are not kept: the rows they hid stay hidden. XLS files hold up to two values or comparisons for a column; CSV files are saved without the filter."
         },
         {
           "q": "Can I give cells a name?",
@@ -23207,7 +23207,15 @@
         "xlsLeft": "Formulas saved as their values, because the .xls format can’t hold them (newer functions, for example): {count}.",
         "dvNoteXls": "Lists and rules for entries left out, because the .xls format can’t hold them (a list on another sheet without a name, for example): {count}.",
         "filterNoteXls": "Filtered columns whose conditions are left out, because the .xls format holds two values or comparisons for each: {count}. The rows they hide stay hidden.",
-        "nameNoteXls": "Names left out, because the .xls format can’t hold what they stand for: {count}. Formulas get it in their place."
+        "nameNoteXls": "Names left out, because the .xls format can’t hold what they stand for: {count}. Formulas get it in their place.",
+        "fl_topValues": "is among the highest",
+        "fl_bottomValues": "is among the lowest",
+        "fl_topPercent": "is in the highest percent",
+        "fl_bottomPercent": "is in the lowest percent",
+        "filterCount": "How many",
+        "filterPercent": "Percent",
+        "filterTopHint": "Counts the numbers of the whole column, whatever other columns hide. Cells equal to the last one are shown too.",
+        "filterNeedCount": "Enter a whole number from 1 to 500, or to 100 for percent."
       }
     },
     "presentation-editor": {

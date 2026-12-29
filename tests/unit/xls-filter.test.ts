@@ -60,7 +60,7 @@ describe("filters in XLS files", () => {
     expect(readXls(save(out.sheets), { filter: true }).sheets[0]!.filter).toEqual(filter);
   });
 
-  it("read numbers stored short, true and false, and skip what is damaged or a top ten", () => {
+  it("read numbers stored short, true and false, a top ten, and skip what is damaged", () => {
     const read = (d: Uint8Array) => {
       const f = new XlsFilter((v) => v >> 2);
       f.add(0x009d, new Uint8Array(2));
@@ -70,7 +70,8 @@ describe("filters in XLS files", () => {
     const body = (flags: number, ...doper: number[]) => Uint8Array.from([0, 0, flags & 0xff, flags >> 8, ...doper, ...new Array<number>(20 - doper.length).fill(0)]);
     expect(read(body(0, 2, 4, 14, 0, 0, 0))).toEqual([{ col: 2, tests: [{ operator: "greaterThan", value: "3" }] }]);
     expect(read(body(4, 8, 2, 0, 1))).toEqual([{ col: 2, values: ["TRUE"] }]);
-    expect(read(body(0x0530, 4, 6))).toEqual([]);
+    expect(read(body(0x0530, 4, 6))).toEqual([{ col: 2, top: { count: 10 } }]);
+    expect(read(body(0x0030, 4, 6))).toEqual([]);
     expect(read(body(0))).toEqual([]);
     expect(read(body(0, 6, 2, 0, 0, 0, 0, 9))).toEqual([]);
     const [, , [, good]] = filterRecords({ range, columns: [{ col: 2, values: ["abc"] }] }) as [unknown, unknown, [number, Uint8Array]];

@@ -4142,7 +4142,7 @@ The spreadsheet editor and the XLS converters read a sheet's filter from XLS fil
   their condition: the rows they hid stay hidden, and the editor says how many columns that is.
 - The arrows in the header are drawn objects, numbered together with the notes of D-227. The same test follows their lengths.
 - "Equal" goes as text, the other comparisons with numbers as numbers, as Spreadsheet::WriteExcel writes them. Top-ten filters
-  aren't read, as in XLSX.
+  followed in D-231.
 - The layout was compared with LibreOffice's source and Spreadsheet::WriteExcel; not tried in Excel or LibreOffice.
 
 ## D-229 — Names and tab colours in XLS files (2026-12-29)
@@ -4160,3 +4160,12 @@ The converters between XLSX, ODS and XLS keep defined names, with the formulas, 
 does. Before, formulas came out with what names stand for. Names follow sheets that get another name; those an XLS file can't
 hold are replaced by what they stand for, as names for one sheet or with moving references still are everywhere. Without formulas
 and formatting no names are written.
+
+## D-231 — Filters for the highest and lowest numbers (2026-12-29)
+A column can be filtered to its highest or lowest numbers, a count (1 to 500, as in Excel) or a percentage of them. The filter is
+read from and saved in XLSX (`top10`), ODS ("top values" and the like) and XLS files. Before, it was dropped when a file was
+opened and its rows stayed hidden.
+
+- It looks at all numbers of the column in the table, whatever other columns hide. Cells equal to the last one shown are shown
+  too. A percentage is rounded down, to at least one.
+- Filters by colour or by periods (such as last month) still aren't read.

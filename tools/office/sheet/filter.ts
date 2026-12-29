@@ -1,5 +1,5 @@
 /** Filtering rows in the spreadsheet editor (unit-tested), as Excel's AutoFilter does; the filter itself is in ../filter.ts. */
-import { filteredRows, showFiltered, withHidden, type FilterColumn, type FilterTest, type SheetFilter } from "../filter";
+import { MAX_TOP, topFilter, filteredRows, showFiltered, withHidden, type FilterColumn, type FilterTest, type SheetFilter } from "../filter";
 import { mapRule, anchorOf } from "../conditional";
 import type { MergedRange } from "../merges";
 import { formatNumber, isDateCode } from "../num-format";
@@ -74,6 +74,20 @@ export function columnTest(column: FilterColumn): (c: FilterCell) => boolean {
   };
 }
 
+/** Whether a column of a table lets a cell's row be shown; the highest and lowest are looked up among all its numbers, those equal to the last included. */
+function passing(book: EditBook, calc: Calculator, sheet: number, range: MergedRange, column: FilterColumn): (c: FilterCell) => boolean {
+  if (!column.top) return columnTest(column);
+  const { count, bottom, percent } = column.top;
+  const numbers: number[] = [];
+  for (let r = range.top + 1; r <= Math.min(range.bottom, book.sheets[sheet]!.cells.length - 1); r++) {
+    const { value } = filterCell(book, calc, sheet, r, column.col);
+    if (typeof value === "number") numbers.push(value);
+  }
+  numbers.sort((a, b) => (bottom ? a - b : b - a));
+  const last = numbers[Math.min(numbers.length, percent ? Math.max(1, Math.floor((numbers.length * count) / 100)) : count) - 1];
+  return (c) => typeof c.value === "number" && last !== undefined && (bottom ? c.value <= last : c.value >= last);
+}
+
 const replaced = (book: EditBook, sheet: number, next: EditSheet): EditBook => ({ ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) });
 
 /** The table a filter is for: the selection, or the block of data around one cell; null when it has no rows below a header. */
@@ -94,7 +108,7 @@ export function refilter(book: EditBook, sheet: number, calc: Calculator): EditB
     return false;
   };
   while (range.bottom < s.cells.length - 1 && filled(range.bottom + 1)) range.bottom++;
-  const tests = s.filter.columns.map((c) => ({ col: c.col, passes: columnTest(c) }));
+  const tests = s.filter.columns.map((c) => ({ col: c.col, passes: passing(book, calc, sheet, range, c) }));
   const hidden = (s.hiddenRows ?? []).filter((r) => r <= range.top || r > range.bottom);
   for (let r = range.top + 1; r <= Math.min(range.bottom, s.cells.length - 1); r++) if (!tests.every((t) => t.passes(filterCell(book, calc, sheet, r, t.col)))) hidden.push(r);
   return replaced(book, sheet, withHidden({ ...s, filter: { ...s.filter, range } }, tidyHidden(hidden, MAX_ROWS) ?? []));
@@ -188,7 +202,7 @@ export const MAX_ITEMS = 100_000;
 export function filterItems(book: EditBook, calc: Calculator, sheet: number, col: number, shown: (row: number, col: number) => string, locale?: string): FilterItem[] {
   const s = book.sheets[sheet]!;
   const f = s.filter!;
-  const others = f.columns.filter((c) => c.col !== col).map((c) => ({ col: c.col, passes: columnTest(c) }));
+  const others = f.columns.filter((c) => c.col !== col).map((c) => ({ col: c.col, passes: passing(book, calc, sheet, f.range, c) }));
   const found = new Map<string, FilterItem>();
   for (let r = f.range.top + 1; r <= Math.min(f.range.bottom, s.cells.length - 1); r++) {
     if (!others.every((t) => t.passes(filterCell(book, calc, sheet, r, t.col)))) continue;
@@ -204,8 +218,13 @@ export function filterItems(book: EditBook, calc: Calculator, sheet: number, col
   return [...found.values()].sort((a, b) => rank(a.value) - rank(b.value) || (typeof a.value === "number" && typeof b.value === "number" ? a.value - b.value : order.compare(a.label, b.label)));
 }
 
-export const FILTER_KINDS = ["values", "equal", "notEqual", "contains", "notContains", "beginsWith", "endsWith", "greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual"] as const;
+export const FILTER_KINDS = ["values", "equal", "notEqual", "contains", "notContains", "beginsWith", "endsWith", "greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual", "topValues", "bottomValues", "topPercent", "bottomPercent"] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];
+export type TopKind = "topValues" | "bottomValues" | "topPercent" | "bottomPercent";
+export type TestKind = Exclude<FilterKind, "values" | TopKind>;
+export const isTop = (k: FilterKind): k is TopKind => /^(top|bottom)/.test(k);
+/** The comparisons, which can also be the second condition. */
+export const TEST_KINDS = FILTER_KINDS.filter((k): k is TestKind => k !== "values" && !isTop(k));
 
 /** The panel's fields. */
 export interface FilterDraft {
@@ -213,13 +232,13 @@ export interface FilterDraft {
   a: string;
   /** How a second comparison goes with the first; "": there is none. */
   join: "" | "and" | "or";
-  kind2: Exclude<FilterKind, "values">;
+  kind2: TestKind;
   b: string;
   /** The values that aren't ticked. */
   off: Set<string>;
 }
 
-function testParts({ operator, value }: FilterTest, dates: boolean): [Exclude<FilterKind, "values">, string] {
+function testParts({ operator, value }: FilterTest, dates: boolean): [TestKind, string] {
   if (operator === "equal" || operator === "notEqual") {
     const [head, tail] = [value.startsWith("*"), value.length > 1 && value.endsWith("*") && !value.endsWith("~*")];
     if (head && tail) return [operator === "equal" ? "contains" : "notContains", value.slice(1, -1)];
@@ -234,6 +253,7 @@ export function filterDraft(column: FilterColumn | undefined, items: FilterItem[
   const dates = items.some((x) => x.date);
   const none: FilterDraft = { kind: "values", a: "", join: "", kind2: "equal", b: "", off: new Set() };
   if (!column) return none;
+  if (column.top) return { ...none, kind: `${column.top.bottom ? "bottom" : "top"}${column.top.percent ? "Percent" : "Values"}`, a: String(column.top.count) };
   if (column.tests) {
     const [kind, a] = testParts(column.tests[0]!, dates);
     if (!column.tests[1]) return { ...none, kind, a };
@@ -244,7 +264,7 @@ export function filterDraft(column: FilterColumn | undefined, items: FilterItem[
   return { ...none, off: new Set(items.filter((x) => !passes({ value: x.value, text: x.text, ...(x.date ? { date: x.key } : {}) })).map((x) => x.id)) };
 }
 
-function fileTest(kind: Exclude<FilterKind, "values">, typed: string): FilterTest {
+function fileTest(kind: TestKind, typed: string): FilterTest {
   const text = typed.trim();
   if (kind === "contains") return { operator: "equal", value: `*${text}*` };
   if (kind === "notContains") return { operator: "notEqual", value: `*${text}*` };
@@ -256,7 +276,13 @@ function fileTest(kind: Exclude<FilterKind, "values">, typed: string): FilterTes
 }
 
 /** A column's filter from the panel's fields: null for one that shows everything, or what is missing. */
-export function draftColumn(d: FilterDraft, col: number, items: FilterItem[]): FilterColumn | null | "value" | "tick" {
+export function draftColumn(d: FilterDraft, col: number, items: FilterItem[]): FilterColumn | null | "value" | "tick" | "count" {
+  if (isTop(d.kind)) {
+    const percent = d.kind.endsWith("Percent");
+    const text = d.a.trim();
+    const top = /^\d{1,3}$/.test(text) && Number(text) <= (percent ? 100 : MAX_TOP) ? topFilter(Number(text), d.kind.startsWith("bottom"), percent) : null;
+    return top ? { col, top } : "count";
+  }
   if (d.kind !== "values") {
     if (!d.a.trim() || (d.join && !d.b.trim())) return "value";
     return { col, tests: [fileTest(d.kind, d.a), ...(d.join ? [fileTest(d.kind2, d.b)] : [])], ...(d.join === "and" ? { both: true } : {}) };

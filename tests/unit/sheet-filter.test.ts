@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { readFilter, type FilterColumn, type SheetFilter } from "../../tools/office/filter";
 import { columnTest, draftColumn, filterCell, filterDraft, filterItems, filterRange, refilter, setFilter, shownRuns, withColumn, withoutFiltered, type FilterCell } from "../../tools/office/sheet/filter";
 import { Calculator, insertDelete, type EditBook } from "../../tools/office/sheet/model";
+import { readOds, writeOds } from "../../tools/office/ods";
+import { readXls, writeXls } from "../../tools/office/xls";
 import { parseXml } from "../../tools/office/xml";
 import { readXlsx, writeXlsx } from "../../tools/office/xlsx";
 
@@ -60,6 +62,19 @@ describe("filtering rows", () => {
     expect([passes({ tests: two, both: true }, cell(5)), passes({ tests: two }, cell(5))]).toEqual([false, true]);
     // Numbers as the file shows them, or plain.
     expect([passes({ values: ["1,234.50"] }, cell(1234.5, "1,234.50")), passes({ values: ["1234.5"] }, cell(1234.5, "1,234.50"))]).toEqual([true, true]);
+  });
+
+  it("shows the highest and lowest numbers, those equal to the last too", () => {
+    const top = (count: number, more: { bottom?: true; percent?: true } = {}) => hidden(filter(book(), [{ col: 1, top: { count, ...more } }]));
+    // 5, 12, 20, 7, 12
+    expect([top(1), top(2), top(3), top(500)]).toEqual([[1, 2, 4, 5], [1, 4], [1, 4], undefined]);
+    expect([top(1, { bottom: true }), top(2, { bottom: true })]).toEqual([[2, 3, 4, 5], [2, 3, 5]]);
+    expect([top(1, { percent: true }), top(59, { percent: true }), top(20, { percent: true, bottom: true }), top(100, { percent: true })]).toEqual([[1, 2, 4, 5], [1, 4], [2, 3, 4, 5], undefined]);
+    // Among the whole column, whatever another one hides; texts and empty cells aren't numbers.
+    expect(hidden(filter(book(), [{ col: 0, values: ["fig"] }, { col: 1, top: { count: 1 } }]))).toEqual([1, 2, 3, 4, 5]);
+    expect(hidden(filter(book(), [{ col: 0, top: { count: 3 } }]))).toEqual([1, 2, 3, 4, 5]);
+    const f = filter(book(), [{ col: 1, top: { count: 1 } }]);
+    expect(filterItems(f, new Calculator(f), 0, 0, (r, c) => CELLS[r]![c]!, "en").map((x) => x.key)).toEqual(["apple"]);
   });
 
   it("sees dates, formats and values kept from files", () => {
@@ -134,6 +149,12 @@ describe("filtering rows", () => {
       const column = draftColumn({ ...draft, kind, a, join: "or", kind2: "lessThanOrEqual", b: "3" }, 2, days) as FilterColumn;
       expect(filterDraft(column, days)).toMatchObject({ kind, a, join: "or", kind2: "lessThanOrEqual", b: "3" });
     }
+    for (const [kind, top] of [["topValues", { count: 10 }], ["bottomValues", { count: 10, bottom: true }], ["topPercent", { count: 10, percent: true }], ["bottomPercent", { count: 10, bottom: true, percent: true }]] as const) {
+      expect(draftColumn({ ...draft, kind, a: " 10 " }, 2, days)).toEqual({ col: 2, top });
+      expect(filterDraft({ col: 2, top }, days)).toMatchObject({ kind, a: "10", join: "" });
+    }
+    for (const a of ["", "0", "-1", "1.5", "501", "x"]) expect(draftColumn({ ...draft, kind: "topValues", a }, 2, days)).toBe("count");
+    expect([draftColumn({ ...draft, kind: "topPercent", a: "101" }, 2, days), draftColumn({ ...draft, kind: "topValues", a: "500" }, 2, days)]).toEqual(["count", { col: 2, top: { count: 500 } }]);
     expect(withColumn({ range, columns: [{ col: 2 }] }, 1, { col: 1 }).columns.map((c) => c.col)).toEqual([1, 2]);
   });
 
@@ -158,6 +179,16 @@ describe("filtering rows", () => {
     const read = (xml: string) => readFilter(parseXml(`<worksheet>${xml}</worksheet>`).children[0] as never);
     expect(read('<autoFilter ref="nonsense"/>')).toBeUndefined();
     expect(read("")).toBeUndefined();
-    expect(read('<autoFilter ref="B2:C9"><filterColumn colId="0"><top10 val="3"/></filterColumn><filterColumn colId="7"><filters><filter val="x"/></filters></filterColumn><filterColumn colId="1"><filters><dateGroupItem year="x" dateTimeGrouping="year"/></filters></filterColumn></autoFilter>')).toEqual({ range: box(1, 1, 8, 2), columns: [] });
+    expect(read('<autoFilter ref="B2:C9"><filterColumn colId="0"><top10 val="0"/></filterColumn><filterColumn colId="7"><filters><filter val="x"/></filters></filterColumn><filterColumn colId="1"><filters><dateGroupItem year="x" dateTimeGrouping="year"/></filters></filterColumn></autoFilter>')).toEqual({ range: box(1, 1, 8, 2), columns: [] });
+    const ten = (attrs: string) => read(`<autoFilter ref="A1:A9"><filterColumn colId="0"><top10 ${attrs}/></filterColumn></autoFilter>`)!.columns[0]?.top;
+    expect([ten('val="3"'), ten('top="0" percent="1" val="900" filterVal="4"'), ten('top="true" val="900"'), ten('val="x"'), ten("")]).toEqual([{ count: 3 }, { count: 100, bottom: true, percent: true }, { count: 500 }, undefined, undefined]);
+  });
+
+  it("keeps the highest and lowest in XLSX, ODS and XLS files", () => {
+    const f: SheetFilter = { range: box(0, 0, 5, 3), columns: [{ col: 0, top: { count: 500 } }, { col: 1, top: { count: 3, bottom: true } }, { col: 2, top: { count: 100, percent: true } }, { col: 3, top: { count: 1, bottom: true, percent: true } }] };
+    const sheets = [{ name: "S", rows: CELLS, filter: f }];
+    expect(readXlsx(writeXlsx(sheets, { numbers: true, header: false }), { filter: true }).sheets[0]!.filter).toEqual(f);
+    expect(readOds(writeOds(sheets, { types: true, header: false }), { filter: true }).sheets[0]!.filter).toEqual(f);
+    expect(readXls(writeXls(sheets, { types: true, header: false, styles: true }), { filter: true }).sheets[0]!.filter).toEqual(f);
   });
 });

@@ -3,7 +3,7 @@
  * hides rows, which holds at most two comparisons. Own code; the layout was compared with LibreOffice's source and
  * Spreadsheet::WriteExcel. The arrows in the header are drawn objects (see xls-note-write.ts).
  */
-import type { FilterColumn, FilterTest, SheetFilter } from "./filter";
+import { topFilter, type FilterColumn, type FilterTest, type SheetFilter } from "./filter";
 import type { MergedRange } from "./merges";
 import { numberText } from "./sheet/formula";
 import { pack } from "./xls-write";
@@ -13,7 +13,10 @@ import { asNumber, isoToSerial } from "./xlsx";
 const SIGNS: Record<number, FilterTest["operator"]> = { 1: "lessThan", 2: "equal", 3: "lessThanOrEqual", 4: "greaterThan", 5: "notEqual", 6: "greaterThanOrEqual" };
 const OR = 1;
 const SIMPLE = [4, 8];
+/** The highest or lowest so many: which end, in a hundred, and from the seventh bit on how many. */
 const TOP = 0x10;
+const HIGHEST = 0x20;
+const PERCENT = 0x40;
 const WILD = /[*?~]/;
 
 /** Collects a sheet's filter from its records; its table comes from a name. */
@@ -37,12 +40,15 @@ export class XlsFilter {
     return { range, columns: this.columns.map((c) => ({ ...c, col: c.col + range.left })).filter((c) => c.col <= range.right) };
   }
 
-  /** What a column asks for; null for the top ten, for nothing, and for what can't be read. */
+  /** What a column asks for; null for nothing, and for what can't be read. */
   private column(d: Uint8Array): FilterColumn | null {
     if (d.length < 24) return null;
     const v = new DataView(d.buffer, d.byteOffset, d.length);
     const [col, flags] = [v.getUint16(0, true), v.getUint16(2, true)];
-    if (flags & TOP) return null;
+    if (flags & TOP) {
+      const top = topFilter(flags >> 7, !(flags & HIGHEST), !!(flags & PERCENT));
+      return top && { col, top };
+    }
     let at = 24;
     const found: (FilterTest & { listed: boolean })[] = [];
     for (let i = 0; i < 2; i++) {
@@ -82,6 +88,11 @@ export class XlsFilter {
 
 /** A column's record; null when the format can't hold it: more than two values, dates by their parts, or long text. */
 function record(c: FilterColumn, first: number): Uint8Array | null {
+  if (c.top) {
+    const flags = TOP | (c.top.bottom ? 0 : HIGHEST) | (c.top.percent ? PERCENT : 0) | (c.top.count << 7);
+    // The value the last of them has is worked out again.
+    return pack([2, c.col - first], [2, flags], [1, 0x04], [1, c.top.bottom ? 3 : 6], new Uint8Array(18));
+  }
   if (c.dates?.length) return null;
   const list = c.tests ?? [...(c.values ?? []).map((value): FilterTest => ({ operator: "equal", value })), ...(c.blanks ? [{ operator: "equal", value: "" } as const] : [])];
   if (!list.length || list.length > 2) return null;
