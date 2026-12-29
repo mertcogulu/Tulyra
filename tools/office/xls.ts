@@ -4,8 +4,11 @@
  *
  * Reading gives the same row model as `readXlsx`: numbers in Excel's 15-digit text form, dates
  * and times as ISO text when their number format shows a date, TRUE/FALSE and error codes as
- * written. Formulas give their last calculated values (the stored result).
+ * written. Formulas give their last calculated values (the stored result), and with `formulas` their text too.
  */
+import { tidyStyle, tidyStyles, type StyleGrid } from "./cell-style";
+import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
+import { sharedAt, tokensAt, XLS_ERRORS, xlsFormulas, type XlsLinks, type XlsTokens } from "./xls-formula";
 import { ToolError } from "@/lib/validation/errors";
 import { readCfb, writeCfb } from "./cfb";
 import { asNumber, isDateFormat, isoToSerial, isTimeOnlyFormat, MAX_CELLS, numberText, serialToDuration, serialToIso, sheetName, type Sheet } from "./xlsx";
@@ -28,7 +31,6 @@ export interface XlsBook {
 
 const BUILTIN_DATES = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 const BUILTIN_TIMES = new Set([18, 19, 20, 21, 45, 46, 47]);
-const ERRORS: Record<number, string> = { 0x00: "#NULL!", 0x07: "#DIV/0!", 0x0f: "#VALUE!", 0x17: "#REF!", 0x1d: "#NAME?", 0x24: "#NUM!", 0x2a: "#N/A" };
 
 interface Rec {
   type: number;
@@ -142,7 +144,8 @@ function rk(v: number): number {
   return v & 1 ? n / 100 : n;
 }
 
-export function readXls(data: Uint8Array): XlsBook {
+/** `formulas`: also return each cell's formula, as it is typed (Excel 97 and later), and `formats` its number format. */
+export function readXls(data: Uint8Array, o: { formulas?: boolean; formats?: boolean } = {}): XlsBook {
   const cfb = readCfb(data);
   if (cfb.read("EncryptedPackage")) throw new ToolError("encrypted");
   const stream = cfb.read("Workbook") ?? cfb.read("Book");
@@ -160,6 +163,11 @@ export function readXls(data: Uint8Array): XlsBook {
   const sheetsAt: { name: string; at: number; type: number }[] = [];
   let sst: string[] = [];
   let sstParts: Uint8Array[] | null = null;
+  // What formulas point to: other sheets (by way of the books they are in) and names.
+  const books: { own: boolean; addIn: boolean; names: string[] }[] = [];
+  const places: { book: number; first: number; last: number }[] = [];
+  const names: XlsLinks["names"] = [];
+  const withFormulas = !!o.formulas && biff === 8;
   for (const r of records(stream, first.at + 4 + first.data.length)) {
     if (sstParts && r.type === 0x003c) {
       sstParts.push(r.data);
@@ -188,6 +196,17 @@ export function readXls(data: Uint8Array): XlsBook {
       const name = biff === 8 ? biff8String(d, 6, 1).text : latin(d, 7, d[6]!, decoder);
       sheetsAt.push({ name, at: u32(d, 0), type: d[5]! });
     } else if (r.type === 0x00fc) sstParts = [d];
+    else if (withFormulas) {
+      if (r.type === 0x01ae && d.length >= 4) books.push({ own: u16(d, 2) === 0x0401, addIn: u16(d, 2) === 0x3a01, names: [] });
+      else if (r.type === 0x0023 && d.length >= 8) books.at(-1)?.names.push(biff8String(d, 6, 1).text);
+      else if (r.type === 0x0017 && d.length >= 2) for (let i = 0; i < u16(d, 0) && 8 + i * 6 <= d.length; i++) places.push({ book: u16(d, 2 + i * 6), first: u16(d, 4 + i * 6), last: u16(d, 6 + i * 6) });
+      else if (r.type === 0x0018 && d.length >= 15) {
+        // Built-in names (such as the print area) are one character long and not for formulas.
+        const high = d[14]! & 1;
+        const builtIn = (u16(d, 0) & 0x20) !== 0;
+        names.push({ name: builtIn ? "" : high ? utf16(d, 15, d[3]!) : latin(d, 15, d[3]!, null), tokens: builtIn ? null : tokensAt(d, 4, 15 + d[3]! * (high ? 2 : 1)) });
+      }
+    }
   }
   if (sstParts) sst = readSst(sstParts);
   const dateKind = (xf: number): "date" | "time" | null => {
@@ -201,6 +220,30 @@ export function readXls(data: Uint8Array): XlsBook {
     const kind = Number.isFinite(v) ? dateKind(xf) : null;
     return kind === "time" ? serialToDuration(v) : kind === "date" ? serialToIso(v, date1904) : numberText(String(v));
   };
+  /** Number formats by cell format, as the XLSX reader gives them. */
+  const styles = o.formats
+    ? xfFormat.map((id, xf) => {
+        const date = dateKind(xf) !== null;
+        const code = formats.get(id) ?? (date ? BUILTIN_DATE_FORMATS[id] : BUILTIN_FORMATS[id]);
+        return code && code !== "@" && !(date && isPlainDateCode(code)) ? tidyStyle({ numFmt: code }) : undefined;
+      })
+    : [];
+  const sheetNames = sheetsAt.map((s, i) => (s.type === 0 ? s.name || `Sheet${sheetsAt.slice(0, i + 1).filter((x) => x.type === 0).length}` : null));
+  const formulaText = xlsFormulas({
+    sheet: (i) => {
+      const at = places[i];
+      if (!at || !books[at.book]?.own) return null;
+      if (at.first === 0xfffe) return "";
+      if (at.first === 0xffff) return undefined;
+      return at.first === at.last ? (sheetNames[at.first] ?? null) : null;
+    },
+    names,
+    outer: (i, index) => {
+      const book = books[places[i]?.book ?? -1];
+      const name = book?.names[index - 1];
+      return book && name ? { name, addIn: book.addIn } : null;
+    },
+  });
   const info: XlsInfo = { biff, formulas: 0, merged: 0, skippedSheets: 0 };
   const sheets: Sheet[] = [];
   let cells = 0;
@@ -219,6 +262,19 @@ export function readXls(data: Uint8Array): XlsBook {
       if (++cells > MAX_CELLS) throw new ToolError("output_too_large");
     };
     let pendingString: { row: number; col: number } | null = null;
+    const grid: StyleGrid = [];
+    const style = (row: number, col: number, xf: number) => {
+      const st = styles[xf];
+      if (!st || col > 255) return;
+      while (grid.length <= row) grid.push([]);
+      const line = grid[row]!;
+      while (line.length < col) line.push(undefined);
+      line[col] = st;
+    };
+    const found: { row: number; col: number; tokens: XlsTokens }[] = [];
+    // Formulas several cells share (null: an array formula over several cells, which keep their values), by their first cell.
+    const common = new Map<string, { tokens: XlsTokens; array: boolean } | null>();
+    let owner = "";
     let started = false;
     for (const r of records(stream, s.at)) {
       const d = r.data;
@@ -235,10 +291,12 @@ export function readXls(data: Uint8Array): XlsBook {
       }
       if (r.type === 0x000a) break;
       if (pendingString && r.type !== 0x0207 && r.type !== 0x04bc && r.type !== 0x0221) pendingString = null;
-      if (d.length < 6 && r.type !== 0x00e5) continue;
+      // A short text result of a formula (STRING) can be under six bytes too.
+      if (d.length < 6 && r.type !== 0x00e5 && r.type !== 0x0207) continue;
       const row = u16(d, 0);
       const col = u16(d, 2);
       const xf = u16(d, 4);
+      if (o.formats && (r.type === 0x0203 || r.type === 0x027e || r.type === 0x0006)) style(row, col, xf);
       switch (r.type) {
         case 0x00fd:
           put(row, col, sst[u32(d, 6)] ?? "");
@@ -255,20 +313,39 @@ export function readXls(data: Uint8Array): XlsBook {
           break;
         case 0x00bd: {
           const last = u16(d, d.length - 2);
-          for (let c = col, o = 4; c <= last && o + 6 <= d.length - 2; c++, o += 6) put(row, c, numberCell(rk(u32(d, o + 2)), u16(d, o)));
+          for (let c = col, at = 4; c <= last && at + 6 <= d.length - 2; c++, at += 6) {
+            put(row, c, numberCell(rk(u32(d, at + 2)), u16(d, at)));
+            style(row, c, u16(d, at));
+          }
           break;
         }
         case 0x0205:
-          put(row, col, d[7] ? (ERRORS[d[6]!] ?? "#N/A") : d[6] ? "TRUE" : "FALSE");
+          put(row, col, d[7] ? (XLS_ERRORS[d[6]!] ?? "#N/A") : d[6] ? "TRUE" : "FALSE");
           break;
         case 0x0006: {
           info.formulas++;
+          if (withFormulas && col <= 255) {
+            const tokens = tokensAt(d, 20);
+            owner = `${row},${col}`;
+            if (tokens) found.push({ row, col, tokens });
+          }
           if (u16(d, 12) === 0xffff) {
             const kind = d[6];
             if (kind === 0) pendingString = { row, col };
             else if (kind === 1) put(row, col, d[8] ? "TRUE" : "FALSE");
-            else if (kind === 2) put(row, col, ERRORS[d[8]!] ?? "#N/A");
+            else if (kind === 2) put(row, col, XLS_ERRORS[d[8]!] ?? "#N/A");
           } else put(row, col, numberCell(view(d).getFloat64(6, true), xf));
+          break;
+        }
+        case 0x04bc:
+        case 0x0221: {
+          if (!withFormulas) break;
+          // A range of cells, then the formula: shared ones have two more bytes before it, array ones six.
+          const array = r.type === 0x0221;
+          const tokens = tokensAt(d, array ? 12 : 8);
+          const value = tokens && !(array && (row !== col || d[4] !== d[5])) ? { tokens, array } : null;
+          common.set(owner, value);
+          common.set(`${row},${d[4]!}`, value);
           break;
         }
         case 0x0207:
@@ -283,7 +360,32 @@ export function readXls(data: Uint8Array): XlsBook {
     while (rows.length && rows[rows.length - 1]!.every((x) => x === "")) rows.pop();
     const width = rows.reduce((w, r) => Math.max(w, r.length), 0);
     for (const r of rows) while (r.length < width) r.push("");
-    sheets.push({ name: s.name || `Sheet${sheets.length + 1}`, rows });
+    const sheet: Sheet = { name: s.name || `Sheet${sheets.length + 1}`, rows };
+    if (found.length) {
+      const formulas: string[][] = [];
+      for (const f of found) {
+        const at = sharedAt(f.tokens);
+        const shared = at && common.get(`${at.row},${at.col}`);
+        const text = at && !shared ? null : formulaText(shared ? shared.tokens : f.tokens, f.row, f.col, !!shared && !shared.array);
+        if (!text) continue;
+        // A formula with an empty result can be past the values.
+        while (rows.length <= f.row) rows.push(Array<string>(width).fill(""));
+        while (formulas.length <= f.row) formulas.push([]);
+        const line = formulas[f.row]!;
+        while (line.length < f.col) line.push("");
+        line[f.col] = text;
+      }
+      const wide = formulas.reduce((w, line) => Math.max(w, line.length), width);
+      sheet.formulas = rows.map((row, r) => {
+        while (row.length < wide) row.push("");
+        const line = formulas[r] ?? [];
+        while (line.length < wide) line.push("");
+        return line;
+      });
+    }
+    const tidy = tidyStyles(grid);
+    if (tidy) sheet.styles = tidy;
+    sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format", { detail: "no worksheets" });
   return { sheets, info };

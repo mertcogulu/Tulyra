@@ -3806,3 +3806,18 @@ The spreadsheet editor read and saved ODS files as values only; their formulas a
   that only the other format's programs have (LibreOffice's `ORG.…` in XLSX, Excel's newest in ODS).
 - The ODS converters still write values. Checked by reading written files back and by their XML, and with parts written
   by hand in LibreOffice's way; not opened in LibreOffice.
+
+## D-200 — Formulas in XLS files (2026-12-29)
+The spreadsheet editor read old Excel files (.xls) as values only. It now reads their formulas and number formats too.
+
+- **Tokens** (`tools/office/xls-formula.ts`, own code from the published MS-XLS format): BIFF8 formulas, with shared
+  formulas, array formulas in one cell, typed arrays, references to other sheets, defined names and the functions of
+  add-ins and newer Excel versions, become the text they are typed as.
+- **Kept as values:** Excel 5/95 files (BIFF5), array formulas over several cells, data tables and damaged formulas.
+  Formulas that point to other files show their saved value, as in XLSX files.
+- **Limits:** the work and the text one file's formulas may ask for are bounded; names inside names go 8 deep.
+- **Two older mistakes corrected:** a date formula shown as year-month-day in an opened XLSX, ODS or XLS file turned into
+  a plain number when it was calculated again; and formula results of one or two letters in XLS files were lost, in the
+  XLS to XLSX converter too.
+- Saving as XLS still writes values. Checked with records written by hand from the format's description; not with files
+  saved by Excel.

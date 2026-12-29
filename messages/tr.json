@@ -22733,7 +22733,7 @@
         },
         {
           "q": "Kaydederken ne korunur?",
-          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri, CSV ise bulunduğunuz sayfanın değerlerini saklar."
+          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri, CSV ise bulunduğunuz sayfanın değerlerini saklar. Eski XLS dosyalarından (Excel 97–2003) değerlerle birlikte formüller ve sayı biçimleri de okunur; bunları korumak için XLSX veya ODS olarak kaydedin."
         },
         {
           "q": "Satırları sıralayabilir miyim?",
