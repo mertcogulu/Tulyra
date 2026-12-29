@@ -26,7 +26,7 @@ export interface SheetPage {
 }
 
 /** Excel's numbers for the papers known here. */
-const PAPER_IDS: Record<PaperName, number> = { letter: 1, legal: 5, a4: 9, a5: 11 };
+export const PAPER_IDS: Record<PaperName, number> = { letter: 1, legal: 5, a4: 9, a5: 11 };
 const SIDES = ["left", "right", "top", "bottom", "header", "footer"] as const;
 const PARTS = ["oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter"];
 const PART_ATTRS = ["differentOddEven", "differentFirst", "scaleWithDoc", "alignWithMargins"];

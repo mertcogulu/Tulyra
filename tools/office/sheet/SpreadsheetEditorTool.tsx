@@ -1552,7 +1552,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             ({ sheets, names } = readOds(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, names: true, page: true }));
           }
           next = bookFromSheets(sheets, names);
-        } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true, conditional: true }).sheets);
+        } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true, conditional: true, page: true }).sheets);
         else {
           const decoded = decodeText(bytes);
           if (!decoded.ok) throw new ToolError("wrong_format");
@@ -3450,9 +3450,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             onArea={(on) => changePage({ areas: on ? [{ top: b.top, left: b.left, bottom: b.bottom, right: b.right }] : undefined })}
             onRows={(rows) => changePage({ titleRows: rows ?? undefined })}
           />
-          {(saveFormat === "ods" ? book.sheets.some((s) => s.page?.running) : saveFormat !== "xlsx" && book.sheets.some((s) => s.page)) && (
+          {book.sheets.some((s) => (saveFormat === "csv" ? s.page : saveFormat === "ods" ? s.page?.running : saveFormat === "xls" && s.page?.running?.parts.some(([k]) => !k.startsWith("odd")))) && (
             <p className="text-muted text-xs" data-testid="sheet-page-note">
-              {saveFormat === "ods" ? ui.pageNoteOds : ui.pageNote}
+              {saveFormat === "ods" ? ui.pageNoteOds : saveFormat === "xls" ? ui.pageNoteXls : ui.pageNote}
             </p>
           )}
           <p className="text-danger text-sm empty:hidden" role="status" data-testid="sheet-print-note">

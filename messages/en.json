@@ -22797,7 +22797,7 @@
         },
         {
           "q": "Can I print a sheet or save it as a PDF?",
-          "a": "Yes. Choose this sheet, the selected cells or all sheets, the paper and its orientation, and Print or save as PDF (or press Ctrl+P in the editor); for a PDF, choose “Save as PDF” as the printer. Wide sheets are made smaller to fit the paper, frozen rows repeat on every page, and hidden rows and columns are left out. Nothing is uploaded. Paper, orientation, margins, grid lines, the print area and the rows repeated on each page are read from XLSX and ODS files and saved in them. Scaling is kept in the file but not used when printing here; page headers and footers are kept only in XLSX."
+          "a": "Yes. Choose this sheet, the selected cells or all sheets, the paper and its orientation, and Print or save as PDF (or press Ctrl+P in the editor); for a PDF, choose “Save as PDF” as the printer. Wide sheets are made smaller to fit the paper, frozen rows repeat on every page, and hidden rows and columns are left out. Nothing is uploaded. Paper, orientation, margins, grid lines, the print area and the rows repeated on each page are read from XLSX, ODS and XLS files and saved in them. Scaling is kept in the file but not used when printing here; page headers and footers are kept in XLSX and XLS, not in ODS."
         },
         {
           "q": "Can a cell have a drop-down list?",
@@ -23194,8 +23194,9 @@
         "printAreaClear": "Clear print area",
         "printTitles": "Rows to repeat on each page",
         "printTitlesBad": "Enter row numbers such as 1 or 1:2.",
-        "pageNote": "Print settings are kept only in .xlsx and .ods files.",
-        "pageNoteOds": "Page headers and footers are kept only in .xlsx files."
+        "pageNote": "Print settings aren’t kept in .csv files.",
+        "pageNoteOds": "Page headers and footers aren’t kept in .ods files; .xlsx keeps them.",
+        "pageNoteXls": "Separate headers and footers for the first or even pages are kept only in .xlsx files."
       }
     },
     "presentation-editor": {

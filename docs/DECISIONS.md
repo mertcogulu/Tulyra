@@ -4079,3 +4079,12 @@ between XLSX and ODS: page styles for paper, orientation, margins, grid lines an
 - LibreOffice's source confirms the attributes for scale, grid, orientation and, for D-220, `table:tab-color`. The spelling
   of `scale-to-X`/`scale-to-Y` and the form of print ranges were not seen in it. Files were not opened in LibreOffice.
 - **Not yet:** XLS files.
+
+## D-223 — Print settings of sheets in XLS files (2026-12-29)
+The settings of D-221 are also read from XLS files (Excel 5 and later) and saved in them (`tools/office/xls-page.ts`): paper,
+orientation, margins, grid lines, scale, headers and footers, print areas and repeated rows and columns.
+
+- Print areas and repeated lines are only read from Excel 97 and later files; the record is laid out differently in older ones.
+- XLS has one header and footer per sheet, so those for first or even pages are left out, which the page says.
+- The page records, their flags and their order were checked against LibreOffice's source, and the name record's layout
+  against Apache POI's; the format's specification could not be read. Files were not opened in Excel or LibreOffice.
