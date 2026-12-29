@@ -1,11 +1,16 @@
 /**
- * Cell formatting kept by the spreadsheet readers, writers and editor (unit-tested): bold, italic,
- * underline, strikethrough, text colour, fill, horizontal and vertical alignment, wrapped text,
+ * Cell formatting kept by the spreadsheet readers, writers and editor (unit-tested): text size and
+ * font, bold, italic, underline, strikethrough, text colour, fill, horizontal and vertical alignment, wrapped text,
  * number format and borders.
  * Colours are six uppercase hex digits ("C00000"); a missing key means the default (automatic
  * colour, no fill, alignment by the value's type, no border).
  */
 import { EDGES, tidyBorder } from "./cell-border";
+import { tidyFont } from "./text-font";
+import { tidySize } from "./text-size";
+
+/** The largest text size Excel accepts, in points. */
+export const MAX_TEXT_SIZE = 409;
 
 export interface CellStyle {
   bold?: true;
@@ -26,11 +31,15 @@ export interface CellStyle {
   borderBottom?: string;
   borderLeft?: string;
   borderRight?: string;
+  /** Text size in points, in half-point steps (up to MAX_TEXT_SIZE); none for the file's default size. */
+  size?: number;
+  /** A font family name ("Arial"); none for the file's default font. */
+  font?: string;
 }
 /** Styles of a sheet's cells by row and column; rows may be shorter (or missing) where cells have none. */
 export type StyleGrid = (CellStyle | undefined)[][];
 
-const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap"] as const;
+const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font"] as const;
 
 /** The style without unset keys, or undefined when nothing is set. */
 export function tidyStyle(s: CellStyle | undefined): CellStyle | undefined {
@@ -50,6 +59,10 @@ export function tidyStyle(s: CellStyle | undefined): CellStyle | undefined {
     const line = tidyBorder(s[e]);
     if (line) out[e] = line;
   }
+  const size = tidySize(s.size);
+  if (size !== undefined && size <= MAX_TEXT_SIZE) out.size = size;
+  const font = tidyFont(s.font);
+  if (font) out.font = font;
   return Object.keys(out).length ? out : undefined;
 }
 

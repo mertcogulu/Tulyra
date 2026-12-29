@@ -13,6 +13,8 @@ import { ooxmlColor, styleKey, tidyStyle, tidyStyles, type CellStyle, type Style
 import { EDGES, ooxmlBorder, ooxmlBorderXml } from "./cell-border";
 import { roundWidth, tidyWidths } from "./col-width";
 import { fileRowHeight, roundHeight } from "./row-height";
+import { tidyFont } from "./text-font";
+import { tidySize } from "./text-size";
 import { parseRangeRef, rangeRef, tidyMerges, type MergedRange } from "./merges";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
 import { shiftFormula } from "./sheet/formula";
@@ -264,7 +266,13 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
         const hex = v?.attrs.lastClr ?? v?.attrs.val ?? "";
         return /^[0-9a-f]{6}$/i.test(hex) ? hex.toUpperCase() : "";
       });
-      const fonts = children(first(root, "fonts"), "font").map((f): CellStyle => {
+      // Sizes and fonts count only where they differ from the workbook's own font (the first one, Normal's).
+      const fontNodes = children(first(root, "fonts"), "font");
+      const fontSize = (f: XNode | undefined) => tidySize(Number(first(f, "sz")?.attrs.val));
+      const fontName = (f: XNode | undefined) => tidyFont(first(f, "name")?.attrs.val);
+      const baseSize = fontSize(fontNodes[0]);
+      const baseFont = fontName(fontNodes[0]);
+      const fonts = fontNodes.map((f): CellStyle => {
         const on = (name: string) => {
           const e = first(f, name);
           return !!e && !["0", "false"].includes(e.attrs.val ?? "");
@@ -278,6 +286,8 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
           strike: on("strike") || undefined,
           // Black is the automatic colour.
           color: color && color !== "000000" ? color : undefined,
+          size: fontSize(f) !== baseSize ? fontSize(f) : undefined,
+          font: fontName(f) !== baseFont ? fontName(f) : undefined,
         };
       });
       const borders = children(first(root, "borders"), "border").map((bd): CellStyle => {
@@ -563,12 +573,12 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     const key = `${base}|${styleKey(st)}`;
     const known = xfIndex.get(key);
     if (known !== undefined) return known;
-    const fontKey = [st.bold, st.italic, st.underline, st.strike, st.color].map((x) => x ?? "").join("|");
-    let font = fontKey === "||||" ? 0 : fontKey === "true||||" ? 1 : fontIndex.get(fontKey);
+    const fontKey = [st.bold, st.italic, st.underline, st.strike, st.color, st.size, st.font].map((x) => x ?? "").join("|");
+    let font = fontKey === "||||||" ? 0 : fontKey === "true||||||" ? 1 : fontIndex.get(fontKey);
     if (font === undefined) {
       font = 2 + fontXml.length;
       fontIndex.set(fontKey, font);
-      fontXml.push(`<font>${st.bold ? "<b/>" : ""}${st.italic ? "<i/>" : ""}${st.strike ? "<strike/>" : ""}${st.underline ? "<u/>" : ""}<sz val="11"/>${st.color ? `<color rgb="FF${st.color}"/>` : ""}<name val="Calibri"/><family val="2"/></font>`);
+      fontXml.push(`<font>${st.bold ? "<b/>" : ""}${st.italic ? "<i/>" : ""}${st.strike ? "<strike/>" : ""}${st.underline ? "<u/>" : ""}<sz val="${st.size ?? 11}"/>${st.color ? `<color rgb="FF${st.color}"/>` : ""}${st.font ? `<name val="${esc(st.font)}"/>` : '<name val="Calibri"/><family val="2"/>'}</font>`);
     }
     let fill = 0;
     if (st.fill) {

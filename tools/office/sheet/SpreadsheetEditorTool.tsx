@@ -165,6 +165,19 @@ const ROW_H = 28;
 const WRAP_LINE = 20;
 const WRAP_PAD = 4;
 const COL_W = 112;
+/** The fonts and text sizes offered in the toolbar (others a file has are offered too while selected). */
+const SHEET_FONTS = ["Calibri", "Arial", "Times New Roman", "Georgia", "Verdana", "Courier New"];
+const SHEET_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
+/** A cell's text size in pixels (the grid's 14 pixels when it has none). */
+const textPx = (st: CellStyle | undefined) => (st?.size ? Math.round((st.size * 4) / 3) : 14);
+/** The height a line of unwrapped text needs: the default row height for the default size. */
+const lineFor = (px: number) => Math.max(ROW_H, Math.ceil(px * 1.25) + 6);
+/** The line height of wrapped text of a size. */
+const wrapLine = (px: number) => Math.round((px * WRAP_LINE) / 14);
+/** A CSS font family list with a cell's font first. */
+const cellFamily = (st: CellStyle | undefined, family: string) => (st?.font ? `"${st.font}", ${family}` : family);
+/** A canvas font for measuring a cell's text. */
+const cellFont = (st: CellStyle | undefined, family: string) => `${st?.italic ? "italic " : ""}${st?.bold ? "bold " : ""}${textPx(st)}px ${cellFamily(st, family)}`;
 /** Rows looked at when a column is fitted to its text. */
 const FIT_ROWS = 20_000;
 const HEAD_W = 56;
@@ -463,7 +476,6 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   };
   /** Places the selection's text at the top, middle or bottom (none) of its cells. */
   const valignCells = (valign: "top" | "middle" | undefined) => formatCells((st) => ({ ...st, valign }));
-  /** Wraps the selection's text onto lines, or stops, by what the active cell has; rows grow to fit the wrapped text, as in Excel (none shrinks). */
   /** Freezes the rows above and columns left of the active cell, the top row or first column, or none. */
   const freezeAt = (kind: string) => {
     const [r, c] = kind === "panes" ? [sel.row, sel.col] : kind === "row" ? [1, 0] : kind === "col" ? [0, 1] : [0, 0];
@@ -477,21 +489,30 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     }
     focusGrid();
   };
+  /** Wraps the selection's text onto lines, or stops, by what the active cell has; rows grow to fit the wrapped text, as in Excel (none shrinks). */
   const toggleWrap = () => {
-    commit();
     const on = !activeStyle?.wrap;
+    formatAndGrow((st) => ({ ...st, wrap: on ? true : undefined }));
+  };
+  /** Formats the selection, then grows its rows to fit their text (none shrinks), in one step of undo. */
+  const formatAndGrow = (f: (s: CellStyle | undefined) => CellStyle | undefined) => {
+    commit();
     const bottom = Math.min(b.bottom, b.top + Math.max(1, Math.floor(1_000_000 / (b.right - b.left + 1))) - 1);
     const measure = measurer();
     apply((bk) => {
-      let next = setStyles(bk, sheet, b.top, b.left, bottom, b.right, (st) => ({ ...st, wrap: on ? true : undefined }));
-      if (on && measure)
+      let next = setStyles(bk, sheet, b.top, b.left, bottom, b.right, f);
+      if (measure)
         for (let r = b.top; r <= Math.min(bottom, b.top + FIT_ROWS - 1, used.rows - 1); r++) {
-          const px = wrappedHeight(r, next.sheets[sheet]!.styles, measure);
+          const px = textHeight(r, next.sheets[sheet]!.styles, measure);
           if (px > rowH(r)) next = setHeights(next, sheet, r, r, pxToHeight(px));
         }
       return next;
     });
   };
+  /** A text size for the selection (none: the default), rows growing for larger text, as in Excel. */
+  const setTextSize = (value: string) => formatAndGrow((st) => ({ ...st, size: value ? Number(value) : undefined }));
+  /** A font for the selection (none: the default). */
+  const setFontName = (value: string) => formatAndGrow((st) => ({ ...st, font: value || undefined }));
   /** Merges the selection into one cell, or splits the merged cells it touches. */
   const mergeSelection = () => {
     commit();
@@ -600,12 +621,14 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const code = book.sheets[sheet]!.styles?.[r]?.[c]?.numFmt;
     return (typeof v === "number" && code && formatNumber(v, code, locale)?.text) || calc.display(sheet, r, c);
   };
-  const fitWidth = (c: number, measure: CanvasRenderingContext2D) => {
+  const fitWidth = (c: number, measure: CanvasRenderingContext2D, family: string) => {
     let widest = 0;
+    const styles = book.sheets[sheet]!.styles;
     for (let r = 0; r < Math.min(used.rows, FIT_ROWS); r++) {
       // A merged cell spanning columns is left out, as in Excel.
       const m = mergeOf(r, c);
       if (!cells[r]?.[c] || (m && m.left !== m.right)) continue;
+      measure.font = cellFont(styles?.[r]?.[c], family);
       for (const line of shownText(r, c).split("\n")) widest = Math.max(widest, measure.measureText(line).width);
     }
     // The cell's padding on both sides, and a little room.
@@ -614,8 +637,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const fitColumns = (from: number, to: number) => {
     const measure = document.createElement("canvas").getContext("2d");
     if (!measure || !bodyRef.current) return;
-    measure.font = `14px ${getComputedStyle(bodyRef.current).fontFamily}`;
-    const fitted = Array.from({ length: to - from + 1 }, (_, i) => fitWidth(from + i, measure));
+    const family = getComputedStyle(bodyRef.current).fontFamily;
+    const fitted = Array.from({ length: to - from + 1 }, (_, i) => fitWidth(from + i, measure, family));
     apply((bk) => fitted.reduce((out, w, i) => setWidths(out, sheet, from + i, from + i, w), bk));
   };
   const startResize = (e: PointerEvent<HTMLDivElement>, c: number) => {
@@ -646,26 +669,32 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const ctx = document.createElement("canvas").getContext("2d");
     return ctx && bodyRef.current ? { ctx, family: getComputedStyle(bodyRef.current).fontFamily } : null;
   };
-  /** The height in pixels a row's wrapped text needs (0 when it has none); merged cells are left out, as in Excel. */
-  const wrappedHeight = (r: number, styles: StyleGrid | undefined, { ctx, family }: { ctx: CanvasRenderingContext2D; family: string }) => {
+  /**
+   * The height in pixels a row's text needs: the lines of its wrapped text, or one line of its
+   * largest text (0 when it has neither); merged cells are left out, as in Excel.
+   */
+  const textHeight = (r: number, styles: StyleGrid | undefined, { ctx, family }: { ctx: CanvasRenderingContext2D; family: string }) => {
     let px = 0;
     const line = cells[r] ?? [];
     for (let c = 0; c < line.length; c++) {
       const st = styles?.[r]?.[c];
-      if (!st?.wrap || !line[c] || mergeOf(r, c)) continue;
-      ctx.font = `${st.italic ? "italic " : ""}${st.bold ? "bold " : ""}14px ${family}`;
-      const lines = wrappedLines(shownText(r, c), colW(c) - 12, (s) => ctx.measureText(s).width);
-      px = Math.max(px, lines * WRAP_LINE + 2 * WRAP_PAD);
+      if (!st || !(st.wrap || st.size) || !line[c] || mergeOf(r, c)) continue;
+      const size = textPx(st);
+      if (st.wrap) {
+        ctx.font = cellFont(st, family);
+        const lines = wrappedLines(shownText(r, c), colW(c) - 12, (s) => ctx.measureText(s).width);
+        px = Math.max(px, lines * wrapLine(size) + 2 * WRAP_PAD);
+      } else px = Math.max(px, lineFor(size));
     }
     return px;
   };
-  /** Rows fitted to their wrapped text, or given the default height when they have none. */
+  /** Rows fitted to their wrapped and large text, or given the default height when they have none. */
   const fitRows = (from: number, to: number) => {
     const measure = measurer();
     if (!measure) return;
     const styles = book.sheets[sheet]!.styles;
     const fitted = Array.from({ length: to - from + 1 }, (_, i) => {
-      const px = wrappedHeight(from + i, styles, measure);
+      const px = textHeight(from + i, styles, measure);
       return px > ROW_H ? pxToHeight(px) : 0;
     });
     apply((bk) => fitted.reduce((out, h, i) => setHeights(out, sheet, from + i, from + i, h), bk));
@@ -1192,7 +1221,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const inCell = editingHere && editingCell.where === "cell";
     // The cell's height (a merged cell's range's), its text on the bottom line unless it says otherwise, as in Excel.
     const height = merged ? spanH(merged.top, merged.bottom) : rowH(r);
-    const lineH = Math.min(ROW_H, height);
+    const px = textPx(look);
+    const lineH = Math.min(lineFor(px), height);
     const room = height - lineH;
     const above = look?.valign === "top" ? 0 : look?.valign === "middle" ? Math.floor(room / 2) : room;
     const wrapped = !!look?.wrap && !inCell;
@@ -1214,8 +1244,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           width: merged ? lefts[merged.right + 1]! - lefts[c]! : colW(c),
           height,
           ...(wrapped
-            ? { paddingBlock: WRAP_PAD, lineHeight: `${WRAP_LINE}px`, justifyContent: look?.valign === "top" ? "flex-start" : look?.valign === "middle" ? "center" : "flex-end" }
+            ? { paddingBlock: WRAP_PAD, lineHeight: `${wrapLine(px)}px`, justifyContent: look?.valign === "top" ? "flex-start" : look?.valign === "middle" ? "center" : "flex-end" }
             : { paddingTop: above || undefined, lineHeight: `${lineH}px` }),
+          fontSize: look?.size ? px : undefined,
+          fontFamily: look?.font ? cellFamily(look, "var(--font-sans)") : undefined,
           textDecorationLine: lines || undefined, color: codeColor ? `#${codeColor}` : look?.color && !tone ? `#${look.color}` : undefined }}
       >
         {inCell ? (
@@ -1450,6 +1482,22 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           {toolButton(ui.fillRight!, <ArrowRightToLine size={16} aria-hidden="true" />, () => fill("right"), "sheet-fill-right", b.left === b.right)}
           {toolButton(ui.clear!, <Eraser size={16} aria-hidden="true" />, clearSelection, "sheet-clear")}
           <span className="mx-1 h-6 w-px bg-[var(--color-border)]" aria-hidden="true" />
+          <select className="input min-h-9 w-auto max-w-[10rem] py-1 text-sm" aria-label={ui.font} title={ui.font} value={activeStyle?.font ?? ""} onChange={(e) => setFontName(e.target.value)} data-testid="sheet-font">
+            <option value="">{ui.fontDefault}</option>
+            {(activeStyle?.font && !SHEET_FONTS.includes(activeStyle.font) ? [activeStyle.font, ...SHEET_FONTS] : SHEET_FONTS).map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+          <select className="input min-h-9 w-auto py-1 text-sm" aria-label={ui.textSize} title={ui.textSize} value={activeStyle?.size ? String(activeStyle.size) : ""} onChange={(e) => setTextSize(e.target.value)} data-testid="sheet-font-size">
+            <option value="">{ui.sizeDefault}</option>
+            {(activeStyle?.size && !SHEET_SIZES.includes(activeStyle.size) ? [...SHEET_SIZES, activeStyle.size].sort((x, y) => x - y) : SHEET_SIZES).map((n) => (
+              <option key={n} value={String(n)}>
+                {n}
+              </option>
+            ))}
+          </select>
           {(
             [
               ["bold", ui.bold, Bold],

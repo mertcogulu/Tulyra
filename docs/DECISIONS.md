@@ -3532,3 +3532,21 @@ and columns as split positions).
   aren't drawn. The row numbers and column letters of frozen lines stay in place too.
 - Rows and columns inserted or deleted above or left of the frozen ones move the freeze with them,
   as in Excel. Frozen panes are capped at 1,000 rows and 100 columns.
+
+## D-183 — Text sizes and fonts in spreadsheet cells (2026-12-26)
+Cell styles gain a text size (`size`, points in half-point steps up to Excel's 409) and a font
+(`font`, a family name), chosen from two menus in the spreadsheet editor's toolbar and kept from and
+in XLSX (`<sz>` and `<name>` in the cell's font) and ODS (`fo:font-size` and `style:font-name`, with
+the faces declared in `office:font-face-decls`).
+
+- A size or font counts only where it differs from the file's own: the workbook's first font in
+  XLSX (Normal's, Calibri 11 in files from Excel) and the table-cell default style (under the
+  Default style) in ODS (Liberation Sans 10pt from LibreOffice). Cells in the default size and font
+  carry neither, so files keep reading as before and are written in the writers' own defaults.
+- Rows grow for larger text, as in Excel: setting a size, a font or wrapping grows the selected
+  rows to fit their text (one line of the largest text, or the wrapped lines in the cell's size and
+  font), never shrinking them; double-clicking a row's edge fits it the same way. Columns fitted to
+  their text measure each cell in its own size, font, bold and italic.
+- The editor draws cells in their size (points as CSS pixels, 4/3 each) and font, over the grid's
+  own font when the font isn't installed. The menus offer six common fonts and twelve sizes, plus
+  the active cell's own when a file has another.
