@@ -67,9 +67,10 @@ const chars = (s: string) => [1, ...Array.from({ length: s.length }, (_, i) => w
  * A formula as tokens; null when the format can't hold it: a newer function, cells past its last row or column, or too
  * much of it. `place` gives the number by which the file refers to a sheet; `array` is for array formulas. `rule` is for
  * rules, which stand for many cells: references are stored as distances from the first of them, and none leads to other
- * sheets; with `cells` the formula gives cells rather than a value.
+ * sheets; with `cells` the formula gives cells rather than a value, as those of names do ("cells"). `name` gives the
+ * number of a defined name.
  */
-export function xlsTokens(node: Node, place: (sheet: string) => number | null, array = false, rule?: { row: number; col: number; sheet: string; cells: boolean }): XlsTokens | null {
+export function xlsTokens(node: Node, place: (sheet: string) => number | null, array: boolean | "cells" = false, rule?: { row: number; col: number; sheet: string; cells: boolean }, name?: (name: string) => number | null): XlsTokens | null {
   const out: number[] = [];
   const extra: number[] = [];
   const put = (...b: number[]) => {
@@ -182,6 +183,12 @@ export function xlsTokens(node: Node, place: (sheet: string) => number | null, a
         put(op[0]);
         return;
       }
+      case "name": {
+        const i = name?.(n.v);
+        if (!i) throw new DoesNotFit();
+        put(KIND[kindOf(want, "R", force)] | 0x03, ...w16(i), 0, 0);
+        return;
+      }
       case "call": {
         const f = KNOWN.get(n.name);
         if (!f || n.args.length < f.min || n.args.length > f.max || nested >= MAX_NESTED) throw new DoesNotFit();
@@ -209,8 +216,8 @@ export function xlsTokens(node: Node, place: (sheet: string) => number | null, a
 
   const changing = (n: Node): boolean => (n.t === "call" ? VOLATILE.has(n.name) || n.args.some(changing) : n.t === "bin" ? changing(n.a) || changing(n.b) : n.t === "neg" || n.t === "pct" ? changing(n.a) : false);
   try {
-    if (!rule && changing(node)) put(0x19, 1, 0, 0);
-    walk(node, array ? "A" : rule?.cells ? "R" : "V", false, 0);
+    if (!rule && array !== "cells" && changing(node)) put(0x19, 1, 0, 0);
+    walk(node, array === true ? "A" : array === "cells" || rule?.cells ? "R" : "V", false, 0);
     if (out.length + extra.length > 8000) return null;
     return { rgce: Uint8Array.from(out), extra: Uint8Array.from(extra) };
   } catch (e) {

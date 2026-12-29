@@ -108,13 +108,12 @@ import { ConditionalPanel } from "./ConditionalPanel";
 import { EntryPanel } from "./EntryPanel";
 import type { Validation } from "../validation";
 import { xlsFilterLeft } from "../xls-filter";
-import { validationFitsXls } from "../xls-validation";
 import { allows, entryDraft, listItems, MAX_OFFERED, setValidation, takesTwo, validationAt } from "./validate";
 import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, PrintTooLarge, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
 import { firstShown } from "../tabs";
-import { xlsFormulaCells, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, ruledSheets, valueSheets, xlsxSheets } from "./model";
+import { xlsSave, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -1557,7 +1556,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             ({ sheets, names } = readOds(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, names: true, page: true }));
           }
           next = bookFromSheets(sheets, names);
-        } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true, conditional: true, validations: true, filter: true, page: true }).sheets);
+        } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) {
+          const { sheets, names } = readXls(bytes, { formulas: true, names: true, styles: true, conditional: true, validations: true, filter: true, page: true });
+          next = bookFromSheets(sheets, names);
+        }
         else {
           const decoded = decodeText(bytes);
           if (!decoded.ok) throw new ToolError("wrong_format");
@@ -1599,11 +1601,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   }, [saveFormat, book]);
 
   const filtersLeft = book.sheets.reduce((n, s) => n + xlsFilterLeft(s.filter), 0);
-  const entriesLeft = useMemo(
-    () => (saveFormat === "xls" ? ruledSheets({ ...book, sheets: book.sheets.map((s) => ({ ...s, cells: [] })) }, calc, true).reduce((n, s) => n + (s.validations?.filter((v) => !validationFitsXls(v, s.name)).length ?? 0), 0) : 0),
-    [saveFormat, book, calc],
-  );
-  const xlsLeft = useMemo(() => (saveFormat === "xls" ? xlsFormulaCells(book, calc).left : 0), [saveFormat, book, calc]);
+  const xlsLeft = useMemo(() => (saveFormat === "xls" ? xlsSave(book, calc).left : { formulas: 0, entries: 0, names: 0 }), [saveFormat, book, calc]);
 
   function download() {
     const base = fileName ? fileName.replace(/\.[^.]+$/, "") : ui.defaultName!;
@@ -1614,7 +1612,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     } else if (saveFormat === "ods") {
       const { sheets, formula, names } = odsSheets(book, calc);
       data = writeOds(sheets, { types: true, header: false, formula, names });
-    } else if (saveFormat === "xls") data = writeXls(ruledSheets(book, calc, true), { types: true, header: false, styles: true, formula: xlsFormulaCells(book, calc).formula });
+    } else if (saveFormat === "xls") {
+      const { sheets, names, formula } = xlsSave(book, calc);
+      data = writeXls(sheets, { types: true, header: false, styles: true, names, formula });
+    }
     else data = "\ufeff" + writeCsv(valueSheets(book, calc)[sheet]!.rows, { delimiter: ",", lineEnding: "\r\n" });
     const blob = typeof data === "string" ? new Blob([data], { type: `${MIME.csv};charset=utf-8` }) : new Blob([data as Uint8Array<ArrayBuffer>], { type: MIME[saveFormat] });
     const url = URL.createObjectURL(blob);
@@ -3404,9 +3405,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <Download size={18} aria-hidden="true" /> {ui.download}
           </button>
         </div>
-        {xlsLeft > 0 && (
+        {xlsLeft.formulas > 0 && (
           <p className="text-muted text-xs" data-testid="sheet-xls-left">
-            {format(ui.xlsLeft!, { count: nf.format(xlsLeft) })}
+            {format(ui.xlsLeft!, { count: nf.format(xlsLeft.formulas) })}
           </p>
         )}
         {xlsWarning && (
@@ -3419,14 +3420,14 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             {saveFormat === "xls" ? format(ui.filterNoteXls!, { count: nf.format(filtersLeft) }) : ui.filterNote}
           </p>
         )}
-        {(saveFormat === "xls" || saveFormat === "csv") && !!book.names?.length && (
+        {(saveFormat === "csv" ? !!book.names?.length : xlsLeft.names > 0) && (
           <p className="text-muted text-xs" data-testid="sheet-names-note">
-            {ui.nameNote}
+            {saveFormat === "xls" ? format(ui.nameNoteXls!, { count: nf.format(xlsLeft.names) }) : ui.nameNote}
           </p>
         )}
-        {(saveFormat === "csv" ? book.sheets.some((s) => s.validations) : entriesLeft > 0) && (
+        {(saveFormat === "csv" ? book.sheets.some((s) => s.validations) : xlsLeft.entries > 0) && (
           <p className="text-muted text-xs" data-testid="sheet-validation-note">
-            {saveFormat === "xls" ? format(ui.dvNoteXls!, { count: nf.format(entriesLeft) }) : ui.dvNote}
+            {saveFormat === "xls" ? format(ui.dvNoteXls!, { count: nf.format(xlsLeft.entries) }) : ui.dvNote}
           </p>
         )}
         {(saveFormat === "csv" ? book.sheets.some((s) => s.conditional) : saveFormat === "xls" && book.sheets.some((s) => s.conditional?.some((rule) => !fitsXls(rule)))) && (

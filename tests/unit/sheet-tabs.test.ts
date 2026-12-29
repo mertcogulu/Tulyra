@@ -43,7 +43,7 @@ describe("sheet tabs", () => {
     expect(tabs(readOds(ods, read).sheets)).toEqual([["A", "hidden", "0070C0"], ["B", "hidden", undefined], ["C", undefined, "FF0000"]]);
     expect(strFromU8(unzipSync(ods)["settings.xml"]!)).toContain('config:name="ActiveTable" config:type="string">C<');
     const xls = writeXls(ruledSheets(b, calc, true), { types: true, header: false, styles: true });
-    expect(tabs(readXls(xls, { styles: true }).sheets)).toEqual([["A", "hidden", undefined], ["B", "veryHidden", undefined], ["C", undefined, undefined]]);
+    expect(tabs(readXls(xls, { styles: true }).sheets)).toEqual([["A", "hidden", "0070C0"], ["B", "veryHidden", undefined], ["C", undefined, "FF0000"]]);
     // The editor and the converters keep them.
     expect(bookFromSheets(readXlsx(xlsx, read).sheets).sheets.map((s) => [s.state, s.tabColor])).toEqual(b.sheets.map((s) => [s.state, s.tabColor]));
     const kept = convertSheets(readXlsx(xlsx, read).sheets, "ods", { formulas: true, formatting: true, header: false, freeze: false }).sheets;

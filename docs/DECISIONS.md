@@ -4144,3 +4144,13 @@ The spreadsheet editor and the XLS converters read a sheet's filter from XLS fil
 - "Equal" goes as text, the other comparisons with numbers as numbers, as Spreadsheet::WriteExcel writes them. Top-ten filters
   aren't read, as in XLSX.
 - The layout was compared with LibreOffice's source and Spreadsheet::WriteExcel; not tried in Excel or LibreOffice.
+
+## D-229 — Names and tab colours in XLS files (2026-12-29)
+The spreadsheet editor reads defined names and tab colours from XLS files (Excel 97 and later) and writes them into them
+(`tools/office/xls-names.ts`). Before, names were replaced by what they stand for, and the colours were lost.
+
+- The same names are kept as from XLSX files: those for the whole workbook that mean the same in every cell. Names the format
+  can't hold are left out, formulas get what they stand for, and the editor says how many.
+- A list for entries on another sheet can now be kept through a name, which is how Excel 2003 takes one.
+- A tab gets the nearest colour of the file's 56; the exact colours newer Excels add are read.
+- The converters still write what names stand for. Written files were read back, not opened in Excel or LibreOffice.

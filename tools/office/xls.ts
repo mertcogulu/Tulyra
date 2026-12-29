@@ -19,6 +19,8 @@ import { fileRowHeight } from "./row-height";
 import { linkRecord, pack, xlsFormats } from "./xls-write";
 import { conditionalRecords, ruleColors } from "./xls-conditional-write";
 import { XLS_CONDITIONAL, XlsConditional } from "./xls-conditional";
+import { nameRecords, namesToKeep, type XlsName } from "./xls-names";
+import type { DefinedName } from "./sheet/names";
 import { XlsDrawings } from "./xls-note-write";
 import { validationRecords, XlsValidations } from "./xls-validation";
 import { readLink, readPalette, xlsLooks, XlsNotes } from "./xls-style";
@@ -41,6 +43,8 @@ export interface XlsInfo {
 
 export interface XlsBook {
   sheets: Sheet[];
+  /** With o.names: defined names, which formulas then keep. */
+  names?: DefinedName[];
   info: XlsInfo;
 }
 
@@ -168,7 +172,7 @@ const some = <K extends keyof Sheet>(key: K, value: Sheet[K] | undefined) => (va
 
 /** `formulas`: also return each cell's formula, as it is typed (Excel 97 and later), and `styles` the sheets' formatting: cell formats, links,
  * notes, merged cells, column widths, row heights, hidden lines and frozen panes (from Excel 5/95 files without fonts, colours and borders). */
-export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: boolean; /** Conditional formatting, with styles (Excel 97 and later). */ conditional?: boolean; /** What may be entered in cells (Excel 97 and later). */ validations?: boolean; /** The filter with its hidden rows (Excel 97 and later). */ filter?: boolean; /** How the sheets are printed. */ page?: boolean } = {}): XlsBook {
+export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined names kept, with formulas (Excel 97 and later). */ names?: boolean; styles?: boolean; /** Conditional formatting, with styles (Excel 97 and later). */ conditional?: boolean; /** What may be entered in cells (Excel 97 and later). */ validations?: boolean; /** The filter with its hidden rows (Excel 97 and later). */ filter?: boolean; /** How the sheets are printed. */ page?: boolean } = {}): XlsBook {
   const cfb = readCfb(data);
   if (cfb.read("EncryptedPackage")) throw new ToolError("encrypted");
   const stream = cfb.read("Workbook") ?? cfb.read("Book");
@@ -192,7 +196,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
   // What formulas point to: other sheets (by way of the books they are in) and names.
   const books: { own: boolean; addIn: boolean; names: string[] }[] = [];
   const places: { book: number; first: number; last: number }[] = [];
-  const names: XlsLinks["names"] = [];
+  const names: (XlsLinks["names"][number] & { sheet: number | null })[] = [];
   const withFormulas = !!o.formulas && biff === 8;
   /** The table of each sheet's filter, by its place. */
   const filterNames = new Map<number, MergedRange>();
@@ -246,7 +250,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
         // Built-in names (such as the print area) are one character long and not for formulas.
         const high = d[14]! & 1;
         const builtIn = (u16(d, 0) & 0x20) !== 0;
-        names.push({ name: builtIn ? "" : high ? utf16(d, 15, d[3]!) : latin(d, 15, d[3]!, null), tokens: builtIn ? null : tokensAt(d, 4, 15 + d[3]! * (high ? 2 : 1)) });
+        names.push({ name: builtIn ? "" : high ? utf16(d, 15, d[3]!) : latin(d, 15, d[3]!, null), sheet: u16(d, 8) ? u16(d, 8) - 1 : null, tokens: builtIn || u16(d, 0) & 0x0e ? null : tokensAt(d, 4, 15 + d[3]! * (high ? 2 : 1)) });
       }
     }
   }
@@ -286,6 +290,13 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
       return book && name ? { name, addIn: book.addIn } : null;
     },
   });
+  let kept: DefinedName[] = [];
+  if (o.names && withFormulas) {
+    const found = names.map((n): XlsName => ({ name: n.name, sheet: n.sheet, text: n.tokens?.rgce.length ? formulaText(n.tokens, 0, 0, true) : null }));
+    kept = namesToKeep(found, sheetNames.flatMap((n) => n ?? []));
+    const keep = new Set(kept.map((x) => x.name));
+    for (const n of names) if (n.sheet === null && keep.has(n.name)) n.keep = true;
+  }
   const info: XlsInfo = { biff, formulas: 0, merged: 0, skippedSheets: 0 };
   const sheets: Sheet[] = [];
   let cells = 0;
@@ -320,6 +331,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
     const merges: MergedRange[] = [];
     const links: { top: number; bottom: number; left: number; right: number; link: string }[] = [];
     const notes = new XlsNotes();
+    let tabColor: string | undefined;
     const filter = o.filter && biff === 8 ? new XlsFilter(rk) : null;
     const rules = o.conditional && o.styles && biff === 8 ? new XlsConditional({ palette, code: (id) => formats.get(id) ?? BUILTIN_DATE_FORMATS[id] ?? BUILTIN_FORMATS[id], formula: (tokens, row, col) => formulaText(tokens, row, col, true) }) : null;
     const entries = o.validations && biff === 8 ? new XlsValidations({ text: (d, at) => biff8String(d, at, 2), formula: (tokens, row, col) => formulaText(tokens, row, col, true), date1904 }) : null;
@@ -354,6 +366,12 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
       }
       if (r.type === 0x000a) break;
       filter?.add(r.type, d);
+      if (o.styles && r.type === 0x0862 && d.length >= 20) {
+        // A colour of its own (Excel 2007 and later), or one of the palette.
+        const own = d.length >= 32 && u32(d, 24) === 2 ? [...d.subarray(28, 31)].map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase() : undefined;
+        const icv = u32(d, 16) & 0x7f;
+        tabColor = own ?? (icv >= 8 && icv < 64 ? palette[icv] : undefined);
+      }
       page?.add(r.type, d, biff === 8 ? (x) => biff8String(x, 0, 2).text : undefined);
       if (o.styles && biff === 8) notes.add(r.type, d);
       if (r.type === 0x01be) {
@@ -523,6 +541,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
         ...(s.state === 1 || s.state === 2 ? { state: s.state === 1 ? "hidden" : "veryHidden" } : {}),
         ...some("hiddenCols", tidyHidden(hiddenCols, cap)),
         ...some("freeze", freeze),
+        ...some("tabColor", tabColor),
         ...some("conditional", rules?.list()),
         ...some("merges", tidyMerges(merges, XLS_MAX_ROWS, XLS_MAX_COLS)),
       } satisfies Partial<Sheet>);
@@ -534,7 +553,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
   }
   if (!sheets.length) throw new ToolError("wrong_format", { detail: "no worksheets" });
   tidyStates(sheets);
-  return { sheets, info };
+  return { sheets, info, ...(kept.length ? { names: kept } : {}) };
 }
 
 /* ---------- writing ---------- */
@@ -548,6 +567,8 @@ export interface WriteXlsOptions {
   styles?: boolean;
   /** The formula of a cell whose value the sheet holds, and whether it is an array formula. Ones the format can't hold leave their value. */
   formula?: (sheet: number, row: number, col: number) => { node: Node; array?: boolean } | null;
+  /** Defined names for the formulas that use them; ones the format can't hold are left out. */
+  names?: DefinedName[];
 }
 
 export interface XlsLimits {
@@ -683,6 +704,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     const i = byName.get(name.toLowerCase());
     return i === undefined ? null : place(i);
   };
+  const named = nameRecords(o.names ?? [], placeOf);
   const drawings = new XlsDrawings();
   // Sheet substreams first, to collect the shared strings.
   const drafts = sheets.map((sheet, si) => {
@@ -717,7 +739,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
         const head = o.header && r === 0;
         const typed = o.types && !head;
         const f = typed ? o.formula?.(si, r, c) : null;
-        const tokens = f ? xlsTokens(f.node, placeOf, f.array) : null;
+        const tokens = f ? xlsTokens(f.node, placeOf, f.array, undefined, named.number) : null;
         const n = typed ? asNumber(value) : null;
         const date = n === null && typed ? isoToSerial(value) : null;
         if (tokens) {
@@ -759,11 +781,14 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
       b.record(0x00e5, pack([2, part.length], ...part.flatMap((m): [2, number][] => [[2, m.top], [2, m.bottom], [2, m.left], [2, m.right]])));
     }
     for (const c of ruleColors(conditional)) formats.use(c);
+    const tab = o.styles ? sheet.from.tabColor : undefined;
+    if (tab) formats.use(tab);
     // The colours' numbers are known only once every sheet is done.
     return (color: (c: string) => number) => {
       for (const [type, body] of conditionalRecords(conditional, color)) b.record(type, body);
       for (const l of links) b.record(0x01b8, l);
-      for (const [type, body] of validationRecords(validations, sheet.from.name)) b.record(type, body);
+      for (const [type, body] of validationRecords(validations, sheet.from.name, named.number)) b.record(type, body);
+      if (tab) b.record(0x0862, pack([2, 0x0862], new Uint8Array(10), [4, 20], [4, color(tab)]));
       b.record(0x000a, new Uint8Array(0));
       return b.bytes();
     };
@@ -802,7 +827,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     g.record(0x0085, fields([["u32", 0], ["u8", hides && s.from.state ? (s.from.state === "hidden" ? 1 : 2) : 0], ["u8", 0], xlString(s.name, 1)]));
   }
   const printNames = o.styles ? [...printNameRecords(sheets.map((s) => s.from.page), place), ...filterNameRecords(sheets.map((s) => xlsFilterRange(s.from.filter)), place)] : [];
-  for (const [type, body] of [...linkRecords(sheets.length, linked), ...printNames]) g.record(type, body);
+  for (const [type, body] of [...linkRecords(sheets.length, linked), ...named.records, ...printNames]) g.record(type, body);
   // Split like any long record, the later parts as CONTINUE.
   const drawn = drawings.group() ?? new Uint8Array();
   for (let i = 0; i < drawn.length; i += 8224) g.record(i ? 0x003c : 0x00eb, drawn.subarray(i, i + 8224));

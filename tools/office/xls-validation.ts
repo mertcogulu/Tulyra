@@ -103,7 +103,7 @@ export class XlsValidations {
 }
 
 /** A rule as the contents of a DV record; null for one the format can't hold, such as a list on another sheet. */
-function record(v: Validation, sheet: string): Uint8Array | null {
+function record(v: Validation, sheet: string, name?: (name: string) => number | null): Uint8Array | null {
   const ranges = v.ranges.filter((m) => m.top <= 0xffff && m.left <= 0xff).map((m) => ({ ...m, bottom: Math.min(m.bottom, 0xffff), right: Math.min(m.right, 0xff) }));
   if (!ranges.length || ranges.length > RANGES) return null;
   const [old, base] = [anchorOf(v.ranges), anchorOf(ranges)];
@@ -124,7 +124,7 @@ function record(v: Validation, sheet: string): Uint8Array | null {
       flags |= FLAG.typed;
       node = { ...node, v: node.v.replace(/,/g, "\0") };
     }
-    const t = xlsTokens(node, () => null, false, { ...base, sheet, cells: v.type === "list" });
+    const t = xlsTokens(node, () => null, false, { ...base, sheet, cells: v.type === "list" }, name);
     if (!t || t.extra.length) return null;
     formulas.push(t.rgce);
   }
@@ -134,13 +134,13 @@ function record(v: Validation, sheet: string): Uint8Array | null {
   return pack([4, flags], ...TEXTS.map((k) => text(v[k]?.slice(0, LIMITS[k]) || "\0")), formula(0), formula(1), [2, ranges.length], ...ranges.flatMap(box));
 }
 
-/** Whether a rule of a sheet can be kept in an XLS file. */
-export const validationFitsXls = (v: Validation, sheet: string) => record(v, sheet) !== null;
+/** Whether a rule of a sheet can be kept in an XLS file that has these names (in capitals). */
+export const validationFitsXls = (v: Validation, sheet: string, names?: ReadonlySet<string>) => record(v, sheet, (n) => (names?.has(n.toUpperCase()) ? 1 : null)) !== null;
 
 /** The records of a sheet's rules, as [type, contents]; ones that don't fit are left out. */
-export function validationRecords(rules: Validation[], sheet: string): [number, Uint8Array][] {
+export function validationRecords(rules: Validation[], sheet: string, name?: (name: string) => number | null): [number, Uint8Array][] {
   const list = rules.flatMap((v): [number, Uint8Array][] => {
-    const body = record(v, sheet);
+    const body = record(v, sheet, name);
     return body ? [[0x01be, body]] : [];
   }).slice(0, 0xfffe);
   return list.length ? [[0x01b2, pack([2, 0], [4, 0], [4, 0], [4, 0xffffffff], [4, list.length])], ...list] : [];

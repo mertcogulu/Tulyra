@@ -46,7 +46,7 @@ export interface XlsLinks {
   /** The sheet a reference's number stands for; "" for the whole workbook, null for another file or several sheets, undefined for a deleted one. */
   sheet: (ixti: number) => string | null | undefined;
   /** Defined names, by their number from 1. */
-  names: { name: string; tokens: XlsTokens | null }[];
+  names: { name: string; tokens: XlsTokens | null; /** Stays in formulas. */ keep?: boolean }[];
   /** A name of an add-in or another file. */
   outer: (ixti: number, index: number) => { name: string; addIn: boolean } | null;
 }
@@ -235,7 +235,7 @@ export function xlsFormulas(links: XlsLinks): (tokens: XlsTokens, row: number, c
           if (!n) throw new Unreadable();
           // A function's name stands for itself; other names for what they mean here.
           const called = n.name;
-          if (/^_xl/i.test(called) || !n.tokens || !n.tokens.rgce.length) push(called, called);
+          if (n.keep || /^_xl/i.test(called) || !n.tokens || !n.tokens.rgce.length) push(called, called);
           else {
             if (inName >= MAX_DEPTH) throw new Unreadable();
             const text = decode(n.tokens, row, col, true, inName + 1);

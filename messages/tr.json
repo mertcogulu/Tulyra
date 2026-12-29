@@ -22745,7 +22745,7 @@
         },
         {
           "q": "Hücrelere ad verebilir miyim?",
-          "a": "Evet. Hücreleri seçip formül çubuğunun solundaki kutuya bir ad yazın ya da Adlar düğmesini kullanın. Ardından adı her sayfada formüllerde (=SUM(Satislar)), açılır listelerde (=Sehirler) ve kurallarda kullanabilirsiniz; ad, vergi oranı gibi bir değeri de gösterebilir. Satır ve sütun eklendiğinde ya da silindiğinde adlar hücrelerini izler; XLSX ve ODS dosyalarına kaydedilir."
+          "a": "Evet. Hücreleri seçip formül çubuğunun solundaki kutuya bir ad yazın ya da Adlar düğmesini kullanın. Ardından adı her sayfada formüllerde (=SUM(Satislar)), açılır listelerde (=Sehirler) ve kurallarda kullanabilirsiniz; ad, vergi oranı gibi bir değeri de gösterebilir. Satır ve sütun eklendiğinde ya da silindiğinde adlar hücrelerini izler; XLSX, ODS ve XLS dosyalarına kaydedilir."
         },
         {
           "q": "Bul ve değiştir var mı?",
@@ -22789,7 +22789,7 @@
         },
         {
           "q": "Sayfaların sırasını değiştirebilir, kopyalayabilir ya da gizleyebilir miyim?",
-          "a": "Evet, sayfa sekmelerinin yanındaki düğmelerle. Sayfa ekleme, yeniden adlandırma, silme ve sekmeye renk verme de oradadır. Formüller sayfalarını izler. Açılan dosyada gizli olan sayfalar gizli kalır ve yeniden göstermek için sekmelerin yanında listelenir; sayfayı gizlemek içindekileri korumaz. Gizli sayfalar XLSX, ODS ve XLS, sekme renkleri XLSX ve ODS dosyalarında saklanır. CSV dosyasında gördüğünüz sayfa bulunur."
+          "a": "Evet, sayfa sekmelerinin yanındaki düğmelerle. Sayfa ekleme, yeniden adlandırma, silme ve sekmeye renk verme de oradadır. Formüller sayfalarını izler. Açılan dosyada gizli olan sayfalar gizli kalır ve yeniden göstermek için sekmelerin yanında listelenir; sayfayı gizlemek içindekileri korumaz. Gizli sayfalar ve sekme renkleri XLSX, ODS ve XLS dosyalarında saklanır; XLS renk olarak kendi 56 renginden en yakınını tutar. CSV dosyasında gördüğünüz sayfa bulunur."
         },
         {
           "q": "Hücreler web sayfalarına bağlantı verebilir mi?",
@@ -22801,7 +22801,7 @@
         },
         {
           "q": "Hücrede açılır liste olabilir mi?",
-          "a": "Evet. Hücreleri seçin, Giriş'i açıp öğeleri yazın ya da öğelerin bulunduğu hücreleri verin: seçili hücrede listeden seçmek için bir ok çıkar. Hücreleri tam sayılarla, sayılarla, tarihlerle, saatlerle, belirli uzunlukta metinle veya bir formülün izin verdikleriyle de sınırlayabilir, kendi iletinizi ve ipucunuzu ekleyebilirsiniz. Diğer değerler yazıldığında kabul edilmez ya da uyarıyla kabul edilir; yapıştırılan ve doldurulan hücreler Excel'deki gibi denetlenmez, kendi kurallarını getirir. XLSX, ODS ve XLS dosyalarındaki listeler ve kurallar okunur ve kaydedilir; INDIRECT gibi bir formülle bulunan liste korunur ama burada açılamaz. XLS dosyaları başka sayfadaki listeleri ve yeni işlevleri tutamaz, iletileri de daha kısadır; CSV dosyaları kurallar olmadan kaydedilir."
+          "a": "Evet. Hücreleri seçin, Giriş'i açıp öğeleri yazın ya da öğelerin bulunduğu hücreleri verin: seçili hücrede listeden seçmek için bir ok çıkar. Hücreleri tam sayılarla, sayılarla, tarihlerle, saatlerle, belirli uzunlukta metinle veya bir formülün izin verdikleriyle de sınırlayabilir, kendi iletinizi ve ipucunuzu ekleyebilirsiniz. Diğer değerler yazıldığında kabul edilmez ya da uyarıyla kabul edilir; yapıştırılan ve doldurulan hücreler Excel'deki gibi denetlenmez, kendi kurallarını getirir. XLSX, ODS ve XLS dosyalarındaki listeler ve kurallar okunur ve kaydedilir; INDIRECT gibi bir formülle bulunan liste korunur ama burada açılamaz. XLS dosyaları, hücrelerine ad verilmemişse başka sayfadaki listeleri ve yeni işlevleri tutamaz, iletileri de daha kısadır; CSV dosyaları kurallar olmadan kaydedilir."
         },
         {
           "q": "Hücrelerdeki notlar ve açıklamalar korunur mu?",
@@ -23179,7 +23179,7 @@
         "nameNone": "Henüz ad yok. Seçili hücrelere bir ad verin ve formüllerde kullanın: =SUM(Satislar) gibi.",
         "nameBad": "Ad bir harfle ya da _ ile başlar, boşluk içermez ve A1 gibi bir hücreye benzeyemez.",
         "nameCellsBad": "A1:B9 gibi hücreler, bir değer ya da başka ad içermeyen bir formül girin.",
-        "nameNote": "Adlar yalnızca .xlsx ve .ods dosyalarında korunur; bu biçime adların karşılıkları kaydedilir.",
+        "nameNote": "Adlar .csv dosyalarında korunmaz; bu biçime değerler kaydedilir.",
         "sheetLeft": "Sayfayı sola taşı",
         "sheetRight": "Sayfayı sağa taşı",
         "sheetCopy": "Sayfayı kopyala",
@@ -23205,8 +23205,9 @@
         "printSizeOne": "Bir sayfaya sığdır",
         "printSizeFile": "Dosyadaki gibi sığdır",
         "xlsLeft": ".xls biçimine sığmadığı için (örneğin daha yeni işlevler) değeriyle kaydedilen formüller: {count}.",
-        "dvNoteXls": ".xls biçimine sığmadığı için (örneğin başka sayfadaki bir liste) dışarıda kalan liste ve giriş kuralları: {count}.",
-        "filterNoteXls": ".xls biçimi sütun başına iki değer ya da karşılaştırma tuttuğu için koşulu dışarıda kalan süzülmüş sütunlar: {count}. Gizledikleri satırlar gizli kalır."
+        "dvNoteXls": ".xls biçimine sığmadığı için (örneğin başka sayfadaki adsız bir liste) dışarıda kalan liste ve giriş kuralları: {count}.",
+        "filterNoteXls": ".xls biçimi sütun başına iki değer ya da karşılaştırma tuttuğu için koşulu dışarıda kalan süzülmüş sütunlar: {count}. Gizledikleri satırlar gizli kalır.",
+        "nameNoteXls": ".xls biçimi karşılığını tutamadığı için dışarıda kalan adlar: {count}. Formüllere adın yerine karşılığı yazılır."
       }
     },
     "presentation-editor": {

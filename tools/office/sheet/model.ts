@@ -6,6 +6,8 @@
 import { shiftSheetPage, tidySheetPage, type SheetPage } from "../sheet-page";
 import type { SheetState } from "../tabs";
 import { xlsTokens } from "../xls-formula-write";
+import { namesForXls } from "../xls-names";
+import { validationFitsXls } from "../xls-validation";
 import { inlineNames, type DefinedName } from "./names";
 import { styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from "../cell-style";
 import { roundWidth, tidyWidths } from "../col-width";
@@ -783,9 +785,20 @@ export function odsSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; 
   return { sheets: ruledSheets(book, calc), formula, names: book.names };
 }
 
-/** The formulas behind the shown values, for the XLS writer, and how many of the book's the format can't hold. */
-export function xlsFormulaCells(book: EditBook, calc: Calculator): { formula: (sheet: number, row: number, col: number) => { node: Node; array?: boolean } | null; left: number } {
+/** A book for the XLS writer, and how many formulas, rules for entries and names the format can't hold. */
+export function xlsSave(book: EditBook, calc: Calculator) {
+  const names = namesForXls(book.names, book.sheets.map((s) => s.name));
+  const known = nameSet(names);
+  const sheets = ruledSheets(book, calc, true, known);
+  const { formula, left } = xlsFormulaCells(book, calc, names);
+  const entries = sheets.reduce((n, s) => n + (s.validations?.filter((v) => !validationFitsXls(v, s.name, known)).length ?? 0), 0);
+  return { sheets, names, formula, left: { formulas: left, entries, names: (book.names?.length ?? 0) - names.length } };
+}
+
+/** The formulas behind the shown values, for the XLS writer (with the names it writes), and how many of the book's the format can't hold. */
+export function xlsFormulaCells(book: EditBook, calc: Calculator, names: DefinedName[] = []): { formula: (sheet: number, row: number, col: number) => { node: Node; array?: boolean } | null; left: number } {
   const places = new Set(book.sheets.map((s) => s.name.toLowerCase()));
+  const known = nameSet(names) ?? new Set<string>();
   let left = 0;
   const kept = book.sheets.map((s, si) => {
     const out = new Map<string, { node: Node; array?: boolean }>();
@@ -794,7 +807,10 @@ export function xlsFormulaCells(book: EditBook, calc: Calculator): { formula: (s
         const node = isFormula(raw) && calc.note(si, r, c) !== "kept" ? calc.node(raw) : null;
         if (!node) return void (left += isFormula(raw) ? 1 : 0);
         const array = needsArray(node);
-        if (xlsTokens(node, (name) => (places.has(name.toLowerCase()) ? 0 : null), array)) out.set(`${r},${c}`, { node, ...(array ? { array } : {}) });
+        // With the names the file has, and what others stand for in their place.
+        const typed = parsed(raw);
+        const saved = typed && !usesNames(typed, known) ? typed : node;
+        if (xlsTokens(saved, (name) => (places.has(name.toLowerCase()) ? 0 : null), array, undefined, (name) => (known.has(name.toUpperCase()) ? 1 : null))) out.set(`${r},${c}`, { node: saved, ...(array ? { array } : {}) });
         else left++;
       }),
     );
@@ -806,9 +822,15 @@ export function xlsFormulaCells(book: EditBook, calc: Calculator): { formula: (s
 /** The defined names of a book in capitals, as parsed formulas have them. */
 export const nameSet = (names: DefinedName[] | undefined): ReadonlySet<string> | undefined => (names?.length ? new Set(names.map((x) => x.name.toUpperCase())) : undefined);
 
-/** The sheets with their values, as below, and their rules of conditional formatting; `plain` for files saved without names. */
-export function ruledSheets(book: EditBook, calc: Calculator, plain = false): Sheet[] {
-  return valueSheets(book, calc).map((s, i) => ({ ...s, ...(book.sheets[i]!.conditional ? { conditional: plain ? book.sheets[i]!.conditional!.map((rule) => mapRule(rule, (f) => calc.plain(f))) : book.sheets[i]!.conditional } : {}), ...(book.sheets[i]!.validations ? { validations: plain ? book.sheets[i]!.validations!.map((rule) => mapRule(rule, (f) => calc.plain(f))) : book.sheets[i]!.validations } : {}), ...(book.sheets[i]!.filter ? { filter: book.sheets[i]!.filter } : {}) }));
+/** Whether a formula uses no other names than these. */
+const keepsNames = (f: string, kept: ReadonlySet<string> | undefined) => {
+  const node = kept ? parsed(f) : null;
+  return !!node && !usesNames(node, kept);
+};
+
+/** The sheets with their values, as below, and their rules of conditional formatting; `plain` for files saved without names, or with only the `kept` ones (in capitals), which rules for entries keep. */
+export function ruledSheets(book: EditBook, calc: Calculator, plain = false, kept?: ReadonlySet<string>): Sheet[] {
+  return valueSheets(book, calc).map((s, i) => ({ ...s, ...(book.sheets[i]!.conditional ? { conditional: plain ? book.sheets[i]!.conditional!.map((rule) => mapRule(rule, (f) => calc.plain(f))) : book.sheets[i]!.conditional } : {}), ...(book.sheets[i]!.validations ? { validations: plain ? book.sheets[i]!.validations!.map((rule) => mapRule(rule, (f) => (keepsNames(f, kept) ? f : calc.plain(f)))) : book.sheets[i]!.validations } : {}), ...(book.sheets[i]!.filter ? { filter: book.sheets[i]!.filter } : {}) }));
 }
 
 /** Sheets of shown values, for formats that hold values or keep formulas beside them (XLS, CSV). */

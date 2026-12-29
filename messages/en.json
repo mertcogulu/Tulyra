@@ -22745,7 +22745,7 @@
         },
         {
           "q": "Can I give cells a name?",
-          "a": "Yes. Select them and type a name in the box left of the formula bar, or choose Names. Then use it in formulas, as in =SUM(Sales), in lists of entries (=Cities) and in rules, on any sheet; a name can also stand for a value such as a tax rate. Names follow their cells when rows and columns are inserted or deleted, and are saved in XLSX and ODS files."
+          "a": "Yes. Select them and type a name in the box left of the formula bar, or choose Names. Then use it in formulas, as in =SUM(Sales), in lists of entries (=Cities) and in rules, on any sheet; a name can also stand for a value such as a tax rate. Names follow their cells when rows and columns are inserted or deleted, and are saved in XLSX, ODS and XLS files."
         },
         {
           "q": "Can I find and replace?",
@@ -22789,7 +22789,7 @@
         },
         {
           "q": "Can I reorder, copy or hide sheets?",
-          "a": "Yes, with the buttons beside the sheet tabs, where you also add, rename and delete sheets and give a tab a colour. Formulas follow their sheets. Sheets hidden in an opened file stay hidden and are listed beside the tabs to show again; hiding a sheet doesn’t protect what is on it. Hidden sheets are kept in XLSX, ODS and XLS files, tab colours in XLSX and ODS. A CSV file holds the sheet you see."
+          "a": "Yes, with the buttons beside the sheet tabs, where you also add, rename and delete sheets and give a tab a colour. Formulas follow their sheets. Sheets hidden in an opened file stay hidden and are listed beside the tabs to show again; hiding a sheet doesn’t protect what is on it. Hidden sheets are kept in XLSX, ODS and XLS files, and so are tab colours, in XLS as the nearest of its 56 colours. A CSV file holds the sheet you see."
         },
         {
           "q": "Can cells link to web pages?",
@@ -22801,7 +22801,7 @@
         },
         {
           "q": "Can a cell have a drop-down list?",
-          "a": "Yes. Select the cells, choose Entries and type the items, or give the cells that hold them: the selected cell gets an arrow to choose from the list. Entries can also limit cells to whole numbers, numbers, dates, times, text of some length or what a formula allows, with a message and a hint of your own. Other values are refused when you type them, or kept with a warning; pasted and filled cells aren't checked, as in Excel, and bring their own rules. The lists and rules of XLSX, ODS and XLS files are read and saved; a list worked out by a formula such as INDIRECT is kept but can't be opened here. XLS files can’t hold lists on another sheet or newer functions, and their messages are shorter; CSV files are saved without any rules."
+          "a": "Yes. Select the cells, choose Entries and type the items, or give the cells that hold them: the selected cell gets an arrow to choose from the list. Entries can also limit cells to whole numbers, numbers, dates, times, text of some length or what a formula allows, with a message and a hint of your own. Other values are refused when you type them, or kept with a warning; pasted and filled cells aren't checked, as in Excel, and bring their own rules. The lists and rules of XLSX, ODS and XLS files are read and saved; a list worked out by a formula such as INDIRECT is kept but can't be opened here. XLS files can’t hold lists on another sheet, unless its cells have a name, or newer functions, and their messages are shorter; CSV files are saved without any rules."
         },
         {
           "q": "Are notes and comments on cells kept?",
@@ -23179,7 +23179,7 @@
         "nameNone": "No names yet. Give the selected cells one and use it in formulas, as in =SUM(Sales).",
         "nameBad": "A name starts with a letter or _, has no spaces, and can’t look like a cell such as A1.",
         "nameCellsBad": "Enter cells such as A1:B9, a value, or a formula without other names.",
-        "nameNote": "Names are kept only in .xlsx and .ods files; this format gets what they stand for.",
+        "nameNote": "Names are not kept in .csv files; this format gets the values.",
         "sheetLeft": "Move sheet left",
         "sheetRight": "Move sheet right",
         "sheetCopy": "Copy sheet",
@@ -23205,8 +23205,9 @@
         "printSizeOne": "Fit on one page",
         "printSizeFile": "Fit as set in the file",
         "xlsLeft": "Formulas saved as their values, because the .xls format can’t hold them (newer functions, for example): {count}.",
-        "dvNoteXls": "Lists and rules for entries left out, because the .xls format can’t hold them (a list on another sheet, for example): {count}.",
-        "filterNoteXls": "Filtered columns whose conditions are left out, because the .xls format holds two values or comparisons for each: {count}. The rows they hide stay hidden."
+        "dvNoteXls": "Lists and rules for entries left out, because the .xls format can’t hold them (a list on another sheet without a name, for example): {count}.",
+        "filterNoteXls": "Filtered columns whose conditions are left out, because the .xls format holds two values or comparisons for each: {count}. The rows they hide stay hidden.",
+        "nameNoteXls": "Names left out, because the .xls format can’t hold what they stand for: {count}. Formulas get it in their place."
       }
     },
     "presentation-editor": {
