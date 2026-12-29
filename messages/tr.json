@@ -22729,7 +22729,7 @@
         },
         {
           "q": "Hangi formüller çalışır?",
-          "a": "+ - * / ^ ve % ile aritmetik, & ile metin birleştirme, karşılaştırmalar, A1, $B$2, A1:C10, tüm sütunlar (A:A) ve Sayfa2!A1 gibi başvurular ve SUM, SUBTOTAL, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, OFFSET, INDIRECT, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS ve PMT dahil 168 işlev. İşlevler tüm aralıklarla ve yazılan dizilerle de hesap yapar: =SUM(B2:B9*C2:C9) veya =SUM(LARGE(A1:A9,{1,2,3})) gibi; birden çok hücreyi dolduracak sonuçlar #VALUE! gösterir. İşlevler Excel'in İngilizce adlarıyla yazılır (TOPLA yerine SUM); tam liste düzenleyicinin altında."
+          "a": "+ - * / ^ ve % ile aritmetik, & ile metin birleştirme, karşılaştırmalar, A1, $B$2, A1:C10, tüm sütunlar (A:A) ve Sayfa2!A1 gibi başvurular ve SUM, SUBTOTAL, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, OFFSET, INDIRECT, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS, XIRR, CORREL ve PMT dahil 260 işlev. İşlevler tüm aralıklarla ve yazılan dizilerle de hesap yapar: =SUM(B2:B9*C2:C9) veya =SUM(LARGE(A1:A9,{1,2,3})) gibi; birden çok hücreyi dolduracak sonuçlar #VALUE! gösterir. İşlevler Excel'in İngilizce adlarıyla yazılır (TOPLA yerine SUM); tam liste düzenleyicinin altında."
         },
         {
           "q": "Kaydederken ne korunur?",

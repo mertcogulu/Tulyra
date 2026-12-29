@@ -4258,3 +4258,12 @@ there (`tools/office/protection.ts`, `tools/office/sheet/protect.ts`). It was dr
   its salted ones, and ODF's SHA-1 and SHA-256. New passwords can't be set: the protection is weak, and people would trust it.
 - Formats can't hold each other's passwords. The sheet is then saved protected without one, and the editor says so.
 - Formulas marked as hidden keep the mark but are shown, as the page says. Ranges with a password of their own aren't kept.
+
+## D-242 — More functions for loans, statistics and number bases (2026-12-30)
+The spreadsheet editor calculates 92 more functions, 260 in all: loan parts and depreciation, dated cash flows, trends and
+correlation, the normal distribution, days with other weekends, year shares, and numbers in other bases
+(`tools/office/sheet/numeric.ts`, own code).
+
+- Files name the newer ones as Excel and LibreOffice do ("_xlfn.", "COM.MICROSOFT.", "LEGACY.").
+- **Left out, so files keep their saved values:** RAND and RANDBETWEEN, whose result would change between the screen and the file;
+  DATEVALUE, TIMEVALUE, DOLLAR and FIXED, which depend on the language of the program; the database functions, and other distributions.

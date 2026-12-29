@@ -8,10 +8,14 @@ import { colIndex, mapReferences, MAX_FORMULA, shiftFormula, spanText, type Cell
 
 /** Functions OpenFormula doesn't define; LibreOffice reads and writes them with this prefix. */
 const MICROSOFT = new Set([
-  "CONCAT", "IFS", "MAXIFS", "MINIFS", "MODE.SNGL", "PERCENTILE.EXC", "PERCENTILE.INC", "QUARTILE.EXC", "QUARTILE.INC", "RANK.AVG", "RANK.EQ", "STDEV.P", "STDEV.S",
-  "SWITCH", "TEXTAFTER", "TEXTBEFORE", "TEXTJOIN", "VAR.P", "VAR.S", "XLOOKUP", "XMATCH",
+  "CEILING.MATH", "CONCAT", "COVARIANCE.P", "COVARIANCE.S", "FLOOR.MATH", "FORECAST.LINEAR", "IFS", "MAXIFS", "MINIFS", "MODE.SNGL", "NETWORKDAYS.INTL", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "PERCENTILE.EXC",
+  "PERCENTILE.INC", "PERCENTRANK.INC", "QUARTILE.EXC", "QUARTILE.INC", "RANK.AVG", "RANK.EQ", "STDEV.P", "STDEV.S", "SWITCH", "TEXTAFTER", "TEXTBEFORE", "TEXTJOIN", "VAR.P", "VAR.S", "WORKDAY.INTL", "XLOOKUP",
+  "XMATCH",
 ]);
 const PREFIX = "COM.MICROSOFT.";
+/** Functions that OpenFormula renamed. */
+const OLD = new Set(["NORMSDIST", "NORMSINV"]);
+const OLD_PREFIX = "LEGACY.";
 
 const TEXT = '"(?:[^"]|"")*"';
 /** A quoted name isn't followed by another, so there is one way to read it, however many quotes there are. */
@@ -58,6 +62,7 @@ export function fromOdf(src: string): string {
     else if (piece === ";") return ",";
     else if (piece === "|" && inArray) return ";";
     else if (piece.toUpperCase().startsWith(PREFIX)) return piece.slice(PREFIX.length);
+    else if (piece.toUpperCase().startsWith(OLD_PREFIX) && OLD.has(piece.slice(OLD_PREFIX.length).toUpperCase())) return piece.slice(OLD_PREFIX.length);
     return piece;
   });
   // Tidied to the editor's own spelling, where sheet names have quotes only when they need them.
@@ -83,7 +88,7 @@ export function toOdf(src: string): string {
         const called = /^\s*\(/.test(refs.slice(at + piece.length, at + piece.length + 20));
         const up = piece.toUpperCase();
         if (!called) return !inArray && (up === "TRUE" || up === "FALSE") ? `${up}()` : piece;
-        return MICROSOFT.has(up) ? PREFIX + up : up;
+        return MICROSOFT.has(up) ? PREFIX + up : OLD.has(up) ? OLD_PREFIX + up : up;
       }
       return piece;
     })

@@ -7,6 +7,8 @@
 import { formatNumber } from "../num-format";
 import { arg, colName, compare, criterion, dateSerial, err, evaluate, isError, matrixArg, num, numbers, numberText, roundTo, serialDate, sheetPrefix, sizeOf, text, toBool, toNumber, wildTest, type EvalContext, type FormulaError, type Matrix, type Node, type Scalar } from "./formula";
 
+import { arabic, days360, decliningDouble, decliningFixed, density, fromDigits, kurt, normal, normalInverse, pairs, payment, percentRank, roman, shares, skew, toDigits, yearShare } from "./numeric";
+
 type Value = Scalar | Matrix;
 type Fn = (args: Node[], ctx: EvalContext) => Value;
 
@@ -414,7 +416,388 @@ const textFn: Fn = (args, ctx) => {
   return formatNumber(x, code, "en")?.text ?? err("#VALUE!");
 };
 
+/* ---------- pairs, spread, days off, bases ---------- */
+
+/** The pairs of numbers in two ranges of one size, from the arguments `x` and `y`. */
+function pairsOf(args: Node[], x: number, y: number, ctx: EvalContext) {
+  const [a, b] = [area(args, x, ctx), area(args, y, ctx)];
+  if (a.rows * a.cols !== b.rows * b.cols) fail("#N/A");
+  const cells = ({ m, cols }: typeof a) => (at: number) => m[Math.floor(at / cols)]?.[at % cols] ?? null;
+  const [xAt, yAt] = [cells(a), cells(b)];
+  const [xs, ys]: [number[], number[]] = [[], []];
+  const count = Math.max(a.m.length * a.cols, b.m.length * b.cols);
+  for (let i = 0; i < count; i++) {
+    const [u, v] = [ok(xAt(i)) as Scalar, ok(yAt(i)) as Scalar];
+    if (typeof u !== "number" || typeof v !== "number") continue;
+    xs.push(u);
+    ys.push(v);
+  }
+  return { xs, ys, ...pairs(xs, ys) };
+}
+const divided = (a: number, b: number): number => (b === 0 || Number.isNaN(a / b) ? fail("#DIV/0!") : a / b);
+/** A function of two rows of numbers, the ys first as in SLOPE. */
+const paired =
+  (f: (p: ReturnType<typeof pairsOf>) => number): Fn =>
+  (args, ctx) =>
+    finite(f(pairsOf(args, 1, 0, ctx)));
+const correlation = paired((p) => divided(p.xy, Math.sqrt(p.xx * p.yy)));
+const covariance = (sample: boolean) => paired((p) => (p.n < (sample ? 2 : 1) ? fail("#DIV/0!") : p.xy / (p.n - (sample ? 1 : 0))));
+const paired2 = (f: (x: number, y: number) => number) => paired(({ xs, ys }) => (xs.length ? sum(xs.map((x, i) => f(ys[i]!, x))) : fail("#DIV/0!")));
+const forecast: Fn = (args, ctx) => {
+  const x = n(args, 0, ctx);
+  const p = pairsOf(args, 2, 1, ctx);
+  return finite(p.my + divided(p.xy, p.xx) * (x - p.mx));
+};
+
+/** The values AVERAGEA and its like count: in cells, text as 0 and TRUE as 1. */
+function valuesA(args: Node[], ctx: EvalContext): number[] {
+  const out: number[] = [];
+  args.forEach((a, i) => {
+    const inCells = a.t === "ref" || a.t === "range";
+    for (const row of area(args, i, ctx).m)
+      for (const v of row) {
+        if (v === null && inCells) continue;
+        out.push(inCells && typeof v === "string" ? 0 : ok(toNumber(v)));
+      }
+  });
+  return out;
+}
+const percentrank: Fn = (args, ctx) => {
+  const digits = Math.trunc(n(args, 2, ctx, 3));
+  const ns = ok(numbers(args.slice(0, 1), ctx));
+  if (digits < 1 || !ns.length) return err("#NUM!");
+  return percentRank(ns, n(args, 1, ctx), Math.min(digits, 15)) ?? err("#N/A");
+};
+/** A place in a normal distribution with the mean and deviation given, or the standard one. */
+const spread = (args: Node[], first: number, ctx: EvalContext): [mean: number, deviation: number] => {
+  const [m, d] = [n(args, first, ctx), n(args, first + 1, ctx)];
+  return d > 0 ? [m, d] : fail("#NUM!");
+};
+const normdist: Fn = (args, ctx) => {
+  const [m, d] = spread(args, 1, ctx);
+  const z = (n(args, 0, ctx) - m) / d;
+  return ok(toBool(arg(args, 3, ctx))) ? normal(z) : density(z) / d;
+};
+const norminv: Fn = (args, ctx) => {
+  const [m, d] = spread(args, 1, ctx);
+  return finite(m + d * normalInverse(n(args, 0, ctx)));
+};
+
+/** The days of a week that are off (0 for Sunday), from Excel's number for them or seven digits from Monday on. */
+function daysOff(args: Node[], ctx: EvalContext): Set<number> {
+  const v = given(args, 2) ? (ok(arg(args, 2, ctx)) as Scalar) : 1;
+  if (typeof v === "string") return /^[01]{7}$/.test(v) ? new Set([...v].flatMap((c, i) => (c === "1" ? [(i + 1) % 7] : []))) : fail("#VALUE!");
+  const type = Math.trunc(ok(toNumber(v)));
+  if (type >= 1 && type <= 7) return new Set([(type + 5) % 7, type - 1]);
+  return type >= 11 && type <= 17 ? new Set([type - 11]) : fail("#NUM!");
+}
+const freeDays = (args: Node[], off: Set<number>, ctx: EvalContext) => new Set((given(args, 3) ? ok(numbers(args.slice(3, 4), ctx)).map(Math.floor) : []).filter((d) => !off.has(weekday(d))));
+const networkdaysIntl: Fn = (args, ctx) => {
+  const [a, b] = [day(args, 0, ctx), day(args, 1, ctx)];
+  const [from, to] = a <= b ? [a, b] : [b, a];
+  const off = daysOff(args, ctx);
+  const weeks = Math.floor((to - from + 1) / 7);
+  let count = weeks * (7 - off.size);
+  for (let d = from + weeks * 7; d <= to; d++) if (!off.has(weekday(d))) count++;
+  for (const d of freeDays(args, off, ctx)) if (d >= from && d <= to) count--;
+  return a <= b ? count : -count;
+};
+const workdayIntl: Fn = (args, ctx) => {
+  let d = day(args, 0, ctx);
+  let left = Math.trunc(n(args, 1, ctx));
+  const step = Math.sign(left);
+  const off = daysOff(args, ctx);
+  if (off.size === 7) return err("#VALUE!");
+  const free = freeDays(args, off, ctx);
+  while (left !== 0) {
+    d = checked(d + step);
+    if (!off.has(weekday(d)) && !free.has(d)) left -= step;
+  }
+  return d;
+};
+
+/** The payment number of IPMT and PPMT, and that one's interest or the rest of it. */
+const loanPart =
+  (part: "interest" | "principal"): Fn =>
+  (args, ctx) => {
+    const [rate, k, count, pv] = [n(args, 0, ctx), n(args, 1, ctx), n(args, 2, ctx), n(args, 3, ctx)];
+    if (k < 1 || k >= count + 1) return err("#NUM!");
+    return finite(shares(rate, count, pv, n(args, 4, ctx, 0), due(args, 5, ctx), k, k)[part]);
+  };
+const loanSum =
+  (part: "interest" | "principal"): Fn =>
+  (args, ctx) => {
+    const [rate, count, pv] = [n(args, 0, ctx), n(args, 1, ctx), n(args, 2, ctx)];
+    const [from, to, type] = [Math.ceil(n(args, 3, ctx)), Math.trunc(n(args, 4, ctx)), n(args, 5, ctx)];
+    if (rate <= 0 || count <= 0 || pv <= 0 || from < 1 || to < from || to > count || (type !== 0 && type !== 1)) return err("#NUM!");
+    return finite(shares(rate, count, pv, 0, type, from, to)[part]);
+  };
+/** Dated amounts, counted in days from the first. */
+function dated(args: Node[], first: number, ctx: EvalContext): { flows: number[]; at: number[] } {
+  const [flows, days] = [ok(numbers(args.slice(first, first + 1), ctx)), ok(numbers(args.slice(first + 1, first + 2), ctx)).map(Math.floor)];
+  if (!flows.length || flows.length !== days.length || days.some((d) => d < days[0]!)) fail("#NUM!");
+  return { flows, at: days.map((d) => d - days[0]!) };
+}
+const xnpv = (rate: number, { flows, at }: ReturnType<typeof dated>) => sum(flows.map((v, i) => v / (1 + rate) ** (at[i]! / 365)));
+
+const toBase =
+  (from: number, to: number): Fn =>
+  (args, ctx) => {
+    const value = from === 10 ? Math.trunc(n(args, 0, ctx)) : finite(fromDigits(s(args, 0, ctx), from));
+    if (to === 10) return value;
+    return toDigits(value, to, given(args, 1) ? Math.trunc(n(args, 1, ctx)) : undefined) ?? err("#NUM!");
+  };
+const LIMIT = 2 ** 48;
+const bit = (args: Node[], i: number, ctx: EvalContext) => {
+  const v = n(args, i, ctx);
+  return Number.isInteger(v) && v >= 0 && v < LIMIT ? v : fail("#NUM!");
+};
+const bits =
+  (f: (a: bigint, b: bigint) => bigint): Fn =>
+  (args, ctx) =>
+    Number(f(BigInt(bit(args, 0, ctx)), BigInt(bit(args, 1, ctx))));
+const shifted =
+  (sign: number): Fn =>
+  (args, ctx) => {
+    const by = Math.trunc(n(args, 1, ctx));
+    if (Math.abs(by) > 53) return err("#NUM!");
+    const v = Math.floor(bit(args, 0, ctx) * 2 ** (by * sign));
+    return v < LIMIT ? v : err("#NUM!");
+  };
+/** CEILING.MATH and FLOOR.MATH: up or down to a multiple, or with a third argument away from or towards zero. */
+const multiple =
+  (up: boolean): Fn =>
+  (args, ctx) => {
+    const x = n(args, 0, ctx);
+    const step = Math.abs(n(args, 1, ctx, 1));
+    if (!step) return 0;
+    const parts = Number((x / step).toPrecision(15));
+    return (up !== (x < 0 && n(args, 2, ctx, 0) !== 0) ? Math.ceil(parts) : Math.floor(parts)) * step || 0;
+  };
+const first = (args: Node[], ctx: EvalContext): Scalar => area(args, 0, ctx).m[0]?.[0] ?? null;
+const ERROR_TYPES = ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"];
+
 export const MORE: Record<string, Fn> = {
+  CORREL: correlation,
+  PEARSON: correlation,
+  RSQ: paired((p) => divided(p.xy ** 2, p.xx * p.yy)),
+  SLOPE: paired((p) => divided(p.xy, p.xx)),
+  INTERCEPT: paired((p) => p.my - divided(p.xy, p.xx) * p.mx),
+  STEYX: paired((p) => (p.n < 3 ? fail("#DIV/0!") : Math.sqrt(Math.max(0, p.yy - divided(p.xy ** 2, p.xx)) / (p.n - 2)))),
+  FORECAST: forecast,
+  "FORECAST.LINEAR": forecast,
+  COVAR: covariance(false),
+  "COVARIANCE.P": covariance(false),
+  "COVARIANCE.S": covariance(true),
+  SUMXMY2: paired2((x, y) => (x - y) ** 2),
+  SUMX2MY2: paired2((x, y) => x * x - y * y),
+  SUMX2PY2: paired2((x, y) => x * x + y * y),
+  AVEDEV: (args, ctx) => {
+    const ns = ok(numbers(args, ctx));
+    if (!ns.length) return err("#NUM!");
+    const m = mean(ns);
+    return mean(ns.map((x) => Math.abs(x - m)));
+  },
+  DEVSQ: (args, ctx) => {
+    const ns = ok(numbers(args, ctx));
+    if (!ns.length) return err("#NUM!");
+    const m = mean(ns);
+    return finite(sum(ns.map((x) => (x - m) ** 2)));
+  },
+  HARMEAN: (args, ctx) => {
+    const ns = ok(numbers(args, ctx));
+    return !ns.length || ns.some((x) => x <= 0) ? err("#NUM!") : ns.length / sum(ns.map((x) => 1 / x));
+  },
+  SKEW: (args, ctx) => divided(skew(ok(numbers(args, ctx))), 1),
+  KURT: (args, ctx) => divided(kurt(ok(numbers(args, ctx))), 1),
+  TRIMMEAN: (args, ctx) => {
+    const [ns, share] = [ok(numbers(args.slice(0, 1), ctx)), n(args, 1, ctx)];
+    if (!ns.length || share < 0 || share >= 1) return err("#NUM!");
+    const cut = Math.floor(Number(((ns.length * share) / 2).toPrecision(15)));
+    return mean([...ns].sort((a, b) => a - b).slice(cut, ns.length - cut));
+  },
+  PERCENTRANK: percentrank,
+  "PERCENTRANK.INC": percentrank,
+  AVERAGEA: (args, ctx) => mean(valuesA(args, ctx)),
+  MAXA: (args, ctx) => {
+    const ns = valuesA(args, ctx);
+    return ns.length ? max(ns) : 0;
+  },
+  MINA: (args, ctx) => {
+    const ns = valuesA(args, ctx);
+    return ns.length ? min(ns) : 0;
+  },
+  STANDARDIZE: (args, ctx) => {
+    const [m, d] = spread(args, 1, ctx);
+    return (n(args, 0, ctx) - m) / d;
+  },
+  NORMDIST: normdist,
+  "NORM.DIST": normdist,
+  NORMINV: norminv,
+  "NORM.INV": norminv,
+  NORMSDIST: (args, ctx) => normal(n(args, 0, ctx)),
+  "NORM.S.DIST": (args, ctx) => (ok(toBool(arg(args, 1, ctx))) ? normal(n(args, 0, ctx)) : density(n(args, 0, ctx))),
+  NORMSINV: (args, ctx) => finite(normalInverse(n(args, 0, ctx))),
+  "NORM.S.INV": (args, ctx) => finite(normalInverse(n(args, 0, ctx))),
+
+  IPMT: loanPart("interest"),
+  PPMT: loanPart("principal"),
+  CUMIPMT: loanSum("interest"),
+  CUMPRINC: loanSum("principal"),
+  ISPMT: (args, ctx) => {
+    const count = n(args, 2, ctx);
+    return finite(n(args, 3, ctx) * n(args, 0, ctx) * (divided(n(args, 1, ctx), count) - 1));
+  },
+  SLN: (args, ctx) => divided(n(args, 0, ctx) - n(args, 1, ctx), n(args, 2, ctx)),
+  SYD: (args, ctx) => {
+    const [cost, salvage, life, k] = [n(args, 0, ctx), n(args, 1, ctx), n(args, 2, ctx), n(args, 3, ctx)];
+    return salvage < 0 || life <= 0 || k <= 0 || k > life ? err("#NUM!") : ((cost - salvage) * (life - k + 1) * 2) / (life * (life + 1));
+  },
+  DB: (args, ctx) => {
+    const [cost, salvage, life, k] = [n(args, 0, ctx), n(args, 1, ctx), n(args, 2, ctx), Math.trunc(n(args, 3, ctx))];
+    const month = Math.trunc(n(args, 4, ctx, 12));
+    if (cost < 0 || salvage < 0 || life <= 0 || k < 1 || month < 1 || month > 12 || k > life + (month < 12 ? 1 : 0)) return err("#NUM!");
+    return cost === 0 ? 0 : finite(decliningFixed(cost, salvage, life, k, month));
+  },
+  DDB: (args, ctx) => {
+    const [cost, salvage, life, k, factor] = [n(args, 0, ctx), n(args, 1, ctx), n(args, 2, ctx), n(args, 3, ctx), n(args, 4, ctx, 2)];
+    return cost < 0 || salvage < 0 || life <= 0 || k < 1 || k > life || factor <= 0 ? err("#NUM!") : finite(decliningDouble(cost, salvage, life, k, factor));
+  },
+  EFFECT: (args, ctx) => {
+    const [rate, times] = [n(args, 0, ctx), Math.trunc(n(args, 1, ctx))];
+    return rate <= 0 || times < 1 ? err("#NUM!") : finite((1 + rate / times) ** times - 1);
+  },
+  NOMINAL: (args, ctx) => {
+    const [rate, times] = [n(args, 0, ctx), Math.trunc(n(args, 1, ctx))];
+    return rate <= 0 || times < 1 ? err("#NUM!") : finite(times * ((1 + rate) ** (1 / times) - 1));
+  },
+  RRI: (args, ctx) => {
+    const [count, pv, fv] = [n(args, 0, ctx), n(args, 1, ctx), n(args, 2, ctx)];
+    return count <= 0 || pv === 0 ? err("#NUM!") : finite((fv / pv) ** (1 / count) - 1);
+  },
+  PDURATION: (args, ctx) => {
+    const [rate, pv, fv] = [n(args, 0, ctx), n(args, 1, ctx), n(args, 2, ctx)];
+    return rate <= 0 || pv <= 0 || fv <= 0 ? err("#NUM!") : finite(Math.log(fv / pv) / Math.log(1 + rate));
+  },
+  MIRR: (args, ctx) => {
+    const flows = ok(numbers(args.slice(0, 1), ctx));
+    const [paid, earned] = [n(args, 1, ctx), n(args, 2, ctx)];
+    if (!flows.some((x) => x > 0) || !flows.some((x) => x < 0)) return err("#DIV/0!");
+    const last = flows.length - 1;
+    const gains = npv(earned, flows.map((x) => Math.max(0, x)), 0);
+    const costs = npv(paid, flows.map((x) => Math.min(0, x)), 0);
+    return finite(((-gains * (1 + earned) ** last) / costs) ** (1 / last) - 1);
+  },
+  XNPV: (args, ctx) => {
+    const rate = n(args, 0, ctx);
+    return rate <= -1 ? err("#NUM!") : finite(xnpv(rate, dated(args, 1, ctx)));
+  },
+  XIRR: (args, ctx) => {
+    const list = dated(args, 0, ctx);
+    if (!list.flows.some((x) => x > 0) || !list.flows.some((x) => x < 0)) return err("#NUM!");
+    return solve((r) => xnpv(r, list), n(args, 2, ctx, 0.1));
+  },
+
+  DAYS360: (args, ctx) => days360(ymd(day(args, 0, ctx)), ymd(day(args, 1, ctx)), given(args, 2) && ok(toBool(arg(args, 2, ctx)))),
+  YEARFRAC: (args, ctx) => {
+    const [x, y] = [day(args, 0, ctx), day(args, 1, ctx)];
+    const basis = Math.trunc(n(args, 2, ctx, 0));
+    if (basis < 0 || basis > 4) return err("#NUM!");
+    return x === y ? 0 : yearShare(ymd(Math.min(x, y)), ymd(Math.max(x, y)), Math.abs(y - x), basis);
+  },
+  "NETWORKDAYS.INTL": networkdaysIntl,
+  "WORKDAY.INTL": workdayIntl,
+
+  SINH: real(Math.sinh),
+  COSH: real(Math.cosh),
+  TANH: real(Math.tanh),
+  ASINH: real(Math.asinh),
+  ACOSH: real(Math.acosh),
+  ATANH: real(Math.atanh),
+  SQRTPI: real((x) => Math.sqrt(x * Math.PI)),
+  FACTDOUBLE: real((x) => {
+    if (x < 0 || x > 400) return NaN;
+    let r = 1;
+    for (let i = Math.trunc(x); i > 1; i -= 2) r *= i;
+    return r;
+  }),
+  MULTINOMIAL: (args, ctx) => {
+    let [all, r] = [0, 1];
+    for (const x of wholes(args, ctx)) {
+      if (x > 1e6) return err("#NUM!");
+      for (let i = 1; i <= x && Number.isFinite(r); i++) r = (r * ++all) / i;
+    }
+    return finite(Math.round(r));
+  },
+  COMBINA: (args, ctx) => {
+    const [total, k] = [Math.trunc(n(args, 0, ctx)), Math.trunc(n(args, 1, ctx))];
+    if (total < 0 || k < 0 || (total === 0 && k > 0)) return err("#NUM!");
+    let r = 1;
+    const steps = Math.min(k, total - 1);
+    for (let i = 1; i <= steps && Number.isFinite(r); i++) r = (r * (total + k - 1 - steps + i)) / i;
+    return finite(Math.round(r));
+  },
+  "CEILING.MATH": multiple(true),
+  "FLOOR.MATH": multiple(false),
+  BASE: (args, ctx) => {
+    const [x, base, length] = [Math.trunc(n(args, 0, ctx)), Math.trunc(n(args, 1, ctx)), Math.trunc(n(args, 2, ctx, 0))];
+    if (x < 0 || x >= 2 ** 53 || base < 2 || base > 36 || length < 0 || length > 255) return err("#NUM!");
+    return x.toString(base).toUpperCase().padStart(length, "0");
+  },
+  DECIMAL: (args, ctx) => {
+    const [digits, base] = [s(args, 0, ctx).trim().toLowerCase(), Math.trunc(n(args, 1, ctx))];
+    if (base < 2 || base > 36 || digits.length > 255) return err("#NUM!");
+    let r = 0;
+    for (const c of digits) {
+      const v = /[0-9a-z]/.test(c) ? parseInt(c, 36) : 99;
+      if (v >= base) return err("#NUM!");
+      r = r * base + v;
+    }
+    return finite(r);
+  },
+  ROMAN: (args, ctx) => {
+    const x = Math.trunc(n(args, 0, ctx));
+    const how = given(args, 1) ? (ok(arg(args, 1, ctx)) as Scalar) : 0;
+    const form = typeof how === "boolean" ? (how ? 0 : 4) : Math.trunc(ok(toNumber(how)));
+    return x < 0 || x > 3999 || form < 0 || form > 4 ? err("#VALUE!") : roman(x, form);
+  },
+  ARABIC: (args, ctx) => {
+    const v = arabic(s(args, 0, ctx));
+    return Number.isNaN(v) ? err("#VALUE!") : v;
+  },
+  DEC2BIN: toBase(10, 2),
+  DEC2OCT: toBase(10, 8),
+  DEC2HEX: toBase(10, 16),
+  BIN2DEC: toBase(2, 10),
+  BIN2OCT: toBase(2, 8),
+  BIN2HEX: toBase(2, 16),
+  OCT2DEC: toBase(8, 10),
+  OCT2BIN: toBase(8, 2),
+  OCT2HEX: toBase(8, 16),
+  HEX2DEC: toBase(16, 10),
+  HEX2BIN: toBase(16, 2),
+  HEX2OCT: toBase(16, 8),
+  BITAND: bits((a, b) => a & b),
+  BITOR: bits((a, b) => a | b),
+  BITXOR: bits((a, b) => a ^ b),
+  BITLSHIFT: shifted(1),
+  BITRSHIFT: shifted(-1),
+  DELTA: (args, ctx) => (n(args, 0, ctx) === n(args, 1, ctx, 0) ? 1 : 0),
+  GESTEP: (args, ctx) => (n(args, 0, ctx) >= n(args, 1, ctx, 0) ? 1 : 0),
+  N: (args, ctx) => {
+    const v = ok(first(args, ctx)) as Scalar;
+    return typeof v === "number" ? v : v === true ? 1 : 0;
+  },
+  T: (args, ctx) => {
+    const v = ok(first(args, ctx)) as Scalar;
+    return typeof v === "string" ? v : "";
+  },
+  "ERROR.TYPE": (args, ctx) => {
+    const v = arg(args, 0, ctx);
+    const k = isError(v) ? ERROR_TYPES.indexOf(v.error) : -1;
+    return k < 0 ? err("#N/A") : k + 1;
+  },
+
   TRUE: () => true,
   FALSE: () => false,
   NA: () => err("#N/A"),
@@ -615,9 +998,7 @@ export const MORE: Record<string, Fn> = {
   PMT: (args, ctx) => {
     const [rate, count, pv, fv] = [n(args, 0, ctx), n(args, 1, ctx), n(args, 2, ctx), n(args, 3, ctx, 0)];
     if (count === 0) return err("#NUM!");
-    if (rate === 0) return -(pv + fv) / count;
-    const growth = (1 + rate) ** count;
-    return finite((-(pv * growth + fv) * rate) / ((1 + rate * due(args, 4, ctx)) * (growth - 1)));
+    return finite(payment(rate, count, pv, fv, due(args, 4, ctx)));
   },
   FV: (args, ctx) => finite(-balance(n(args, 0, ctx), n(args, 1, ctx), n(args, 2, ctx, 0), n(args, 3, ctx, 0), 0, due(args, 4, ctx))),
   PV: (args, ctx) => {
@@ -660,8 +1041,10 @@ export function callMore(name: string, args: Node[], ctx: EvalContext): Value | 
 
 /** Functions newer than the XLSX format: files name them with "_xlfn." before, or Excel shows #NAME?. */
 const NEWER = new Set([
-  "AGGREGATE", "CONCAT", "DAYS", "IFNA", "IFS", "ISOWEEKNUM", "MAXIFS", "MINIFS", "MODE.SNGL", "PERCENTILE.EXC", "PERCENTILE.INC", "QUARTILE.EXC", "QUARTILE.INC", "RANK.AVG", "RANK.EQ",
-  "STDEV.P", "STDEV.S", "SWITCH", "TEXTAFTER", "TEXTBEFORE", "TEXTJOIN", "UNICHAR", "UNICODE", "VAR.P", "VAR.S", "XLOOKUP", "XMATCH", "XOR",
+  "AGGREGATE", "ARABIC", "BASE", "BITAND", "BITLSHIFT", "BITOR", "BITRSHIFT", "BITXOR", "CEILING.MATH", "COMBINA", "CONCAT", "COVARIANCE.P", "COVARIANCE.S", "DAYS", "DECIMAL", "FLOOR.MATH",
+  "FORECAST.LINEAR", "IFNA", "IFS", "ISOWEEKNUM", "MAXIFS", "MINIFS", "MODE.SNGL", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "PDURATION", "PERCENTILE.EXC", "PERCENTILE.INC", "PERCENTRANK.INC", "QUARTILE.EXC",
+  "QUARTILE.INC", "RANK.AVG", "RANK.EQ", "RRI", "STDEV.P", "STDEV.S", "SWITCH", "TEXTAFTER", "TEXTBEFORE", "TEXTJOIN", "UNICHAR", "UNICODE", "VAR.P", "VAR.S", "XLOOKUP", "XMATCH",
+  "XOR",
 ]);
 
 /** A formula with each function name rewritten; text and quoted sheet names are left alone. */
