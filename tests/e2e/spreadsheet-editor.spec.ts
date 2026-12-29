@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { rangeRef, type MergedRange } from "../../tools/office/merges";
 import { readOds } from "../../tools/office/ods";
 import { readXls } from "../../tools/office/xls";
-import { xlsFile, xlsStyledFile } from "../unit/xls-builder";
+import { xlsFile, xlsStyledFile, xlsRulesFile } from "../unit/xls-builder";
 import { readXlsx, writeXlsx } from "../../tools/office/xlsx";
 import { assertNoFileUpload, downloadResult, recordRequests } from "./helpers";
 
@@ -1388,5 +1388,16 @@ test.describe("Spreadsheet editor", () => {
     await expect(grid.locator('[data-fill="A3"]')).toHaveCSS("background-color", "rgb(198, 239, 206)");
     await page.getByTestId("sheet-cf-close").click();
     await expect(page.getByTestId("sheet-cf")).toHaveCount(0);
+  });
+
+  test("shows the conditional formatting of XLS files and saves it as XLSX", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await page.getByTestId("file-input").setInputFiles({ name: "rules.xls", mimeType: "application/vnd.ms-excel", buffer: Buffer.from(xlsRulesFile()) });
+    await expect(cell(page, "A6")).toHaveText("6");
+    await expect(page.getByTestId("sheet-grid").locator("[data-fill]")).toHaveCount(2);
+    await expect(page.getByTestId("sheet-grid").locator('[data-fill="A5"]')).toHaveCSS("background-color", "rgb(255, 0, 0)");
+    await page.getByTestId("sheet-format").selectOption("xlsx");
+    const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "rules.xlsx")).path)), { styles: true, conditional: true }).sheets[0]!;
+    expect(saved.conditional).toMatchObject([{ type: "cellIs", formulas: ["=4"], look: { fill: "FF0000" } }]);
   });
 });

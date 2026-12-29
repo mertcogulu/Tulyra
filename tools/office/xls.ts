@@ -11,6 +11,7 @@ import { roundWidth, tidyWidths } from "./col-width";
 import { ordered, tidyMerges, type MergedRange } from "./merges";
 import { fileRowHeight } from "./row-height";
 import { linkRecord, pack, xlsFormats } from "./xls-write";
+import { XLS_CONDITIONAL, XlsConditional } from "./xls-conditional";
 import { readLink, readPalette, xlsLooks, XlsNotes } from "./xls-style";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
 import { sharedAt, tokensAt, XLS_ERRORS, xlsFormulas, type XlsLinks, type XlsTokens } from "./xls-formula";
@@ -158,7 +159,7 @@ const some = <K extends keyof Sheet>(key: K, value: Sheet[K] | undefined) => (va
 
 /** `formulas`: also return each cell's formula, as it is typed (Excel 97 and later), and `styles` the sheets' formatting: cell formats, links,
  * notes, merged cells, column widths, row heights, hidden lines and frozen panes (from Excel 5/95 files without fonts, colours and borders). */
-export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: boolean } = {}): XlsBook {
+export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: boolean; /** Conditional formatting, with styles (Excel 97 and later). */ conditional?: boolean } = {}): XlsBook {
   const cfb = readCfb(data);
   if (cfb.read("EncryptedPackage")) throw new ToolError("encrypted");
   const stream = cfb.read("Workbook") ?? cfb.read("Book");
@@ -298,6 +299,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
     const merges: MergedRange[] = [];
     const links: { top: number; bottom: number; left: number; right: number; link: string }[] = [];
     const notes = new XlsNotes();
+    const rules = o.conditional && o.styles && biff === 8 ? new XlsConditional({ palette, code: (id) => formats.get(id) ?? BUILTIN_DATE_FORMATS[id] ?? BUILTIN_FORMATS[id], formula: (tokens, row, col) => formulaText(tokens, row, col, true) }) : null;
     const style = (row: number, col: number, xf: number) => {
       if (!o.styles || col > 255) return;
       const line = cellXf.get(row);
@@ -328,6 +330,10 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
       }
       if (r.type === 0x000a) break;
       if (o.styles && biff === 8) notes.add(r.type, d);
+      if (rules && XLS_CONDITIONAL.has(r.type)) {
+        rules.add(r.type, d);
+        continue;
+      }
       if (o.styles && r.type === 0x0225 && d.length >= 4) defaultHeight = u16(d, 2) / 20;
       if (pendingString && r.type !== 0x0207 && r.type !== 0x04bc && r.type !== 0x0221) pendingString = null;
       // A short text result of a formula (STRING) can be under six bytes too.
@@ -486,6 +492,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
         ...some("hiddenRows", tidyHidden(hiddenRows, rows.length + 64)),
         ...some("hiddenCols", tidyHidden(hiddenCols, cap)),
         ...some("freeze", freeze),
+        ...some("conditional", rules?.list()),
         ...some("merges", tidyMerges(merges, XLS_MAX_ROWS, XLS_MAX_COLS)),
       } satisfies Partial<Sheet>);
     }
