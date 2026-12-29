@@ -178,6 +178,38 @@ const wrapLine = (px: number) => Math.round((px * WRAP_LINE) / 14);
 const cellFamily = (st: CellStyle | undefined, family: string) => (st?.font ? `"${st.font}", ${family}` : family);
 /** A canvas font for measuring a cell's text. */
 const cellFont = (st: CellStyle | undefined, family: string) => `${st?.italic ? "italic " : ""}${st?.bold ? "bold " : ""}${textPx(st)}px ${cellFamily(st, family)}`;
+/** The most columns text spills over, and how far outside the view cells whose text spills into it are looked for. */
+const SPILL_MAX = 30;
+const SPILL_BACK = 8;
+/** Where a cell's text is drawn when it spills over its neighbours: its box, the part of it shown, and the part its text covers. */
+interface Spill {
+  boxL: number;
+  boxR: number;
+  clipL: number;
+  clipR: number;
+  textL: number;
+  textR: number;
+}
+/** Text widths in a cell's font, measured on a shared canvas and remembered (0 without one, as when prerendering). */
+let widthCanvas: { ctx: CanvasRenderingContext2D; family: string } | null | undefined;
+const widthCache = new Map<string, number>();
+const textWidth = (text: string, st: CellStyle | undefined) => {
+  if (widthCanvas === undefined) {
+    const ctx = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+    widthCanvas = ctx ? { ctx, family: getComputedStyle(document.body).fontFamily } : null;
+  }
+  if (!widthCanvas) return 0;
+  const font = cellFont(st, widthCanvas.family);
+  const key = `${font}\n${text}`;
+  let w = widthCache.get(key);
+  if (w === undefined) {
+    if (widthCache.size > 20_000) widthCache.clear();
+    widthCanvas.ctx.font = font;
+    w = widthCanvas.ctx.measureText(text).width;
+    widthCache.set(key, w);
+  }
+  return w;
+};
 /** Rows looked at when a column is fitted to its text. */
 const FIT_ROWS = 20_000;
 const HEAD_W = 56;
@@ -1226,6 +1258,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const room = height - lineH;
     const above = look?.valign === "top" ? 0 : look?.valign === "middle" ? Math.floor(room / 2) : room;
     const wrapped = !!look?.wrap && !inCell;
+    const spill = spillOf(r, c);
     return (
       <div
         key={c}
@@ -1239,9 +1272,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         data-cell={cellName(r, c)}
         className={`absolute top-0 px-1.5 text-sm ${wrapped ? "flex flex-col overflow-hidden break-words whitespace-pre-wrap" : `whitespace-pre ${inCell ? "z-10 overflow-visible" : "truncate"}`} ${align} ${tone} ${look?.bold ? "font-bold" : ""} ${look?.italic ? "italic" : ""}`}
         style={{
-          left: lefts[c],
-          // A merged cell spans its range.
-          width: merged ? lefts[merged.right + 1]! - lefts[c]! : colW(c),
+          left: spill ? spill.boxL : lefts[c],
+          // A merged cell spans its range, and text spilling over its neighbours goes over them.
+          width: merged ? lefts[merged.right + 1]! - lefts[c]! : spill ? spill.boxR - spill.boxL : colW(c),
+          clipPath: spill && (spill.clipL > spill.boxL || spill.clipR < spill.boxR) ? `inset(0 ${spill.boxR - spill.clipR}px 0 ${spill.clipL - spill.boxL}px)` : undefined,
           height,
           ...(wrapped
             ? { paddingBlock: WRAP_PAD, lineHeight: `${wrapLine(px)}px`, justifyContent: look?.valign === "top" ? "flex-start" : look?.valign === "middle" ? "center" : "flex-end" }
@@ -1274,6 +1308,61 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   };
   /** The part of the grid a cell is drawn in: frozen rows (t) or not (b), frozen columns (l) or not (r). Each cell is drawn in one. */
   const regionOf = (r: number, c: number) => `${r < fr ? "t" : "b"}${c < fc ? "l" : "r"}`;
+  const spills = new Map<number, Spill | null>();
+  /**
+   * How far a cell's text spills over its empty neighbours, as in Excel: unwrapped text (not
+   * numbers) wider than its cell goes on to the right when left-aligned, to the left when
+   * right-aligned and both ways when centred, up to a cell with content, a merged cell or the edge
+   * of the frozen panes. Null when it stays in its cell.
+   */
+  const spillOf = (r: number, c: number): Spill | null => {
+    const key = r * MAX_COLS + c;
+    const known = spills.get(key);
+    if (known !== undefined) return known;
+    let out: Spill | null = null;
+    const look = sheetStyles?.[r]?.[c];
+    const edited = (k: number) => !!editingCell && editingCell.row === r && editingCell.col === k;
+    if ((cells[r]?.[c] ?? "") !== "" && !look?.wrap && !mergeOf(r, c) && !edited(c) && typeof calc.value(sheet, r, c) === "string") {
+      const need = textWidth(calc.display(sheet, r, c), look) + 12;
+      const own = colW(c);
+      if (need > own) {
+        const align = look?.align ?? "left";
+        const region = regionOf(r, c);
+        const free = (k: number) => k >= 0 && k < cols && Math.abs(k - c) <= SPILL_MAX && regionOf(r, k) === region && (cells[r]?.[k] ?? "") === "" && !mergeOf(r, k) && !edited(k);
+        const half = (need - own) / 2;
+        let right = lefts[c + 1]!;
+        if (align !== "right") for (let k = c + 1; right - lefts[c + 1]! < (align === "left" ? need - own : half) && free(k); k++) right = lefts[k + 1]!;
+        let left = lefts[c]!;
+        if (align !== "left") for (let k = c - 1; lefts[c]! - left < (align === "right" ? need - own : half) && free(k); k--) left = lefts[k]!;
+        if (left !== lefts[c] || right !== lefts[c + 1]) {
+          // Centred text keeps its centre: drawn as wide as it needs both ways, cut where the room ends.
+          const boxL = align === "center" ? lefts[c]! - half : left;
+          const boxR = align === "center" ? lefts[c + 1]! + half : right;
+          const clipL = Math.max(left, boxL);
+          const clipR = Math.min(right, boxR);
+          out = { boxL, boxR, clipL, clipR, textL: align === "right" ? Math.max(clipL, boxR - need) : clipL, textR: align === "left" ? Math.min(clipR, boxL + need) : clipR };
+        }
+      }
+    }
+    spills.set(key, out);
+    return out;
+  };
+  /** Bits of paper over the grid lines that spilled text crosses (fills, borders and the selection are drawn over them). */
+  const spillLines = (region: string, ra: number, rb: number, ca: number, cb: number) => {
+    const out: React.ReactNode[] = [];
+    for (let r = ra; r <= rb; r++) {
+      const line = cells[r];
+      if (!line) continue;
+      for (let c = Math.max(0, ca - SPILL_BACK); c <= Math.min(cb + SPILL_BACK, line.length - 1); c++) {
+        if (!line[c] || regionOf(r, c) !== region) continue;
+        const sp = spillOf(r, c);
+        if (!sp) continue;
+        for (let k = colAtX(sp.textL) + 1; k < cols && lefts[k]! < sp.textR; k++)
+          out.push(<div key={`s${r}-${c}-${k}`} className="bg-surface pointer-events-none absolute w-px" style={{ left: lefts[k]! - 1, top: tops[r], height: rowH(r) - 1 }} aria-hidden="true" />);
+      }
+    }
+    return out;
+  };
   // The cells in view, plus the active and the edited cell wherever they are (the grid points at the active one, and the editor must stay mounted).
   const paintCells = (region: string, ra: number, rb: number, ca: number, cb: number, inView: MergedRange[]) => {
     const drawn = new Map<number, Map<number, React.ReactNode>>();
@@ -1284,7 +1373,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       if (!drawn.has(r)) drawn.set(r, new Map());
       drawn.get(r)!.set(c, el);
     };
-    for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) put(r, c);
+    for (let r = ra; r <= rb; r++) {
+      for (let c = ca; c <= cb; c++) put(r, c);
+      // Cells just out of view whose text spills into it.
+      for (let c = Math.max(0, ca - SPILL_BACK); c < ca; c++) if (spillOf(r, c)) put(r, c);
+      for (let c = cb + 1; c <= Math.min(cols - 1, cb + SPILL_BACK); c++) if (spillOf(r, c)) put(r, c);
+    }
     for (const m of inView) put(m.top, m.left);
     put(sel.row, sel.col);
     if (editingCell) put(editingCell.row, editingCell.col);
@@ -1309,6 +1403,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         {Array.from({ length: Math.max(0, cb - ca + 1) }, (_, i) => (
           <div key={`c${ca + i}`} className="pointer-events-none absolute top-0 h-full w-px bg-[var(--color-border)]" style={{ left: lefts[ca + i + 1]! - 1 }} aria-hidden="true" />
         ))}
+        {spillLines(region, ra, rb, ca, cb)}
         {fills}
         {borders}
         <div

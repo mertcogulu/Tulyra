@@ -3550,3 +3550,17 @@ the faces declared in `office:font-face-decls`).
 - The editor draws cells in their size (points as CSS pixels, 4/3 each) and font, over the grid's
   own font when the font isn't installed. The menus offer six common fonts and twelve sizes, plus
   the active cell's own when a file has another.
+
+## D-184 — Text spilling over empty cells in the spreadsheet editor (2026-12-26)
+Text wider than its cell runs on over the empty cells beside it, as in Excel and LibreOffice,
+instead of being cut off at the cell's edge: to the right when it is left-aligned (text's default),
+to the left when right-aligned and both ways when centred (keeping its centre, cut on a side with no
+room). It stops at a cell with content, a merged cell, the edge of the frozen panes or after 30
+columns. Numbers, booleans and errors stay in their cells, as do wrapped text and merged cells.
+
+- The text's width is measured on a canvas in the cell's font (size, family, bold and italic) and
+  remembered, so drawing stays cheap while scrolling; nothing spills when prerendering (the sheet is
+  empty then).
+- The grid lines the text crosses are covered by bits of paper drawn under fills, borders and the
+  selection, so those still show over spilled text's cells; cells just out of view whose text
+  spills into it are drawn too.
