@@ -22699,6 +22699,10 @@
         {
           "q": "Is my work saved if I close the page?",
           "a": "No. Nothing is stored in the browser, so download the file before you leave; the page asks before closing while there are unsaved changes."
+        },
+        {
+          "q": "Can I keep the header row in view while scrolling?",
+          "a": "Yes. Freeze keeps the top row, the first column, or the rows above and columns left of the selected cell in place while the rest of the sheet scrolls, as Excel's Freeze Panes does. Frozen panes in an XLSX or ODS file are kept when you open it and saved with it, and they move with rows and columns inserted above or left of them."
         }
       ],
       "ui": {
@@ -22809,6 +22813,11 @@
         "heightDefault": "Default height",
         "heightInvalid": "Enter a height from 1 to 409.",
         "rowResizeHint": "Drag to change the height; double-click to fit the wrapped text",
+        "freeze": "Freeze",
+        "freezePanes": "Freeze rows and columns above and left of the cell",
+        "freezeRow": "Freeze top row",
+        "freezeCol": "Freeze first column",
+        "unfreeze": "Unfreeze",
         "find": "Find",
         "findTitle": "Find and replace",
         "findWhat": "Find",
@@ -22846,7 +22855,7 @@
         "fmtCsv": "CSV (.csv) — this sheet's values",
         "download": "Download",
         "limitXls": "The .xls format holds at most 65,536 rows, 256 columns and 32,767 characters per cell: anything beyond that is left out. Choose .xlsx to keep everything.",
-        "note": "Fonts, charts and comments from opened files are not kept: the editor keeps values, formulas, column widths, row heights, merged cells and the formatting it can change.",
+        "note": "Fonts, charts and comments from opened files are not kept: the editor keeps values, formulas, column widths, row heights, frozen panes, merged cells and the formatting it can change.",
         "functionsTitle": "Functions you can use ({count})",
         "functionsHelp": "Formulas start with =, for example =SUM({example}). Use commas or semicolons between arguments.",
         "defaultName": "spreadsheet"

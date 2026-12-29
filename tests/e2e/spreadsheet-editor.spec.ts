@@ -495,6 +495,74 @@ test.describe("Spreadsheet editor", () => {
     expect(saved.heights).toEqual([grown * 0.75]);
   });
 
+  test("freezes rows and columns, keeping them in view while the rest scrolls, and keeps them in XLSX and ODS", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await clickCell(page, "A1");
+    // Sixty rows of six columns: a header row and a name column.
+    await paste(page, ["Name\tJan\tFeb\tMar\tApr\tMay", ...Array.from({ length: 59 }, (_, i) => `P${i + 1}\t${i}\t${i + 1}\t${i + 2}\t${i + 3}\t${i + 4}`)].join("\n"));
+    // The pasted range is selected and scrolled to its far corner.
+    await expect(cell(page, "F60")).toHaveText("62");
+    await clickCell(page, "B2");
+    await page.getByTestId("sheet-freeze").selectOption("panes");
+    await expect(page.getByTestId("sheet-frozen-rows")).toBeVisible();
+    await expect(page.getByTestId("sheet-frozen-cols")).toBeAttached();
+    await expect(page.getByTestId("sheet-freeze").locator("option").first()).toHaveText("Freeze (B2)");
+
+    // Scrolled down and right, the header row, the name column and their numbers and letters stay put.
+    const grid = page.getByTestId("sheet-grid");
+    await grid.evaluate(async (el) => {
+      el.scrollTop = 600;
+      el.scrollLeft = 300;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+    const box = (await grid.boundingBox())!;
+    const at = async (name: string) => (await cell(page, name).boundingBox())!;
+    expect(Math.round((await at("A1")).x - box.x)).toBe(0);
+    expect(Math.round((await at("A1")).y - box.y)).toBe(0);
+    // The header row scrolls sideways with its columns, the name column up and down with its rows.
+    expect(Math.round((await at("E1")).y - box.y)).toBe(0);
+    expect(Math.round((await at("E1")).x - box.x)).toBe(4 * 112 - 300);
+    expect(Math.round((await at("A30")).x - box.x)).toBe(0);
+    expect(Math.round((await at("A30")).y - box.y)).toBe(29 * 28 - 600);
+    const rowHead = (await page.locator('[data-row="1"]').boundingBox())!;
+    expect(Math.round(rowHead.y - box.y)).toBe(0);
+    const colHead = (await page.locator('[data-col="A"]').boundingBox())!;
+    expect(Math.round(colHead.x - box.x)).toBe(0);
+
+    // Clicks in the frozen bands find their cells without the scroll.
+    await grid.click({ position: { x: 40, y: 14 } });
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("A1");
+    await grid.click({ position: { x: 112 + 10, y: 14 } });
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("D1");
+    await grid.click({ position: { x: 40, y: 28 + 10 } });
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("A23");
+    // Moving down from a frozen row goes on into the rows under it, scrolled out from under the band.
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("A2");
+    await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(0);
+
+    let { path } = await downloadResult(page, "spreadsheet.xlsx");
+    expect(readXlsx(new Uint8Array(readFileSync(path)), { freeze: true }).sheets[0]!.freeze).toEqual({ rows: 1, cols: 1 });
+    await page.getByTestId("sheet-format").selectOption("ods");
+    ({ path } = await downloadResult(page, "spreadsheet.ods"));
+    expect(readOds(new Uint8Array(readFileSync(path)), { freeze: true }).sheets[0]!.freeze).toEqual({ rows: 1, cols: 1 });
+
+    // Unfrozen, then just the top row.
+    await page.getByTestId("sheet-freeze").selectOption("none");
+    await expect(page.getByTestId("sheet-frozen-rows")).toHaveCount(0);
+    await page.getByTestId("sheet-freeze").selectOption("row");
+    await expect(page.getByTestId("sheet-frozen-rows")).toBeVisible();
+    await expect(page.getByTestId("sheet-frozen-cols")).toHaveCount(0);
+
+    // A file's frozen panes are kept when it opens.
+    const xlsx = writeXlsx([{ name: "Sheet1", rows: [["a"], ["b"], ["c"]], freeze: { rows: 2, cols: 0 } }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "frozen.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(xlsx) });
+    await expect(cell(page, "A1")).toHaveText("a");
+    await expect(page.getByTestId("sheet-frozen-rows")).toHaveCSS("height", "56px");
+    await expect(page.getByTestId("sheet-frozen-cols")).toHaveCount(0);
+  });
+
   test("formats cells: bold, italic and the rest from buttons and keys, colours, fills and alignment, kept in XLSX and ODS", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     // An XLSX with formatting opens with it.
