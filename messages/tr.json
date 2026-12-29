@@ -22707,6 +22707,10 @@
         {
           "q": "Satır ya da sütun gizleyebilir miyim?",
           "a": "Evet. Onları seçip Satırları gizle ya da Sütunları gizle'yi seçin. Satır numaraları ya da sütun harfleri arasındaki bir işaret gizli satırların yerini gösterir: yeniden göstermek için ona çift tıklayın ya da onları kapsayan bir alan seçip seçimdeki (ya da tüm) gizli satır veya sütunları göstermeyi seçin. Ok tuşları gizli satır ve sütunların üzerinden atlar. XLSX veya ODS dosyasındaki gizli satır ve sütunlar dosyayı açınca gizli kalır ve gizli olarak kaydedilir; çevrelerine eklenen satır ve sütunlarla birlikte kayarlar."
+        },
+        {
+          "q": "Hücreler web sayfalarına bağlantı verebilir mi?",
+          "a": "Evet. Hücreleri seçin, Bağlantı'yı seçin (veya Ctrl+K'ye basın) ve bir web adresi, bir e-posta adresi ya da #Sayfa2!A1 gibi çalışma kitabında bir yer yazın. Bağlantılı hücrelerin altı çizilir; Ctrl+tık (Mac'te ⌘+tık) ya da paneldeki Bağlantıyı aç, web sayfasını yeni sekmede açar veya o yeri seçer. Yalnızca web, e-posta ve çalışma kitabı bağlantıları korunur: bilgisayardaki dosyalara giden bağlantılar atılır. XLSX veya ODS dosyasındaki bağlantılar dosyayı açınca korunur ve dosyaya kaydedilir."
         }
       ],
       "ui": {
@@ -22832,6 +22836,16 @@
         "showRows": "Seçimdeki gizli satırları göster",
         "showCols": "Seçimdeki gizli sütunları göster",
         "showAll": "Tüm gizli satır ve sütunları göster",
+        "link": "Bağlantı",
+        "linkTitle": "Hücre bağlantısı",
+        "linkAddress": "Bağlantı adresi",
+        "linkPlaceholder": "ornek.com, ad@ornek.com veya #Sayfa1!A1",
+        "linkApply": "Bağlantıyı ayarla",
+        "linkRemove": "Bağlantıyı kaldır",
+        "linkOpen": "Bağlantıyı aç",
+        "linkClose": "Kapat",
+        "linkInvalid": "Bir web adresi (https://…), bir e-posta adresi ya da #Sayfa1!A1 gibi çalışma kitabında bir yer girin.",
+        "linkHint": "{link} (açmak için Ctrl+tık veya ⌘+tık)",
         "hiddenRows": "{lines}. satırlar gizli: göstermek için çift tıklayın",
         "hiddenCols": "{lines} sütunları gizli: göstermek için çift tıklayın",
         "find": "Bul",
@@ -22863,7 +22877,7 @@
         "noteSyntax": "Bu formülde bir hata var, bu yüzden #ERROR! gösteriyor. Parantezleri, virgülleri ve tırnakları kontrol edin.",
         "noteCircular": "Bu formül kendi sonucuna bağlı (döngüsel başvuru), bu yüzden #CIRC! gösteriyor.",
         "noteUnknown": "Dosyadaki değer: bu formül, düzenleyicinin hesaplamadığı {names} işlevini kullanıyor. Formül değiştirilmeden kaydedilir.",
-        "keys": "Bir hücreyi değiştirmek için yazın; düzenlemek için F2'ye basın veya çift tıklayın. Enter ve Tab ilerletir, Shift seçer, Ctrl+Z geri alır, Ctrl+B, Ctrl+I ve Ctrl+U biçimlendirir; Ctrl+C, Ctrl+X ve Ctrl+V kopyalar, keser ve yapıştırır (başka tablolara ve onlardan da).",
+        "keys": "Bir hücreyi değiştirmek için yazın; düzenlemek için F2'ye basın veya çift tıklayın. Enter ve Tab ilerletir, Shift seçer, Ctrl+Z geri alır, Ctrl+B, Ctrl+I ve Ctrl+U biçimlendirir, Ctrl+K bağlantı ekler; Ctrl+C, Ctrl+X ve Ctrl+V kopyalar, keser ve yapıştırır (başka tablolara ve onlardan da).",
         "saveAs": "Farklı kaydet",
         "fmtXlsx": "Excel çalışma kitabı (.xlsx) — değerler ve formüller",
         "fmtOds": "OpenDocument hesap tablosu (.ods) — değerler",
@@ -22871,7 +22885,7 @@
         "fmtCsv": "CSV (.csv) — bu sayfanın değerleri",
         "download": "İndir",
         "limitXls": ".xls biçimi sayfa başına en fazla 65.536 satır, 256 sütun ve hücre başına 32.767 karakter tutar: fazlası dışarıda kalır. Her şeyi korumak için .xlsx seçin.",
-        "note": "Açılan dosyalardaki grafikler ve açıklamalar korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, gizli satır ve sütunları, dondurulmuş bölmeleri, birleştirilmiş hücreleri ve yazı tipleri ile boyutları dahil değiştirebildiği biçimlendirmeyi korur.",
+        "note": "Açılan dosyalardaki grafikler ve açıklamalar korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, gizli satır ve sütunları, dondurulmuş bölmeleri, bağlantıları, birleştirilmiş hücreleri ve yazı tipleri ile boyutları dahil değiştirebildiği biçimlendirmeyi korur.",
         "functionsTitle": "Kullanabileceğiniz işlevler ({count})",
         "functionsHelp": "Formüller = ile başlar, örneğin =SUM({example}). Bağımsız değişkenler arasında virgül veya noktalı virgül kullanın.",
         "defaultName": "hesap-tablosu"

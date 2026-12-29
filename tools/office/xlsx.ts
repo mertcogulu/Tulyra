@@ -9,7 +9,7 @@
 import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
-import { ooxmlColor, styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from "./cell-style";
+import { linkLook, ooxmlColor, styleKey, tidyLink, tidyStyle, tidyStyles, withLink, type CellStyle, type StyleGrid } from "./cell-style";
 import { EDGES, ooxmlBorder, ooxmlBorderXml } from "./cell-border";
 import { roundWidth, tidyWidths } from "./col-width";
 import { fileRowHeight, roundHeight } from "./row-height";
@@ -485,6 +485,36 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
       const tidy = tidyStyles(grid);
       if (tidy) sheet.styles = tidy;
     }
+    if (o.styles) {
+      // Links: a web or mail address the sheet's relationships hold, or a place in the workbook; kept within the data.
+      const targets = new Map<string, string>();
+      const relDoc = xml(resolve(path!, `_rels/${path!.split("/").pop()}.rels`));
+      for (const rel of relDoc ? children(first(relDoc, "Relationships") ?? relDoc, "Relationship") : []) if (rel.attrs.Id && rel.attrs.Target) targets.set(rel.attrs.Id, rel.attrs.Target);
+      const corner = (ref: string) => {
+        const m = /^\$?([A-Z]{1,3})\$?(\d{1,7})$/i.exec(ref.trim());
+        return m ? { r: Number(m[2]) - 1, c: columnIndex(m[1]!.toUpperCase()) } : null;
+      };
+      let grid: StyleGrid | null = null;
+      for (const h of children(find(doc, "hyperlinks") ?? find(doc, "x:hyperlinks"), "hyperlink")) {
+        const id = h.attrs["r:id"] ?? Object.entries(h.attrs).find(([k]) => k.endsWith(":id"))?.[1];
+        const where = h.attrs.location;
+        const link = tidyLink(id && targets.has(id) ? targets.get(id)! + (where ? `#${where}` : "") : where ? `#${where}` : undefined);
+        const [from, to] = (h.attrs.ref ?? "").split(":");
+        const a = corner(from ?? "");
+        const z = to ? corner(to) : a;
+        if (!link || !a || !z) continue;
+        grid ??= (sheet.styles ?? []).map((line) => line.slice());
+        for (let r = Math.min(a.r, z.r); r <= Math.min(Math.max(a.r, z.r), rows.length - 1); r++) {
+          while (grid.length <= r) grid.push([]);
+          for (let c = Math.min(a.c, z.c); c <= Math.min(Math.max(a.c, z.c), width - 1); c++) grid[r]![c] = withLink(grid[r]![c], link);
+        }
+      }
+      if (grid) {
+        const tidy = tidyStyles(grid);
+        if (tidy) sheet.styles = tidy;
+        else delete sheet.styles;
+      }
+    }
     if (o.merges) {
       const list = children(find(doc, "mergeCells") ?? find(doc, "x:mergeCells"), "mergeCell").flatMap((m) => parseRangeRef(m.attrs.ref ?? "") ?? []);
       const merges = tidyMerges(list, 1_048_576, 16_384);
@@ -600,8 +630,10 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     return id;
   };
   const xfFor = (base: number, style: CellStyle | undefined): number => {
-    if (!style) return base;
-    const st: CellStyle = base === 1 ? { ...style, bold: true } : style;
+    // A link isn't part of the format: linked cells are drawn blue and underlined, as Excel does.
+    const look = linkLook(style);
+    if (!look) return base;
+    const st: CellStyle = base === 1 ? { ...look, bold: true } : look;
     const key = `${base}|${styleKey(st)}`;
     const known = xfIndex.get(key);
     if (known !== undefined) return known;
@@ -643,6 +675,8 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     return i ? ` s="${i}"` : "";
   };
 
+  // Each sheet's relationships to the web and mail addresses its links open; none for a sheet without them.
+  const sheetRels: (string | null)[] = [];
   const sheetXml = sheets.map((sheet, sheetIndex) => {
     const widths: number[] = [];
     const rowsXml: string[] = [];
@@ -712,8 +746,25 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
       ? `<sheetViews><sheetView workbookViewId="0"><pane${freeze.cols ? ` xSplit="${freeze.cols}"` : ""}${freeze.rows ? ` ySplit="${freeze.rows}"` : ""} topLeftCell="${columnName(freeze.cols)}${freeze.rows + 1}" activePane="${freeze.rows && freeze.cols ? "bottomRight" : freeze.rows ? "bottomLeft" : "topRight"}" state="frozen"/></sheetView></sheetViews>`
       : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
     const mergeXml = sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${rangeRef(m)}"/>`).join("")}</mergeCells>` : "";
+    // Links: addresses through the sheet's relationships, places in the workbook by location.
+    const linkXml: string[] = [];
+    const relXml: string[] = [];
+    (sheet.styles ?? []).forEach((line, r) =>
+      line?.forEach((st, c) => {
+        const link = tidyLink(st?.link);
+        if (!link) return;
+        const ref = `${columnName(c)}${r + 1}`;
+        if (link.startsWith("#")) linkXml.push(`<hyperlink ref="${ref}" location="${esc(link.slice(1))}" display="${esc(link.slice(1))}"/>`);
+        else {
+          relXml.push(`<Relationship Id="rId${relXml.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${esc(link)}" TargetMode="External"/>`);
+          linkXml.push(`<hyperlink ref="${ref}" r:id="rId${relXml.length}"/>`);
+        }
+      }),
+    );
+    sheetRels.push(relXml.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml.join("")}</Relationships>` : null);
+    const hyperlinks = linkXml.length ? `<hyperlinks>${linkXml.join("")}</hyperlinks>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${mergeXml}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${mergeXml}${hyperlinks}</worksheet>`;
   });
   const enc = new TextEncoder();
   const files: Record<string, string> = {
@@ -732,6 +783,9 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
   files["xl/sharedStrings.xml"] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${strings.length}" uniqueCount="${strings.length}">${strings.map((s) => `<si><t${/^\s|\s$|\n/.test(s) ? ' xml:space="preserve"' : ""}>${esc(s)}</t></si>`).join("")}</sst>`;
   sheetXml.forEach((x, i) => (files[`xl/worksheets/sheet${i + 1}.xml`] = x));
+  sheetRels.forEach((x, i) => {
+    if (x) files[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = x;
+  });
   const mtime = new Date(2020, 0, 1);
   return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, [enc.encode(v), { mtime }]])), { level: 6 });
 }

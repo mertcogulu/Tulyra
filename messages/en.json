@@ -22707,6 +22707,10 @@
         {
           "q": "Can I hide rows or columns?",
           "a": "Yes. Select them and choose Hide rows or Hide columns. A mark between the row numbers or column letters shows where lines are hidden: double-click it to show them again, or select across them and choose to show the hidden rows or columns in the selection (or all of them). The arrow keys step over hidden lines. Hidden rows and columns in an XLSX or ODS file stay hidden when you open it and are saved hidden, and they move with rows and columns inserted around them."
+        },
+        {
+          "q": "Can cells link to web pages?",
+          "a": "Yes. Select the cells, choose Link (or press Ctrl+K) and type a web address, an e-mail address or a place in the workbook such as #Sheet2!A1. Linked cells are underlined; Ctrl+click (⌘+click on a Mac) or Open link in the panel opens a web page in a new tab or selects the place. Only web, e-mail and workbook links are kept: links to files on a computer are dropped. Links in an XLSX or ODS file are kept when you open it and saved in it."
         }
       ],
       "ui": {
@@ -22832,6 +22836,16 @@
         "showRows": "Show hidden rows in the selection",
         "showCols": "Show hidden columns in the selection",
         "showAll": "Show all hidden rows and columns",
+        "link": "Link",
+        "linkTitle": "Cell link",
+        "linkAddress": "Link address",
+        "linkPlaceholder": "example.com, name@example.com or #Sheet1!A1",
+        "linkApply": "Set link",
+        "linkRemove": "Remove link",
+        "linkOpen": "Open link",
+        "linkClose": "Close",
+        "linkInvalid": "Enter a web address (https://…), an e-mail address or a place in the workbook such as #Sheet1!A1.",
+        "linkHint": "{link} (Ctrl+click or ⌘+click to open)",
         "hiddenRows": "Rows {lines} are hidden: double-click to show them",
         "hiddenCols": "Columns {lines} are hidden: double-click to show them",
         "find": "Find",
@@ -22863,7 +22877,7 @@
         "noteSyntax": "This formula has a mistake, so it shows #ERROR!. Check the brackets, commas and quotes.",
         "noteCircular": "This formula depends on its own result (a circular reference), so it shows #CIRC!.",
         "noteUnknown": "Value from the file: this formula uses {names}, which the editor doesn't calculate. The formula is saved unchanged.",
-        "keys": "Type to replace a cell; F2 or double-click to edit it. Enter and Tab move on, Shift selects, Ctrl+Z undoes, Ctrl+B, Ctrl+I and Ctrl+U format, and Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (also to and from other spreadsheets).",
+        "keys": "Type to replace a cell; F2 or double-click to edit it. Enter and Tab move on, Shift selects, Ctrl+Z undoes, Ctrl+B, Ctrl+I and Ctrl+U format, Ctrl+K adds a link, and Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (also to and from other spreadsheets).",
         "saveAs": "Save as",
         "fmtXlsx": "Excel workbook (.xlsx) — values and formulas",
         "fmtOds": "OpenDocument spreadsheet (.ods) — values",
@@ -22871,7 +22885,7 @@
         "fmtCsv": "CSV (.csv) — this sheet's values",
         "download": "Download",
         "limitXls": "The .xls format holds at most 65,536 rows, 256 columns and 32,767 characters per cell: anything beyond that is left out. Choose .xlsx to keep everything.",
-        "note": "Charts and comments from opened files are not kept: the editor keeps values, formulas, column widths, row heights, hidden rows and columns, frozen panes, merged cells and the formatting it can change, fonts and text sizes included.",
+        "note": "Charts and comments from opened files are not kept: the editor keeps values, formulas, column widths, row heights, hidden rows and columns, frozen panes, links, merged cells and the formatting it can change, fonts and text sizes included.",
         "functionsTitle": "Functions you can use ({count})",
         "functionsHelp": "Formulas start with =, for example =SUM({example}). Use commas or semicolons between arguments.",
         "defaultName": "spreadsheet"

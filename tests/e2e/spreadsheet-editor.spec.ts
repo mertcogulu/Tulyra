@@ -659,6 +659,86 @@ test.describe("Spreadsheet editor", () => {
     expect(Math.round((await box("A1")).width)).toBe(112);
   });
 
+  test("links cells to web pages and places in the workbook, opens them with Ctrl+click, and keeps them in XLSX and ODS", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    // Opening a web link is recorded instead of opening a tab.
+    await page.evaluate(() => {
+      const w = window as unknown as { opened: string[] };
+      w.opened = [];
+      window.open = ((url?: string | URL) => {
+        w.opened.push(String(url));
+        return null;
+      }) as typeof window.open;
+    });
+    const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened);
+    await clickCell(page, "A1");
+    await paste(page, "Site\tJump\n1\t2\n3\t4\tend");
+    await clickCell(page, "A1");
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(page.getByTestId("sheet-link")).toBeVisible();
+    // The grid's Ctrl+K isn't the site's search shortcut.
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.getByTestId("sheet-link-address")).toBeFocused();
+    await page.getByTestId("sheet-link-address").fill("tulyra.example/docs");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("sheet-link")).toHaveCount(0);
+    await expect(cell(page, "A1")).toHaveAttribute("data-link", "https://tulyra.example/docs");
+    await expect(cell(page, "A1")).toHaveAttribute("title", /https:\/\/tulyra\.example\/docs/);
+    expect(await cell(page, "A1").evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("underline");
+
+    // A place in the workbook; text that isn't a link is refused.
+    await clickCell(page, "B1");
+    await page.getByTestId("sheet-link-open-panel").click();
+    await page.getByTestId("sheet-link-address").fill("not a link");
+    await page.getByTestId("sheet-link-apply").click();
+    await expect(page.getByTestId("sheet-link-error")).toBeVisible();
+    await page.getByTestId("sheet-link-address").fill("#Sheet1!C3");
+    await page.getByTestId("sheet-link-apply").click();
+    await expect(cell(page, "B1")).toHaveAttribute("data-link", "#Sheet1!C3");
+
+    // Ctrl+click opens a web link in a new tab and selects a place.
+    await cell(page, "A1").click({ modifiers: ["ControlOrMeta"] });
+    expect(await opened()).toEqual(["https://tulyra.example/docs"]);
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("B1");
+    await cell(page, "B1").click({ modifiers: ["ControlOrMeta"] });
+    await expect(page.getByTestId("sheet-namebox")).toHaveValue("C3");
+    await clickCell(page, "A1");
+    await page.getByTestId("sheet-link-open-panel").click();
+    await expect(page.getByTestId("sheet-link-address")).toHaveValue("https://tulyra.example/docs");
+    await page.getByTestId("sheet-link-go").click();
+    expect(await opened()).toEqual(["https://tulyra.example/docs", "https://tulyra.example/docs"]);
+    await page.getByTestId("sheet-link-close").click();
+
+    let { path } = await downloadResult(page, "spreadsheet.xlsx");
+    let saved = readXlsx(new Uint8Array(readFileSync(path)), { styles: true }).sheets[0]!;
+    expect([saved.styles?.[0]?.[0]?.link, saved.styles?.[0]?.[1]?.link]).toEqual(["https://tulyra.example/docs", "#Sheet1!C3"]);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    ({ path } = await downloadResult(page, "spreadsheet.ods"));
+    saved = readOds(new Uint8Array(readFileSync(path)), { styles: true }).sheets[0]!;
+    expect([saved.styles?.[0]?.[0]?.link, saved.styles?.[0]?.[1]?.link]).toEqual(["https://tulyra.example/docs", "#Sheet1!C3"]);
+
+    // Remove link takes it away.
+    await clickCell(page, "A1");
+    await page.getByTestId("sheet-link-open-panel").click();
+    await page.getByTestId("sheet-link-remove").click();
+    await expect(cell(page, "A1")).not.toHaveAttribute("data-link");
+    expect(await cell(page, "A1").evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("none");
+
+    // A "/" typed into a cell is the cell's, not the search's.
+    await clickCell(page, "D1");
+    await page.keyboard.press("/");
+    await expect(page.getByTestId("sheet-cell-input")).toHaveValue("/");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // A file's links open with it; unsafe ones are dropped.
+    const xlsx = writeXlsx([{ name: "Sheet1", rows: [["Docs", "Bad"]], styles: [[{ link: "https://tulyra.example/" }, { link: "javascript:alert(1)" }]] }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "links.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(xlsx) });
+    await expect(cell(page, "A1")).toHaveAttribute("data-link", "https://tulyra.example/");
+    await expect(cell(page, "B1")).toHaveText("Bad");
+    await expect(cell(page, "B1")).not.toHaveAttribute("data-link");
+  });
+
   test("hides rows and columns and shows them again, stepping over them with the keys, and keeps them in XLSX and ODS", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     await clickCell(page, "A1");

@@ -9,7 +9,7 @@ import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
 import { EDGES, odfBorder, odfBorderValue, type Edge } from "./cell-border";
-import { styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from "./cell-style";
+import { dropLink, styleKey, tidyLink, tidyStyle, tidyStyles, withLink, type CellStyle, type StyleGrid } from "./cell-style";
 import { lengthToWidth, tidyWidths, widthToLength } from "./col-width";
 import { fileRowHeight, heightToLength, lengthToHeight } from "./row-height";
 import { ordered, rowMerges, tidyMerges, type MergedRange } from "./merges";
@@ -65,6 +65,22 @@ function cellText(cell: XNode): string {
     .map((p) => para(p, true))
     .join("\n");
 }
+
+/** The address of the first link in a cell's text, if any. */
+function firstLink(n: XNode): string | undefined {
+  for (const c of elements(n)) {
+    if (c.name === "text:a") return c.attrs["xlink:href"];
+    if (c.name === "office:annotation") continue;
+    const deep = firstLink(c);
+    if (deep) return deep;
+  }
+  return undefined;
+}
+
+/** Places in the workbook are "#Sheet2.A1" in ODF and "#Sheet2!A1" in CellStyle.link. */
+const CELL_AT_END = /\$?[A-Z]{1,3}\$?\d{1,7}(?::\$?[A-Z]{1,3}\$?\d{1,7})?$/i;
+const linkFromOdf = (href: string) => (href.startsWith("#") ? href.replace(/\.(?=[^.]*$)/, (dot, i: number) => (CELL_AT_END.test(href.slice(i + 1)) ? "!" : dot)) : href);
+const linkToOdf = (link: string) => (link.startsWith("#") ? link.replace(/!(?=[^!]*$)/, ".") : link);
 
 function cellValue(cell: XNode): string {
   const a = cell.attrs;
@@ -264,6 +280,8 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     const named: { at: number; repeat: number; runs: [number, number, string][] }[] = [];
     // With o.merges: cells spanning others (the cells they cover are table:covered-table-cell).
     const mergeList: MergedRange[] = [];
+    // With o.styles: cells whose text links somewhere, as [row, column, rows, columns, link].
+    const linkRuns: [number, number, number, number, string][] = [];
     const addRow = (row: XNode) => {
       const repeatRows = Math.max(1, Number(row.attrs["table:number-rows-repeated"] ?? "1") || 1);
       const at = rows.length + emptyRows;
@@ -279,6 +297,11 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
         if (c.name !== "table:table-cell" && c.name !== "table:covered-table-cell") continue;
         const repeat = Math.max(1, Number(c.attrs["table:number-columns-repeated"] ?? "1") || 1);
         if (o.styles && c.attrs["table:style-name"] && col < 16_384) runs.push([col, repeat, c.attrs["table:style-name"]]);
+        if (o.styles && c.name === "table:table-cell" && col < 16_384) {
+          const href = firstLink(c);
+          const link = href ? tidyLink(linkFromOdf(href)) : undefined;
+          if (link) linkRuns.push([at, col, repeatRows, repeat, link]);
+        }
         if (o.merges && c.name === "table:table-cell") {
           const across = Number(c.attrs["table:number-columns-spanned"] ?? "1") || 1;
           const down = Number(c.attrs["table:number-rows-spanned"] ?? "1") || 1;
@@ -397,6 +420,17 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       const tidy = tidyStyles(grid);
       if (tidy) sheet.styles = tidy;
     }
+    if (linkRuns.length) {
+      // Links are kept within the data.
+      const grid = (sheet.styles ?? []).map((line) => line.slice());
+      for (const [r0, c0, down, across, link] of linkRuns)
+        for (let r = r0; r < Math.min(r0 + down, rows.length); r++) {
+          while (grid.length <= r) grid.push([]);
+          for (let c = c0; c < Math.min(c0 + across, width); c++) grid[r]![c] = withLink(grid[r]![c], link);
+        }
+      const tidy = tidyStyles(grid);
+      if (tidy) sheet.styles = tidy;
+    }
     sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format");
@@ -497,11 +531,15 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     );
   };
 
-  const cellXml = (value: string, header: boolean, look?: CellStyle) => {
+  const cellXml = (value: string, header: boolean, linked?: CellStyle) => {
+    // A link wraps the cell's text; it isn't part of the cell's style.
+    const link = tidyLink(linked?.link);
+    const look = dropLink(linked);
     if (value === "") return look ? `<table:table-cell${named("", look)}/>` : "<table:table-cell/>";
+    const href = link ? esc(linkToOdf(link)) : "";
     const text = value
       .split("\n")
-      .map((line) => `<text:p>${odfText(line)}</text:p>`)
+      .map((line) => `<text:p>${href ? `<text:a xlink:href="${href}" xlink:type="simple">${odfText(line)}</text:a>` : odfText(line)}</text:p>`)
       .join("");
     if (header) return `<table:table-cell${named("ceH", look, "", true)} office:value-type="string">${text}</table:table-cell>`;
     if (o.types) {
@@ -584,7 +622,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     .join("");
 
   const NS =
-    'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.3"';
+    'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.3"';
   const dataStyles =
     '<number:date-style style:name="N1"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/></number:date-style>' +
     '<number:date-style style:name="N2"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/><number:text> </number:text><number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/></number:date-style>' +
