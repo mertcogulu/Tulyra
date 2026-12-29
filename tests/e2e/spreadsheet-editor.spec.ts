@@ -1324,6 +1324,66 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.getByTestId("sheet-conditional-note")).toContainText("saved without it");
   });
 
+  test("copying, cutting and filling take formatting, merged cells and rules along", async ({ page }) => {
+    const box = (top: number, left: number, bottom: number, right: number) => ({ top, left, bottom, right });
+    const file = writeXlsx(
+      [
+        {
+          name: "S",
+          rows: [["Head", "", ""], ["7", "2", ""], ["1", "9", ""]],
+          styles: [[{ bold: true }], [{ italic: true }]],
+          merges: [box(0, 0, 0, 1)],
+          conditional: [{ type: "cellIs", attrs: { operator: "greaterThan" }, ranges: [box(1, 0, 2, 0)], formulas: ["=5"], look: { fill: "FFC7CE" } }],
+        },
+      ],
+      { numbers: true, header: false },
+    );
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await page.getByTestId("file-input").setInputFiles({ name: "s.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(file) });
+    const grid = page.getByTestId("sheet-grid");
+    await expect(grid.locator('[data-fill="A2"]')).toHaveCount(1);
+    await clickCell(page, "A1");
+    await page.keyboard.press("Shift+ArrowDown");
+    const text = await copy(page);
+    await clickCell(page, "A5");
+    await paste(page, text);
+    await expect(page.getByTestId("sheet-merged-A5")).toHaveCount(1);
+    await expect(cell(page, "A5")).toHaveCSS("font-weight", "700");
+    await expect(cell(page, "A6")).toHaveCSS("font-style", "italic");
+    await expect(grid.locator('[data-fill="A6"]')).toHaveCount(1);
+    // One step of undo takes all of it back.
+    await page.getByTestId("sheet-undo").click();
+    await expect(page.getByTestId("sheet-merged-A5")).toHaveCount(0);
+    await expect(cell(page, "A5")).toHaveText("");
+    // Values only (Ctrl+Shift+V).
+    await clickCell(page, "A1");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("ControlOrMeta+c");
+    await clickCell(page, "A5");
+    // Playwright's own keys don't paste with Shift on a Mac: the browser's command is sent along with them.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "v", code: "KeyV", windowsVirtualKeyCode: 86, modifiers: (process.platform === "darwin" ? 4 : 2) | 8, commands: ["PasteAndMatchStyle"] });
+    await expect(cell(page, "A6")).toHaveText("7");
+    await expect(grid).toBeFocused();
+    await expect(cell(page, "A6")).toHaveCSS("font-style", "normal");
+    await expect(page.getByTestId("sheet-merged-A5")).toHaveCount(0);
+    await expect(grid.locator('[data-fill="A6"]')).toHaveCount(0);
+    // Fill down.
+    await clickCell(page, "A2");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Control+d");
+    await expect(cell(page, "A3")).toHaveCSS("font-style", "italic");
+    // Cutting takes the look away.
+    await clickCell(page, "A2");
+    await grid.evaluate((el) => el.dispatchEvent(new ClipboardEvent("cut", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })));
+    await expect(cell(page, "A2")).toHaveText("");
+    await expect(grid.locator('[data-fill="A2"]')).toHaveCount(0);
+    await clickCell(page, "C2");
+    await paste(page, "7");
+    await expect(cell(page, "C2")).toHaveCSS("font-style", "italic");
+    await expect(grid.locator('[data-fill="C2"]')).toHaveCount(1);
+  });
+
   test("adds, changes and removes conditional formatting rules", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const grid = page.getByTestId("sheet-grid");
