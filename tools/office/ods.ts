@@ -5,6 +5,7 @@
  * "14:30:00", booleans as TRUE/FALSE and text as is. Formulas are read as
  * their last calculated values. Own code.
  */
+import { cellAtPlace, MAX_PICTURES, odfPictureXml, pictureFiles, pictureShelf, readOdfPictures, type SheetPicture } from "./sheet-pictures";
 import { odfProtectionXml, readOdfProtection } from "./protection";
 import { odfPages, pageLayoutXml, printRangesXml, readOdfPage, runningXml } from "./odf-page";
 import { fromOdfAngle } from "./rotation";
@@ -18,8 +19,8 @@ import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
 import { EDGES, odfBorder, odfBorderValue, type Edge } from "./cell-border";
 import { dropLink, styleKey, tidyLink, tidyStyle, tidyStyles, withLink, withNotes, tidyNote, type CellStyle, type StyleGrid } from "./cell-style";
-import { lengthToWidth, tidyWidths, widthToLength } from "./col-width";
-import { fileRowHeight, heightToLength, lengthToHeight } from "./row-height";
+import { lengthToWidth, tidyWidths, widthToLength, widthToPx } from "./col-width";
+import { fileRowHeight, heightToLength, lengthToHeight, heightToPx } from "./row-height";
 import { ordered, rowMerges, tidyMerges, type MergedRange } from "./merges";
 import { cssColor } from "./text-color";
 import { anchorOf, mapRule } from "./conditional";
@@ -188,7 +189,7 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
   return out;
 }
 
-export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean; /** Rules for what may be entered in cells. */ validations?: boolean; /** Filters, with hidden. */ filter?: boolean; /** Defined names, with formulas. */ names?: boolean; /** How the sheets are printed. */ page?: boolean } = {}): XlsxBook {
+export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean; /** Rules for what may be entered in cells. */ validations?: boolean; /** Filters, with hidden. */ filter?: boolean; /** Defined names, with formulas. */ names?: boolean; /** How the sheets are printed. */ pictures?: boolean; page?: boolean } = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
     entries = listZip(data, { maxEntries: 50_000 }).entries;
@@ -330,6 +331,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
   const pageFile = o.page ? read("styles.xml") : null;
   const pages = pageFile ? odfPages(parseXml(utf8.decode(pageFile))) : new Map<string, SheetPage>();
   const filters = o.filter ? readOdfFilters(book) : null;
+  const shelf = pictureShelf(read);
   for (const table of elements(book)) {
     if (table.name !== "table:table") continue;
     const formulas: { row: number; col: number; formula: string }[] = [];
@@ -348,6 +350,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     // With o.styles: cells whose text links somewhere, as [row, column, rows, columns, link].
     const linkRuns: [number, number, number, number, string][] = [];
     const notes: { row: number; col: number; note: string }[] = [];
+    const pictures: SheetPicture[] = [];
     const entryCells = new NamedCells();
     const addRow = (row: XNode, level: number, closed: boolean) => {
       const repeatRows = Math.max(1, Number(row.attrs["table:number-rows-repeated"] ?? "1") || 1);
@@ -372,6 +375,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
           const annotation = elements(c).find((x) => x.name === "office:annotation");
           if (annotation) notes.push({ row: at, col, note: cellText(annotation) });
         }
+        if (o.pictures && col < 16_384 && pictures.length < MAX_PICTURES) pictures.push(...readOdfPictures(c, shelf, (dx, dy) => ({ row: at, col, dx, dy })));
         const entry = c.attrs["table:content-validation-name"];
         if (o.validations && entry) entryCells.add(entry, at, repeatRows, col, repeat);
         if (o.merges && c.name === "table:table-cell") {
@@ -541,6 +545,12 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       const tidy = tidyStyles(grid);
       if (tidy) sheet.styles = tidy;
     }
+    if (o.pictures) {
+      // Those that stand on the sheet and not in a cell are placed by the sizes of its columns and rows.
+      for (const x of elements(table))
+        if (x.name === "table:shapes") pictures.push(...readOdfPictures(x, shelf, (left, top) => cellAtPlace(left, top, (c) => (sheet.widths?.[c] ? widthToPx(sheet.widths[c]!) : 85), (r) => (sheet.heights?.[r] ? heightToPx(sheet.heights[r]!) : 17))));
+      if (pictures.length) sheet.pictures = pictures;
+    }
     if (o.hidden && tabs.get(table.attrs["table:style-name"] ?? "")?.["table:display"] === "false") sheet.state = "hidden";
     if (o.styles) {
       const at = tabs.get(table.attrs["table:style-name"] ?? "");
@@ -684,8 +694,9 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   };
 
   /** A cell with its note, which goes before its text. */
-  const cellXml = (value: string, header: boolean, st?: CellStyle) => {
-    const xml = plainCellXml(value, header, st);
+  const cellXml = (value: string, header: boolean, st?: CellStyle, frames = "") => {
+    const cell = plainCellXml(value, header, st);
+    const xml = !frames ? cell : cell.endsWith("</table:table-cell>") ? `${cell.slice(0, -"</table:table-cell>".length)}${frames}</table:table-cell>` : `${cell.slice(0, -2)}>${frames}</table:table-cell>`;
     const note = tidyNote(st?.note);
     if (!note) return xml;
     const annotation = `<office:annotation>${note.split("\n").map((line) => `<text:p>${odfText(line)}</text:p>`).join("")}</office:annotation>`;
@@ -731,6 +742,8 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     }
     return entry.name;
   };
+  const media = pictureFiles(sheets);
+  let pictureCount = 0;
   const frozenTables: [string, Freeze][] = [];
   const opens = firstShown(sheets);
   let openName = "";
@@ -789,7 +802,16 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       const inRow = rowMerges(sheet.merges);
       const mergeEnd = (sheet.merges ?? []).reduce((end, m) => Math.max(end, m.bottom + 1), 0);
       const heights = sheet.heights ?? [];
-      const rowCount = Math.max(sheet.rows.length, styleRows.length, mergeEnd, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1, titleRows ? titleRows[1] + 1 : 0, outline?.rows?.length ?? 0);
+      // Pictures go in their cells; one in a merged range, in its first cell.
+      const framesAt = new Map<number, Map<number, string>>();
+      for (const p of sheet.pictures ?? []) {
+        const m = sheet.merges?.find((x) => p.row >= x.top && p.row <= x.bottom && p.col >= x.left && p.col <= x.right);
+        const [r, c] = m ? [m.top, m.left] : [p.row, p.col];
+        const line = framesAt.get(r) ?? new Map<number, string>();
+        framesAt.set(r, line);
+        line.set(c, (line.get(c) ?? "") + odfPictureXml(p, `Picture ${++pictureCount}`, `Pictures/${media.get(p.bytes)}`, esc));
+      }
+      const rowCount = Math.max(...[...framesAt.keys()].map((r) => r + 1), sheet.rows.length, styleRows.length, mergeEnd, heights.length, (sheet.hiddenRows?.at(-1) ?? -1) + 1, titleRows ? titleRows[1] + 1 : 0, outline?.rows?.length ?? 0);
       let entryAt = 0;
       const rows = groupedLines(Array.from({ length: rowCount }, (_, r) => {
         while (entryAt + 1 < entries.length && entries[entryAt + 1]!.from <= r) entryAt++;
@@ -800,7 +822,8 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         let last = row.length;
         const formulaAt = (c: number) => (o.formula && c < row.length ? o.formula(sheetIndex, r, c) : null);
         while (last > 0 && row[last - 1] === "" && !formulaAt(last - 1)) last--;
-        last = merges.reduce((end, m) => Math.max(end, m.right + 1), Math.max(last, rowStyles.length));
+        const frames = framesAt.get(r);
+        last = merges.reduce((end, m) => Math.max(end, m.right + 1), Math.max(last, rowStyles.length, ...[...(frames?.keys() ?? [])].map((c) => c + 1)));
         let cells = "";
         let empty = 0;
         let covered = 0;
@@ -824,13 +847,13 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
           const look = rowStyles[c];
           const span = m ? ` table:number-columns-spanned="${m.right - m.left + 1}" table:number-rows-spanned="${m.bottom - m.top + 1}"` : "";
           const f = formulaAt(c);
-          if (v === "" && !look && !span && !f) {
+          if (v === "" && !look && !span && !f && !frames?.has(c)) {
             if (covered) flush();
             empty++;
             continue;
           }
           flush();
-          const xml = cellXml(v, o.header && r === 0, look);
+          const xml = cellXml(v, o.header && r === 0, look, frames?.get(c));
           const formula = f ? ` table:formula="${esc(f.formula)}"${f.array ? ' table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"' : ""}${v === "" ? ' office:value-type="string"' : ""}` : "";
           const rule = rowRules.length ? rowRules.find((x) => c >= x.left && c <= x.right)?.name : undefined;
           const entry = rule ? ` table:content-validation-name="${rule}"` : "";
@@ -883,7 +906,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta ${NS}><office:meta><meta:generator>Tulyra</meta:generator></office:meta></office:document-meta>`;
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>
-<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODS_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${viewed ? '<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>' : ""}</manifest:manifest>`;
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODS_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${viewed ? '<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>' : ""}${[...media.values()].map((name) => `<manifest:file-entry manifest:full-path="Pictures/${name}" manifest:media-type="image/${name.replace(/^.*\./, "")}"/>`).join("")}</manifest:manifest>`;
   // Frozen panes live in the view settings, as LibreOffice writes them.
   const item = (name: string, type: string, value: string | number) => `<config:config-item config:name="${name}" config:type="${type}">${value}</config:config-item>`;
   const settings = `<?xml version="1.0" encoding="UTF-8"?>
@@ -902,6 +925,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       "content.xml": [enc.encode(content), { mtime }],
       "styles.xml": [enc.encode(styles), { mtime }],
       "meta.xml": [enc.encode(meta), { mtime }],
+      ...Object.fromEntries([...media].map(([bytes, name]): [string, [Uint8Array, { mtime: Date; level: 0 }]] => [`Pictures/${name}`, [bytes, { mtime, level: 0 }]])),
       ...(viewed ? { "settings.xml": [enc.encode(settings), { mtime }] as [Uint8Array, { mtime: Date }] } : {}),
     },
     { level: 6 },

@@ -3,6 +3,7 @@
  * that keep formulas pointing at the same cells (as Excel does when rows, columns or sheets
  * change), and recalculation on demand with circular references reported.
  */
+import { movePictures, type SheetPicture } from "../sheet-pictures";
 import type { SheetProtection } from "../protection";
 import { moveOutline, shiftLevels, tidyOutline, type Outline } from "../outline";
 import { shiftSheetPage, tidySheetPage, type SheetPage } from "../sheet-page";
@@ -42,6 +43,8 @@ export interface EditSheet {
   outline?: Outline;
   /** How the sheet is protected (see protection.ts and protect.ts). */
   protection?: SheetProtection;
+  /** Pictures on the sheet, the last on top (see sheet-pictures.ts). */
+  pictures?: SheetPicture[];
   /** Merged cell ranges (see merges.ts); the top-left cell of each holds its value. */
   merges?: MergedRange[];
   /** Each cell's formatting (see cell-style.ts); rows may be shorter or missing where cells have none. */
@@ -234,6 +237,7 @@ export function insertDelete(book: EditBook, sheet: number, axis: "row" | "col",
         if (kept.length) next[key] = kept;
         else delete next[key];
       }
+      if (s.pictures) next.pictures = movePictures(s.pictures, axis, at, count)!;
       const outline = tidyOutline(moveOutline(s.outline, axis, at, count), MAX_ROWS, MAX_COLS);
       if (outline) next.outline = outline;
       else delete next.outline;
@@ -756,6 +760,7 @@ export function bookFromSheets(sheets: Sheet[], names?: DefinedName[]): EditBook
       if (s.hiddenCols) sheet.hiddenCols = s.hiddenCols;
       if (s.outline) sheet.outline = s.outline;
       if (s.protection) sheet.protection = s.protection;
+      if (s.pictures) sheet.pictures = s.pictures;
       const styles = formulaDates(s);
       if (styles) sheet.styles = styles;
       if (s.merges) sheet.merges = s.merges;
@@ -791,7 +796,7 @@ export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[];
     (s, si): Sheet => ({
       name: s.name,
       // Formulas the editor can't read would break the file: it gets their values.
-      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.page ? { page: s.page } : {}), ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.outline ? { outline: s.outline } : {}), ...(s.protection ? { protection: s.protection } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
+      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.page ? { page: s.page } : {}), ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.outline ? { outline: s.outline } : {}), ...(s.protection ? { protection: s.protection } : {}), ...(s.pictures ? { pictures: s.pictures } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
       ...(s.conditional ? { conditional: s.conditional.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
       ...(s.validations ? { validations: s.validations.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
       ...(s.filter ? { filter: s.filter } : {}),
@@ -883,7 +888,7 @@ export function valueSheets(book: EditBook, calc: Calculator): Sheet[] {
     ...(s.heights ? { heights: s.heights } : {}),
     ...(s.page ? { page: s.page } : {}), ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}),
     ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}),
-    ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.outline ? { outline: s.outline } : {}), ...(s.protection ? { protection: s.protection } : {}),
+    ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.outline ? { outline: s.outline } : {}), ...(s.protection ? { protection: s.protection } : {}), ...(s.pictures ? { pictures: s.pictures } : {}),
     ...(s.styles ? { styles: s.styles } : {}),
     ...(s.merges ? { merges: s.merges } : {}),
   }));
@@ -921,5 +926,16 @@ export function unmergeCells(book: EditBook, sheet: number, box: MergedRange): E
   const next: EditSheet = { ...s };
   if (kept.length) next.merges = kept;
   else delete next.merges;
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
+}
+
+/** The sheet's pictures changed; none left takes them off the sheet. */
+export function setPictures(book: EditBook, sheet: number, f: (list: SheetPicture[]) => SheetPicture[]): EditBook {
+  const s = book.sheets[sheet];
+  if (!s) return book;
+  const pictures = f(s.pictures ?? []);
+  if (pictures === s.pictures || (!pictures.length && !s.pictures)) return book;
+  const next = { ...s, pictures };
+  if (!pictures.length) delete (next as EditSheet).pictures;
   return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) };
 }

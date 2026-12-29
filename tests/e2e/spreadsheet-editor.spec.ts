@@ -1301,6 +1301,82 @@ test.describe("Spreadsheet editor", () => {
     expect(await copy.locator("td div").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   });
 
+  test("shows a file's pictures, adds, moves, resizes and deletes them, and saves them", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const png = await page.evaluate(async () => {
+      const c = document.createElement("canvas");
+      c.width = 80;
+      c.height = 40;
+      c.getContext("2d")!.fillRect(0, 0, 80, 40);
+      const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), "image/png"));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    });
+    const bytes = Uint8Array.from(png);
+    const file = writeXlsx([{ name: "S", rows: [["Logo"]], pictures: [{ row: 1, col: 1, dx: 4, dy: 6, width: 80, height: 40, bytes, alt: "Our logo" }] }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "logo.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(file) });
+    const first = page.getByTestId("sheet-picture-0");
+    await expect(first).toBeVisible();
+    await expect.poll(() => first.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(80);
+    const list = page.getByTestId("sheet-picture-list");
+    await expect(list).toContainText("1. B2 – Our logo");
+
+    // From the keyboard: a new width keeps the proportions, and the picture moves to the active cell.
+    await clickCell(page, "C4");
+    await list.selectOption("0");
+    const width = page.getByTestId("sheet-picture-width");
+    await width.fill("160");
+    await width.press("Enter");
+    await expect(page.getByTestId("sheet-picture-height")).toHaveValue("80");
+    await page.getByTestId("sheet-picture-here").click();
+    await expect(list).toContainText("1. C4 – Our logo");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+    await page.getByTestId("sheet-picture-input").setInputFiles({ name: "own.png", mimeType: "image/png", buffer: Buffer.from(bytes) });
+    const second = page.getByTestId("sheet-picture-1");
+    await expect(second).toBeVisible();
+    await page.getByTestId("sheet-picture-delete").click();
+    await expect(second).toHaveCount(0);
+    await page.getByTestId("sheet-undo").click();
+    await expect(second).toBeVisible();
+
+    const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "logo.xlsx")).path)), { pictures: true }).sheets[0]!;
+    expect(saved.pictures!.map(({ bytes: b, ...p }) => ({ ...p, same: Buffer.compare(Buffer.from(b), Buffer.from(bytes)) === 0 }))).toEqual([
+      { row: 3, col: 2, dx: 0, dy: 0, width: 160, height: 80, alt: "Our logo", same: true },
+      { row: 3, col: 2, dx: 0, dy: 0, width: 80, height: 40, same: true },
+    ]);
+    await page.getByTestId("sheet-format").selectOption("xls");
+    await expect(page.getByTestId("sheet-picture-note")).toBeVisible();
+  });
+
+  test("drags a picture with the mouse and deletes it with the Delete key", async ({ page, isMobile }) => {
+    test.skip(isMobile, "pictures are dragged with a mouse");
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+    const file = writeXlsx([{ name: "S", rows: [["a"]], pictures: [{ row: 0, col: 1, dx: 0, dy: 0, width: 60, height: 60, bytes: new Uint8Array(gif) }] }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "p.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(file) });
+    const picture = page.getByTestId("sheet-picture-0");
+    await picture.scrollIntoViewIfNeeded();
+    const drag = async (target: ReturnType<typeof page.getByTestId>, dx: number, dy: number) => {
+      const at = (await target.boundingBox())!;
+      const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 4 });
+      await page.mouse.up();
+    };
+    const before = (await picture.boundingBox())!;
+    await drag(picture, 50, 30);
+    const after = (await picture.boundingBox())!;
+    expect([Math.round(after.x - before.x), Math.round(after.y - before.y)]).toEqual([50, 30]);
+    await expect(page.getByTestId("sheet-picture-list")).toContainText("1. B2");
+    await drag(page.getByTestId("sheet-picture-size"), 40, 40);
+    await expect(page.getByTestId("sheet-picture-width")).toHaveValue("100");
+    await page.keyboard.press("Delete");
+    await expect(picture).toHaveCount(0);
+    await expect(page.locator('[data-cell="A1"]')).toHaveText("a");
+  });
+
   test("respects a protected sheet, lifts it with its password and protects one", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const file = writeXlsx([{ name: "S", rows: [["Name", "here"]], styles: [[undefined, { unlocked: true }]], protection: { password: { kind: "short", hash: "CBEB" } } }], { numbers: true, header: false });

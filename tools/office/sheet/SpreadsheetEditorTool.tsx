@@ -64,6 +64,7 @@ import {
   Undo2,
   X,
   WrapText,
+  ImagePlus,
   ListIndentDecrease,
   Lock,
   LockOpen,
@@ -104,6 +105,10 @@ import { filteredRows, type SheetFilter } from "../filter";
 import { filterColors, filterItems, filterRange, refilter, setFilter, shownRuns, withColumn, withoutFiltered } from "./filter";
 import { DuplicatesPanel } from "./DuplicatesPanel";
 import { ProtectPanel } from "./ProtectPanel";
+import { PicturesPanel } from "./PicturesPanel";
+import { forgetPictures, pictureUrl } from "./picture-urls";
+import { MAX_PICTURE, pictureOf } from "../picture-file";
+import { cropBox, MAX_PICTURES, MIN_SIDE, tidyPicture, type SheetPicture } from "../sheet-pictures";
 import { isBlocked, isLocked, setProtected } from "./protect";
 import { keepsPassword } from "../protection";
 import { FilterPanel } from "./FilterPanel";
@@ -126,7 +131,7 @@ import { currentRegion, looksLikeHeader, MAX_SORT_KEYS, removeRows, sortRange, t
 import { firstShown } from "../tabs";
 import { rotatedBox, tidyRotation, type Rotation } from "../rotation";
 import { groupsByLine, isClosed, MAX_LEVEL, type LineGroup } from "../outline";
-import { xlsSave, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, groupLines, showLevels, sheetSize, valueSheets, xlsxSheets } from "./model";
+import { xlsSave, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, setPictures, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, groupLines, showLevels, sheetSize, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -323,6 +328,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [saveFormat, setSaveFormat] = useState<SaveFormat>("xlsx");
   const [error, setError] = useState<string | null>(null);
   const [protectPanel, setProtectPanel] = useState(false);
+  // The picture chosen, and how far it is being dragged or stretched.
+  const [picked, setPicked] = useState(-1);
+  const [pictureMove, setPictureMove] = useState<{ x: number; y: number; size: boolean } | null>(null);
+  const pictureStart = useRef<{ x: number; y: number } | null>(null);
+  const pictureInput = useRef<HTMLInputElement>(null);
+  useEffect(() => forgetPictures, []);
   const [opened, setOpened] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
@@ -433,8 +444,13 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         end.col = Math.max(end.col, c + 1);
       }),
     );
+    // The rows and columns pictures lie over, at least by the default sizes.
+    for (const p of book.sheets[sheet]!.pictures ?? []) {
+      end.row = Math.max(end.row, p.row + Math.ceil((p.dy + p.height) / ROW_H));
+      end.col = Math.max(end.col, p.col + Math.ceil((p.dx + p.width) / COL_W));
+    }
     return end;
-  }, [styledGrid]);
+  }, [styledGrid, book, sheet]);
   const rows = Math.min(MAX_ROWS, Math.max(100, used.rows, b.bottom + 1, mergeEnd.row, styledEnd.row) + 50);
   const cols = Math.min(MAX_COLS, Math.max(26, used.cols, b.right + 1, mergeEnd.col, styledEnd.col) + 10);
   // What may be entered in the active cell, and the items its list offers.
@@ -1387,6 +1403,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     commit();
     setHistory((h) => (h.blocked ? { ...h, blocked: false } : h));
     setProtectPanel(false);
+    setPicked(-1);
     setSheet(i);
     setSel(single(0, 0));
     bodyRef.current?.scrollTo(0, 0);
@@ -1395,6 +1412,14 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== bodyRef.current) return;
     const k = e.key;
+    if (picked >= 0 && pictures?.[picked]) {
+      if (k === "Delete" || k === "Backspace") {
+        e.preventDefault();
+        return deletePicture(picked);
+      }
+      if (!["Shift", "Control", "Alt", "Meta"].includes(k)) setPicked(-1);
+      if (k === "Escape") return;
+    }
     // Ctrl or Cmd shortcuts; Ctrl+Alt is AltGr on Windows keyboards and types characters.
     const shortcut = (e.ctrlKey || e.metaKey) && !(e.ctrlKey && e.altKey);
     const arrow = ARROWS[k];
@@ -1521,7 +1546,103 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     // Frozen rows and columns don't scroll.
     return { row: rowAtY(y < frozenH ? y : y + el.scrollTop), col: colAtX(x < frozenW ? x : x + el.scrollLeft) };
   };
+  /* ----- pictures ----- */
+  const pictures = book.sheets[sheet]!.pictures;
+  const changePicture = (i: number, change: Partial<SheetPicture>) => apply((bk) => setPictures(bk, sheet, (list) => list.map((p, k) => (k === i ? (tidyPicture({ ...p, ...change }) ?? p) : p))));
+  const deletePicture = (i: number) => {
+    apply((bk) => setPictures(bk, sheet, (list) => list.filter((_, k) => k !== i)));
+    setPicked(-1);
+    focusGrid();
+  };
+  const addPictures = async (files: File[]) => {
+    const added: SheetPicture[] = [];
+    let bad = "";
+    for (const f of files) {
+      const p = f.size <= MAX_PICTURE ? await pictureOf(f) : null;
+      // At most as large as fits the view, in its own proportions.
+      const scale = p ? Math.min(1, 480 / p.w, 360 / p.h) : 1;
+      const tidy = p && tidyPicture({ row: sel.row, col: sel.col, dx: added.length * 16, dy: added.length * 16, width: p.w * scale, height: p.h * scale, bytes: p.bytes });
+      if (tidy) added.push(tidy);
+      else bad = f.name;
+    }
+    setError(bad ? format(ui.pictureBad!, { name: bad }) : null);
+    if (!added.length) return;
+    apply((bk) => setPictures(bk, sheet, (list) => [...list, ...added].slice(0, MAX_PICTURES)));
+    setPicked(Math.min(MAX_PICTURES, (pictures?.length ?? 0) + added.length) - 1);
+  };
+  /** Where a picture is drawn, with the drag going on counted in. */
+  const pictureBox = (p: SheetPicture, i: number) => {
+    const move = i === picked ? pictureMove : null;
+    const [x, y] = [lefts[Math.min(p.col, cols)]! + (colW(Math.min(p.col, cols - 1)) ? p.dx : 0), tops[Math.min(p.row, rows)]! + (rowH(Math.min(p.row, rows - 1)) ? p.dy : 0)];
+    const width = move?.size ? Math.max(MIN_SIDE, p.width + move.x) : p.width;
+    return { left: Math.max(0, x + (move && !move.size ? move.x : 0)), top: Math.max(0, y + (move && !move.size ? move.y : 0)), width, height: (p.height * width) / p.width };
+  };
+  const dropPicture = (i: number) => {
+    const at = pictureBox(pictures![i]!, i);
+    const move = pictureMove;
+    pictureStart.current = null;
+    setPictureMove(null);
+    if (!move || (!move.x && !move.y)) return;
+    if (move.size) return changePicture(i, { width: at.width, height: at.height });
+    const [row, col] = [rowAtY(at.top), colAtX(at.left)];
+    changePicture(i, { row, col, dx: at.left - lefts[col]!, dy: at.top - tops[row]! });
+  };
+  const paintPictures = (region: string, ra: number, rb: number, ca: number, cb: number) =>
+    (pictures ?? []).map((p, i) => {
+      if (hiddenRowSet.has(p.row) || hiddenColSet.has(p.col)) return null;
+      const at = pictureBox(p, i);
+      if (at.top > tops[rb + 1]! || at.top + at.height < tops[ra]! || at.left > lefts[cb + 1]! || at.left + at.width < lefts[ca]!) return null;
+      const image = cropBox(p);
+      const start = (size: boolean) => (e: PointerEvent<HTMLDivElement>) => {
+        e.stopPropagation();
+        if (e.button !== 0) return;
+        e.preventDefault();
+        commit();
+        focusGrid();
+        setPicked(i);
+        if (e.pointerType !== "mouse") return;
+        pictureStart.current = { x: e.clientX, y: e.clientY };
+        setPictureMove({ x: 0, y: 0, size });
+        e.currentTarget.setPointerCapture(e.pointerId);
+      };
+      const drag = {
+        onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+          const from = pictureStart.current;
+          if (from) setPictureMove((m) => m && { ...m, x: e.clientX - from.x, y: e.clientY - from.y });
+        },
+        onPointerUp: () => {
+          if (pictureStart.current) dropPicture(i);
+        },
+        onPointerCancel: () => {
+          pictureStart.current = null;
+          setPictureMove(null);
+        },
+      };
+      // For a mouse or a finger; from the keyboard there is the list of pictures under the grid.
+      return (
+        <div
+          key={`p${i}`}
+          className={`absolute z-[3] cursor-move ${i === picked ? "outline-2 outline-[var(--color-accent)]" : ""}`}
+          style={{ ...at, transform: p.turn ? `rotate(${p.turn}deg)` : undefined }}
+          aria-hidden="true"
+          title={p.alt}
+          onPointerDown={start(false)}
+          {...drag}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          data-testid={region === "br" ? `sheet-picture-${i}` : undefined}
+        >
+          <div className="absolute inset-0 overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a file the user opened */}
+            <img src={pictureUrl(p.bytes)} alt="" draggable={false} className="absolute max-w-none" style={{ left: `${image.left * 100}%`, top: `${image.top * 100}%`, width: `${image.width * 100}%`, height: `${image.height * 100}%` }} />
+          </div>
+          {i === picked && <div className="border-surface absolute -right-1.5 -bottom-1.5 h-3 w-3 cursor-nwse-resize border bg-[var(--color-accent)]" onPointerDown={start(true)} {...drag} data-testid={region === "br" ? "sheet-picture-size" : undefined} />}
+        </div>
+      );
+    });
+
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    setPicked(-1);
     pointerType.current = e.pointerType;
     onCorner.current = false;
     if (e.target === cellInputRef.current || e.pointerType !== "mouse" || e.button !== 0) return;
@@ -1678,10 +1799,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           let sheets: Sheet[];
           let names: DefinedName[] | undefined;
           try {
-            ({ sheets, names } = readXlsx(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, names: true, page: true }));
+            ({ sheets, names } = readXlsx(bytes, { pictures: true, filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, names: true, page: true }));
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
-            ({ sheets, names } = readOds(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, names: true, page: true }));
+            ({ sheets, names } = readOds(bytes, { pictures: true, filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, names: true, page: true }));
           }
           next = bookFromSheets(sheets, names);
         } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) {
@@ -1702,6 +1823,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         editRef.current = null;
         setEditingState(null);
         apply(() => next, true);
+        setPicked(-1);
         setSorting(null);
         setDupes(null);
         setDirty(false);
@@ -1791,7 +1913,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const budget = { cells: MAX_PRINT_CELLS };
     let html: string;
     try {
-      html = areas.flatMap((a) => sheetToPrintHtml(book, calc, a.sheet, a.range, { page: printPage, locale, gridLines: !!sheetPage?.gridLines, textPx: spillPx(a.sheet), budget })).join("");
+      html = areas.flatMap((a) => sheetToPrintHtml(book, calc, a.sheet, a.range, { page: printPage, locale, gridLines: !!sheetPage?.gridLines, textPx: spillPx(a.sheet), budget, pictureUrl: (p) => pictureUrl(p.bytes) })).join("");
     } catch (e) {
       if (e instanceof PrintTooLarge) return tooLarge();
       throw e;
@@ -1814,8 +1936,14 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       setPrintHtml(html);
       setPrintRunning(running);
     });
-    window.addEventListener("afterprint", () => setPrintHtml(null), { once: true });
-    window.print();
+    const print = () => {
+      window.addEventListener("afterprint", () => setPrintHtml(null), { once: true });
+      window.print();
+    };
+    // Pictures have to be loaded before they can be printed.
+    const waiting = [...document.querySelectorAll<HTMLImageElement>(".sheet-print img")].filter((img) => !img.complete);
+    if (waiting.length) void Promise.allSettled(waiting.map((img) => img.decode())).then(print);
+    else print();
   };
   useLayoutEffect(() => {
     printRef.current = printSheets;
@@ -2276,6 +2404,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             aria-hidden="true"
           />
         )}
+        {paintPictures(region, ra, rb, ca, cb)}
         {!editing && regionOf(b.bottom, b.right) === region && (
           // The corner to fill cells from, for a mouse; on touch screens and from the keyboard there is the Continue series button.
           <div
@@ -2688,6 +2817,25 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           >
             {selectionMerged ? <TableCellsSplit size={16} aria-hidden="true" /> : <TableCellsMerge size={16} aria-hidden="true" />}
           </button>
+          <button type="button" className="btn btn-ghost min-h-9 min-w-9 px-2" aria-label={ui.pictureAdd} title={ui.pictureAdd} onClick={() => pictureInput.current?.click()} data-testid="sheet-picture-add">
+            <ImagePlus size={16} aria-hidden="true" />
+          </button>
+          <input
+            ref={pictureInput}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              e.target.value = "";
+              commit();
+              void addPictures(files);
+            }}
+            data-testid="sheet-picture-input"
+          />
           <button type="button" className="btn btn-ghost min-h-9 min-w-9 px-2" aria-label={ui.clearFormat} title={ui.clearFormat} onClick={() => formatCells((st) => (st?.note ? { note: st.note } : undefined))} data-testid="sheet-clear-format">
             <RemoveFormatting size={16} aria-hidden="true" />
           </button>
@@ -3706,6 +3854,22 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             {entryRuleHere.prompt}
           </p>
         )}
+        {pictures && (
+          <PicturesPanel
+            ui={ui}
+            pictures={pictures}
+            picked={picked}
+            activeCell={cellName(sel.row, sel.col)}
+            onPick={(i) => {
+              setPicked(i);
+              const p = pictures[i];
+              if (p) bodyRef.current?.scrollTo({ top: Math.max(0, tops[Math.min(p.row, rows)]! - frozenH - 20), left: Math.max(0, lefts[Math.min(p.col, cols)]! - frozenW - 20) });
+            }}
+            onChange={(change) => changePicture(picked, change)}
+            onHere={() => changePicture(picked, { row: sel.row, col: sel.col, dx: 0, dy: 0 })}
+            onDelete={() => deletePicture(picked)}
+          />
+        )}
         {activeNote && !notePanel && (
           <p className="bg-surface-2 max-h-40 overflow-y-auto rounded-lg p-2 text-sm break-words whitespace-pre-wrap" data-testid="sheet-active-note">
             <span className="font-semibold">{format(ui.noteTitle!, { cell: cellName(noteCell.row, noteCell.col) })}:</span> {activeNote}
@@ -3731,6 +3895,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         {book.sheets.some((s) => (saveFormat === "csv" ? !!s.protection : !keepsPassword(s.protection, saveFormat))) && (
           <p className="text-muted text-xs" data-testid="sheet-protect-note">
             {saveFormat === "csv" ? ui.protectNoteCsv : ui.protectNote}
+          </p>
+        )}
+        {(saveFormat === "csv" || saveFormat === "xls") && book.sheets.some((s) => s.pictures) && (
+          <p className="text-muted text-xs" data-testid="sheet-picture-note">
+            {format(ui.pictureNote!, { format: `.${saveFormat}` })}
           </p>
         )}
         {xlsLeft.formulas > 0 && (

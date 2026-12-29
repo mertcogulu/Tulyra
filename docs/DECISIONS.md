@@ -4267,3 +4267,16 @@ correlation, the normal distribution, days with other weekends, year shares, and
 - Files name the newer ones as Excel and LibreOffice do ("_xlfn.", "COM.MICROSOFT.", "LEGACY.").
 - **Left out, so files keep their saved values:** RAND and RANDBETWEEN, whose result would change between the screen and the file;
   DATEVALUE, TIMEVALUE, DOLLAR and FIXED, which depend on the language of the program; the database functions, and other distributions.
+
+## D-243 — Pictures on sheets (2026-12-30)
+PNG, JPEG and GIF pictures are read from and saved in XLSX and ODS files, carried over between the two, and shown, added, moved,
+resized, described, deleted and printed in the spreadsheet editor (`tools/office/sheet-pictures.ts`). They were dropped before.
+
+- A picture stands at a cell with an offset and a size of its own, and moves with that cell. It is written so in XLSX files too:
+  one that Excel stretched with its cells keeps its size from then on.
+- Cropped and turned pictures are kept in XLSX files. In ODS files a cropped one is written whole, at the same scale, and a
+  turned one upright.
+- In the grid a picture is for the mouse; the list under it does the same from the keyboard.
+- At most 500 pictures and 150 MB of them are read from a file.
+- **Left out:** charts, shapes, grouped pictures, other formats (EMF, SVG, WebP), and pictures in XLS files.
+- The converters' pages still said that rotated text is dropped, which D-239 had changed; they no longer do.

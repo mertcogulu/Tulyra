@@ -17,6 +17,7 @@ import { textWidth, type PageSetup } from "../page-setup";
 import { heightToPx } from "../row-height";
 import { escapeHtml } from "../xml";
 import { isError } from "./formula";
+import { cropBox, type SheetPicture } from "../sheet-pictures";
 import { sheetSize, type Calculator, type EditBook } from "./model";
 
 /** The smallest a sheet is made to fit the paper's width: text stays readable at half size. */
@@ -48,6 +49,8 @@ export interface PrintOptions {
   gridLines: boolean;
   /** Measures a cell's text on screen, as for printArea: grid lines that spilled text crosses are left out. */
   textPx?: (row: number, col: number) => number;
+  /** Where a picture's file can be loaded from; without it, pictures are left out. */
+  pictureUrl?: (p: SheetPicture) => string;
 }
 
 /**
@@ -71,6 +74,16 @@ export function printArea(book: EditBook, sheet: number, textPx?: (row: number, 
       rows = Math.max(rows, m.bottom + 1);
       cols = Math.max(cols, m.right + 1);
     }
+  // Pictures reach over the cells under them.
+  for (const p of s.pictures ?? []) {
+    const reach = (from: number, need: number, size: (i: number) => number) => {
+      let i = from;
+      for (; need > 0 && i < from + 1000; i++) need -= size(i);
+      return i;
+    };
+    rows = Math.max(rows, reach(p.row, p.dy + p.height, (r) => (s.hiddenRows?.includes(r) ? 0 : s.heights?.[r] ? heightToPx(s.heights[r]!) : ROW_H)));
+    cols = Math.max(cols, reach(p.col, p.dx + p.width, (c) => (s.hiddenCols?.includes(c) ? 0 : s.widths?.[c] ? widthToPx(s.widths[c]!) : COL_W)));
+  }
   const hidden = new Set(s.hiddenCols ?? []);
   const inMerge = mergeIndex(s.merges);
   const used = cols;
@@ -181,6 +194,12 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
   const { scale, pages } = columnPages(cols.map(colPx), room, set, repeats(sideW, set ?? MIN_SCALE, room) ? sideW : 0);
   const px = (n: number) => `${Math.round(n * scale * 100) / 100}px`;
   const mergeOf = mergeIndex(s.merges);
+  const picturesAt = new Map<string, SheetPicture[]>();
+  for (const p of s.pictures ?? []) {
+    const m = mergeOf(p.row, p.col);
+    const key = m ? `${m.top},${m.left}` : `${p.row},${p.col}`;
+    picturesAt.set(key, [...(picturesAt.get(key) ?? []), p]);
+  }
   const cond = new Conditional(book, calc, sheet);
   const styleOf = (r: number, c: number): CellStyle | undefined => cond.over(s.styles?.[r]?.[c], r, c);
 
@@ -296,7 +315,12 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
         }">${shown}</div>`
       : "";
     const span = (mCols.length > 1 ? ` colspan="${mCols.length}"` : "") + (mRows.length > 1 ? ` rowspan="${mRows.length}"` : "");
-    return `<td${span} style="${css}">${icon}${inner}</td>`;
+    // Pictures stand at their cell, over what comes after it.
+    const images = (o.pictureUrl ? picturesAt.get(`${r},${c}`) : undefined)?.map((p) => {
+      const box = cropBox(p);
+      return `<div style="position:absolute;z-index:1;left:${px(p.dx)};top:${px(p.dy)};width:${px(p.width)};height:${px(p.height)};overflow:hidden;${p.turn ? `transform:rotate(${p.turn}deg);` : ""}"><img alt="" src="${o.pictureUrl!(p)}" style="position:absolute;max-width:none;left:${box.left * 100}%;top:${box.top * 100}%;width:${box.width * 100}%;height:${box.height * 100}%"></div>`;
+    });
+    return `<td${span} style="${css}${images ? "position:relative;overflow:visible;" : ""}">${icon}${inner}${images?.join("") ?? ""}</td>`;
   };
 
   // Repeated columns count on every page they are on, and all of it before anything is laid out.

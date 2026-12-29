@@ -57,7 +57,8 @@ import { sanitizeFileName } from "@/lib/validation/files";
 import type { ToolUiProps } from "@/tools/types";
 import { writeOdp, readOdp } from "../odp";
 import { readPpt } from "../ppt";
-import { pictureFormat, readPptx, type Presentation } from "../pptx";
+import { MAX_PICTURE, pictureOf } from "../picture-file";
+import { readPptx, type Presentation } from "../pptx";
 import { writePptx, type PptxShape, type PptxSlide, type PptxTable, type PptxTextBox } from "../pptx-writer";
 import { canvasMeasure, CELL_INSETS, decodePictures, drawSlide, slidePictures, tableLayout, type CellBox, type Measure, type Pictures } from "../slide-render";
 import {
@@ -142,32 +143,6 @@ const MIME: Record<SaveFormat, string> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   odp: "application/vnd.oasis.opendocument.presentation",
 };
-const MAX_PICTURE = 20 * 1024 * 1024;
-
-/** A picture as PNG, JPEG or GIF bytes with its size in pixels (other formats are redrawn as PNG). */
-async function pictureOf(file: Blob): Promise<{ bytes: Uint8Array; ext: string; w: number; h: number } | null> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const { width: w, height: h } = bitmap;
-    let bytes = new Uint8Array(await file.arrayBuffer());
-    let ext: string | null = pictureFormat(bytes);
-    if (!ext) {
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
-      const png = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
-      if (!png) return null;
-      bytes = new Uint8Array(await png.arrayBuffer());
-      ext = "png";
-    }
-    bitmap.close();
-    return { bytes, ext, w, h };
-  } catch {
-    return null;
-  }
-}
-
 function ToolButton({ label, active, disabled, onClick, testId, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; testId: string; children: ReactNode }) {
   return (
     <button

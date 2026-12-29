@@ -22757,7 +22757,7 @@
         },
         {
           "q": "Biçimlendirme ne olacak?",
-          "a": "Yazı tipleri ve boyutları (büyük yazı için satırlar uzar), kalın, italik, altı çizili, üstü çizili, yazı ve dolgu renkleri, hizalama (sola, ortaya ve sağa; üste, ortaya ve alta), girinti, kaydırılan metin (satırlar ona göre uzar), döndürülmüş metin, kenarlıklar (renkli ince, orta, kalın, kesik, noktalı ya da çift çizgiler) ve sayı biçimleri (ondalık basamaklar, binlik ayırıcılar, yüzde, para birimi, bilimsel gösterim, tarihler ve saatler) gösterilir ve ızgaranın üstündeki düğmelerle (Ctrl+B, Ctrl+I ve Ctrl+U ile de) değiştirilebilir. Birleştir ve ortala, seçili hücreleri sol üstteki hücrenin içeriğini koruyarak tek hücrede birleştirir (Ctrl+Z gerisini geri getirir) ve birleştirilmiş hücreleri yeniden ayırır. Bunların hepsi XLSX ve ODS dosyalarından okunur ve onlara kaydedilir; sıraladığınızda ya da satır ve sütun eklediğinizde hücreleriyle birlikte taşınır; Excel'de olduğu gibi birleştirilmiş hücre içeren satırlar sıralanamaz. Biçimi olmayan bir tarih ya da saat yıl-ay-gün ve saat:dakika:saniye olarak gösterilir. Hücresinden geniş metin, Excel'de olduğu gibi yanındaki boş hücrelerin üzerine taşar; sayılar hücrelerinde kalır. Grafikler ve resimler gösterilmez ve kaydedilmez: bunlara ihtiyacınız varsa özgün dosyayı saklayın."
+          "a": "Yazı tipleri ve boyutları (büyük yazı için satırlar uzar), kalın, italik, altı çizili, üstü çizili, yazı ve dolgu renkleri, hizalama (sola, ortaya ve sağa; üste, ortaya ve alta), girinti, kaydırılan metin (satırlar ona göre uzar), döndürülmüş metin, kenarlıklar (renkli ince, orta, kalın, kesik, noktalı ya da çift çizgiler) ve sayı biçimleri (ondalık basamaklar, binlik ayırıcılar, yüzde, para birimi, bilimsel gösterim, tarihler ve saatler) gösterilir ve ızgaranın üstündeki düğmelerle (Ctrl+B, Ctrl+I ve Ctrl+U ile de) değiştirilebilir. Birleştir ve ortala, seçili hücreleri sol üstteki hücrenin içeriğini koruyarak tek hücrede birleştirir (Ctrl+Z gerisini geri getirir) ve birleştirilmiş hücreleri yeniden ayırır. Bunların hepsi XLSX ve ODS dosyalarından okunur ve onlara kaydedilir; sıraladığınızda ya da satır ve sütun eklediğinizde hücreleriyle birlikte taşınır; Excel'de olduğu gibi birleştirilmiş hücre içeren satırlar sıralanamaz. Biçimi olmayan bir tarih ya da saat yıl-ay-gün ve saat:dakika:saniye olarak gösterilir. Hücresinden geniş metin, Excel'de olduğu gibi yanındaki boş hücrelerin üzerine taşar; sayılar hücrelerinde kalır. Grafikler gösterilmez ve kaydedilmez: bunlara ihtiyacınız varsa özgün dosyayı saklayın."
         },
         {
           "q": "Dosya düzenleyicinin bilmediği bir işlev kullanıyorsa?",
@@ -22818,6 +22818,10 @@
         {
           "q": "Sayfayı koruyabilir miyim?",
           "a": "Evet. Sayfa adlarının yanındaki kilide basın. Açık bıraktığınız hücreler yine doldurulabilir; ötekiler koruma kaldırılana kadar değiştirilemez. XLSX, ODS ve XLS dosyalarındaki korumaya uyulur ve onlarla birlikte kaydedilir; parolalı bir sayfa, koruma kaldırılmadan önce parolasını sorar. Parola cihazınızda denetlenir. Burada yeni parola konamaz. Koruma yalnızca yanlışlıklara karşıdır: dosyayı şifrelemez, gizli olarak işaretlenen formüller dahil içindekileri saklamaz."
+        },
+        {
+          "q": "Sayfalarda resim olabilir mi?",
+          "a": "Evet. XLSX ve ODS dosyalarındaki PNG, JPEG ve GIF resimler gösterilir ve onlarla birlikte kaydedilir; resim düğmesiyle kendi resminizi de eklersiniz. Taşımak için resmi, boyutlandırmak için köşesini sürükleyin ya da boyutu, yeri ve açıklaması için tablonun altındaki listeyi kullanın. Satır ve sütun ekleyip sildiğinizde resimler hücreleriyle birlikte kayar; yazdırılırlar da. Grafikler, şekiller, gruplanmış resimler ve diğer resim biçimleri korunmaz; XLS ve CSV dosyalarındaki resimler de korunmaz. Hiçbir şey yüklenmez."
         }
       ],
       "ui": {
@@ -23309,7 +23313,17 @@
         "protectChecking": "Parola denetleniyor…",
         "protectBlocked": "Bu sayfa korunuyor, o yüzden bu değiştirilemez. Korumayı kaldırmak için sayfa adlarının yanındaki kilide basın.",
         "protectNote": "Korunan bir sayfanın parolası bu biçimde saklanamıyor: sayfa parolasız olarak korunup kaydedilir.",
-        "protectNoteCsv": "Sayfa koruması .csv dosyalarında korunmaz."
+        "protectNoteCsv": "Sayfa koruması .csv dosyalarında korunmaz.",
+        "pictureAdd": "Resim ekle",
+        "pictures": "Bu sayfadaki resimler",
+        "picturePick": "Bir resim seçin",
+        "pictureWidth": "Genişlik (px)",
+        "pictureHeight": "Yükseklik (px)",
+        "pictureAlt": "Açıklama",
+        "pictureHere": "{cell} hücresine taşı",
+        "pictureDelete": "Resmi sil",
+        "pictureBad": "{name} resim olarak kullanılamıyor (en çok 20 MB).",
+        "pictureNote": "Resimler {format} dosyalarında korunmaz."
       }
     },
     "presentation-editor": {
@@ -23740,7 +23754,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "İkisi de korunur: formüller dosyadaki sonuçları ve kullandıkları tanımlı adlarla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçları ve kullandıkları tanımlı adlarla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler ve makrolar aktarılmaz; PNG, JPEG ve GIF resimler aktarılır. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Eski .xls dosyalarını açabilir mi?",
@@ -23755,7 +23769,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap",
         "download": "ODS indir",
-        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller ve makrolar aktarılmaz.",
+        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler ve makrolar aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
@@ -23799,7 +23813,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "İkisi de korunur: formüller dosyadaki sonuçları ve kullandıkları tanımlı adlarla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçları ve kullandıkları tanımlı adlarla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, süzgeçler, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler ve makrolar aktarılmaz; PNG, JPEG ve GIF resimler aktarılır. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Boyut sınırı var mı?",
@@ -23814,7 +23828,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap",
         "download": "XLSX indir",
-        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller ve makrolar aktarılmaz.",
+        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler ve makrolar aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
@@ -27279,7 +27293,7 @@
         },
         {
           "q": "Neler aktarılmıyor?",
-          "a": "Grafikler, görseller, makrolar, desenli dolgular ve döndürülmüş metin. Excel 5/95 dosyalarının yazı tipleri, renkleri, kenarlıkları ve koşullu biçimlendirmesi de okunmaz. Parola korumalı dosyalar önce açılıp parolasız kaydedilmelidir."
+          "a": "Grafikler, görseller, makrolar ve desenli dolgular. Excel 5/95 dosyalarının yazı tipleri, renkleri, kenarlıkları ve koşullu biçimlendirmesi de okunmaz. Parola korumalı dosyalar önce açılıp parolasız kaydedilmelidir."
         },
         {
           "q": "Dosyam yükleniyor mu?",

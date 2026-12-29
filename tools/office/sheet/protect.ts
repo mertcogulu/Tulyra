@@ -18,8 +18,11 @@ export function isBlocked(before: EditSheet | undefined, after: EditSheet | unde
   if (permits(p, "formatColumns")) for (const k of ["widths", "hiddenCols"] as const) free.add(k);
   if (permits(p, "formatRows")) for (const k of ["heights", "hiddenRows"] as const) free.add(k);
   if (permits(p, "autoFilter")) for (const k of ["filter", "hiddenRows"] as const) free.add(k);
+  // Pictures hold whole files, so they are compared as objects only.
+  if (permits(p, "objects")) free.add("pictures");
+  else if (before.pictures !== after.pictures) return true;
   for (const k of new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof EditSheet>)
-    if (!free.has(k) && before[k] !== after[k] && JSON.stringify(before[k]) !== JSON.stringify(after[k])) return true;
+    if (k !== "pictures" && !free.has(k) && before[k] !== after[k] && JSON.stringify(before[k]) !== JSON.stringify(after[k])) return true;
   const looks = permits(p, "formatCells");
   const rows = Math.max(before.cells.length, after.cells.length, before.styles?.length ?? 0, after.styles?.length ?? 0);
   for (let r = 0; r < rows; r++) {
