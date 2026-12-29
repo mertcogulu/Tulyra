@@ -4088,3 +4088,13 @@ orientation, margins, grid lines, scale, headers and footers, print areas and re
 - XLS has one header and footer per sheet, so those for first or even pages are left out, which the page says.
 - The page records, their flags and their order were checked against LibreOffice's source, and the name record's layout
   against Apache POI's; the format's specification could not be read. Files were not opened in Excel or LibreOffice.
+
+## D-224 — Print size and repeated columns of sheets (2026-12-29)
+The scale, pages to fit on and repeated columns that D-221 to D-223 only kept in the file are now used when printing, and
+can be set: automatic, all columns on a page, one page, or a percent.
+
+- Automatic is as before: wide sheets shrink to half size at most, then their columns go over several pages. Files don't
+  tell it apart from 100%, so a file set to 100% prints this way too.
+- Fitting looks for the largest whole percent from 10 to 100 at which the lines take the pages asked for. The browser breaks
+  the rows itself, so a sheet with rows taller than set may still go over.
+- Rows or columns that would fill over a third of the page aren't repeated.

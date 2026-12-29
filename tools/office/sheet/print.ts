@@ -1,7 +1,8 @@
 /**
  * Lays sheets out for printing (unit-tested): HTML tables whose lengths are already scaled to the
  * paper, so the browser splits the rows into pages and repeats the frozen rows at the top of each.
- * A sheet wider than the paper is made smaller, down to MIN_SCALE; past that its columns are split
+ * A sheet is printed at the scale it sets, or to fit the pages it sets. Without either, one wider than
+ * the paper is made smaller, down to MIN_SCALE; past that its columns are split
  * over several tables, each starting a page.
  */
 import { iconSvg } from "./icons";
@@ -85,25 +86,47 @@ export function printArea(book: EditBook, sheet: number, textPx?: (row: number, 
   return rows && cols ? { top: 0, left: 0, bottom: rows - 1, right: cols - 1 } : null;
 }
 
-/** Splits columns of the given widths into pages: all on one when they fit at MIN_SCALE or more, else as many as fit each. */
-export function columnPages(widths: number[], room: number): { scale: number; pages: [number, number][] } {
-  const total = widths.reduce((a, b) => a + b, 0);
-  const scale = Math.min(1, room / total);
-  if (scale >= MIN_SCALE) return { scale, pages: [[0, widths.length - 1]] };
+/** Splits lines of the given sizes into pages at a scale; `lead` is what repeats on every page after the first. */
+function split(sizes: number[], scale: number, room: number, lead = 0): [number, number][] {
   const pages: [number, number][] = [];
   let from = 0;
   let sum = 0;
-  widths.forEach((w, i) => {
-    if (i > from && (sum + w) * MIN_SCALE > room) {
+  sizes.forEach((w, i) => {
+    if (i > from && (sum + w) * scale > room) {
       pages.push([from, i - 1]);
       from = i;
-      sum = 0;
+      sum = lead;
     }
     sum += w;
   });
-  pages.push([from, widths.length - 1]);
-  return { scale: MIN_SCALE, pages };
+  pages.push([from, sizes.length - 1]);
+  return pages;
 }
+
+/** Splits columns of the given widths into pages: at a set scale, or all on one when they fit at MIN_SCALE or more, else as many as fit each. */
+export function columnPages(widths: number[], room: number, set?: number, lead = 0): { scale: number; pages: [number, number][] } {
+  const total = widths.reduce((a, b) => a + b, 0);
+  const scale = set ?? Math.max(MIN_SCALE, Math.min(1, room / total));
+  // Whole when it fits, however the sizes round.
+  if (total * scale <= room * 1.000001) return { scale, pages: [[0, widths.length - 1]] };
+  return { scale, pages: split(widths, scale, room, lead) };
+}
+
+/** The largest scale, from 10% to 100%, at which lines take at most so many pages across and down (0: any number). */
+export function fitScale(across: { sizes: number[]; room: number; lead: number; pages: number }, down: { sizes: number[]; room: number; lead: number; pages: number }): number {
+  const fits = (scale: number) => [across, down].every((d) => !d.pages || split(d.sizes, scale, d.room, repeats(d.lead, scale, d.room) ? d.lead : 0).length <= d.pages);
+  let [low, high] = [10, 100];
+  // In whole percents, as spreadsheets have it.
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (fits(mid / 100)) low = mid;
+    else high = mid - 1;
+  }
+  return low / 100;
+}
+
+/** Lines are repeated on each page unless they would fill much of it. */
+const repeats = (size: number, scale: number, room: number) => size * scale <= room / 3;
 
 const OPPOSITE: Record<Edge, [Edge, number, number]> = {
   borderTop: ["borderBottom", -1, 0],
@@ -131,12 +154,25 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
   const last = titles.at(-1) ?? -1;
   const own = list(range.top, range.bottom, hiddenRows).filter((r) => r > last);
   const rows = [...titles, ...own];
-  const cols = list(range.left, range.right, hiddenCols);
+  // Columns a file repeats, likewise.
+  const side = s.page?.titleCols && s.page.titleCols[0] <= range.left ? list(s.page.titleCols[0], Math.min(s.page.titleCols[1], s.page.titleCols[0] + 100), hiddenCols) : [];
+  const lastSide = side.at(-1) ?? -1;
+  const ownCols = list(range.left, range.right, hiddenCols).filter((c) => c > lastSide);
+  const cols = [...side, ...ownCols];
   if (!rows.length || !cols.length) return [];
   const colPx = (c: number) => (s.widths?.[c] ? Math.max(4, widthToPx(s.widths[c]!)) : COL_W);
   const rowPx = (r: number) => (s.heights?.[r] ? Math.max(4, heightToPx(s.heights[r]!)) : ROW_H);
   const room = Math.floor((textWidth(o.page) * 96) / 72) - 2;
-  const { scale, pages } = columnPages(cols.map(colPx), room);
+  const pageH = ((o.page.height - o.page.top - o.page.bottom) * 96) / 72;
+  // Frozen rows repeat on every page when the sheet names none.
+  const frozen = titles.length ? titles : rows.filter((r) => r < (s.freeze?.rows ?? 0));
+  const [headH, sideW] = [frozen.reduce((h, r) => h + rowPx(r), 0), side.reduce((w, c) => w + colPx(c), 0)];
+  const fit = s.page?.fit;
+  const set =
+    fit && (fit.wide || fit.tall)
+      ? fitScale({ sizes: cols.map(colPx), room, lead: sideW, pages: fit.wide }, { sizes: rows.map(rowPx), room: pageH - 2, lead: headH, pages: fit.tall })
+      : s.page?.scale && s.page.scale / 100;
+  const { scale, pages } = columnPages(cols.map(colPx), room, set, repeats(sideW, set ?? MIN_SCALE, room) ? sideW : 0);
   const px = (n: number) => `${Math.round(n * scale * 100) / 100}px`;
   const mergeOf = mergeIndex(s.merges);
   const cond = new Conditional(book, calc, sheet);
@@ -172,10 +208,7 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
     return `${CSS_EDGE[edge]}:${width}px ${css} #${v.color ?? "000000"};`;
   };
 
-  // Frozen rows repeat on every page, unless they would fill much of it.
-  const frozen = titles.length ? titles : rows.filter((r) => r < (s.freeze?.rows ?? 0));
-  const pageH = ((o.page.height - o.page.top - o.page.bottom) * 96) / 72;
-  const head = frozen.length < rows.length && frozen.reduce((h, r) => h + rowPx(r) * scale, 0) <= pageH / 3 ? frozen.length : 0;
+  const head = frozen.length < rows.length && repeats(headH, scale, pageH) ? frozen.length : 0;
 
   const cell = (r: number, c: number, part: number[], inRows: number[]): string => {
     const m = mergeOf(r, c);
@@ -252,7 +285,7 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
   };
 
   return pages.map(([a, z]) => {
-    const part = cols.slice(a, z + 1);
+    const part = a > 0 && repeats(sideW, scale, room) ? [...side.filter((c) => c < cols[a]!), ...cols.slice(a, z + 1)] : cols.slice(a, z + 1);
     const width = part.reduce((w, c) => w + colPx(c), 0);
     const lines = (list: number[]) => list.map((r) => `<tr style="height:${px(rowPx(r))}">${part.map((c) => cell(r, c, part, list)).join("")}</tr>`).join("");
     return (

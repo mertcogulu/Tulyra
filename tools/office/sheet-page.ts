@@ -121,6 +121,15 @@ export function shiftSheetPage(p: SheetPage | undefined, axis: "row" | "col", at
   return tidySheetPage(next);
 }
 
+/** Columns typed as "A:B" or "C"; null for none, undefined when they can't be read. */
+export function parseCols(text: string): [number, number] | null | undefined {
+  if (!text.trim()) return null;
+  const m = /^\s*\$?([A-Za-z]{1,3})\s*(?:[:–-]\s*\$?([A-Za-z]{1,3})\s*)?$/.exec(text);
+  const number = (s: string) => [...s.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  const cols = m && [number(m[1]!), number(m[2] ?? m[1]!)];
+  return cols && Math.max(...cols) < MAX_COLS ? [Math.min(...cols), Math.max(...cols)] : undefined;
+}
+
 /** Rows typed as "1:2" or "3"; null for none, undefined when it can't be read. */
 export function parseRows(text: string): [number, number] | null | undefined {
   if (!text.trim()) return null;
