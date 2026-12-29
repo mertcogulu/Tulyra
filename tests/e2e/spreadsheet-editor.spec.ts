@@ -319,6 +319,7 @@ test.describe("Spreadsheet editor", () => {
     expect(await width("C1")).toBe(70);
 
     // Dragging the edge of a column's letter, then undo.
+    await page.getByTestId("sheet-resize-A").scrollIntoViewIfNeeded();
     const handle = (await page.getByTestId("sheet-resize-A").boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
