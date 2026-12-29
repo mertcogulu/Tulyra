@@ -83,7 +83,7 @@ import { DEFAULT_PAGE, mm, PAPERS, withMargins, withPaper, type PaperName } from
 import { findMatches, replaceIn, stepMatch } from "./find";
 import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
-import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
+import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -1226,7 +1226,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true }).sheets;
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
-            sheets = readOds(bytes, { widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true }).sheets;
+            sheets = readOds(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true }).sheets;
           }
           next = bookFromSheets(sheets);
         } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes).sheets);
@@ -1276,8 +1276,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if (saveFormat === "xlsx") {
       const { sheets, cell } = xlsxSheets(book, calc);
       data = writeXlsx(sheets, { numbers: true, dates: true, booleans: true, header: false, cell });
-    } else if (saveFormat === "ods") data = writeOds(valueSheets(book, calc), { types: true, header: false });
-    else if (saveFormat === "xls") data = writeXls(valueSheets(book, calc), { types: true, header: false });
+    } else if (saveFormat === "ods") {
+      const { sheets, formula } = odsSheets(book, calc);
+      data = writeOds(sheets, { types: true, header: false, formula });
+    } else if (saveFormat === "xls") data = writeXls(valueSheets(book, calc), { types: true, header: false });
     else data = "\ufeff" + writeCsv(valueSheets(book, calc)[sheet]!.rows, { delimiter: ",", lineEnding: "\r\n" });
     const blob = typeof data === "string" ? new Blob([data], { type: `${MIME.csv};charset=utf-8` }) : new Blob([data as Uint8Array<ArrayBuffer>], { type: MIME[saveFormat] });
     const url = URL.createObjectURL(blob);

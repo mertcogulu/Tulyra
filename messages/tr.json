@@ -22709,7 +22709,7 @@
       "name": "Hesap tablosu düzenleyici",
       "short": "Tarayıcınızda formüllerle hesap tablosu düzenleyin: XLSX, XLS, ODS veya CSV açın ya da boş başlayın.",
       "metaTitle": "Hesap tablosu düzenleyici — Excel, ODS ve CSV dosyalarını formüllerle çevrimiçi düzenleyin, ücretsiz ve gizli",
-      "metaDescription": "Hesap tablolarını tarayıcınızda düzenleyin: değerler ve SUM (TOPLA), IF (EĞER), VLOOKUP (DÜŞEYARA) gibi formüller yazın, birden çok sayfayla çalışın, sonra formüllerle XLSX, ODS, XLS veya CSV olarak kaydedin. Yükleme yok, kayıt yok.",
+      "metaDescription": "Hesap tablolarını tarayıcınızda düzenleyin: değerler ve SUM (TOPLA), IF (EĞER), VLOOKUP (DÜŞEYARA) gibi formüller yazın, birden çok sayfayla çalışın, sonra formülleriyle XLSX veya ODS ya da XLS ve CSV olarak kaydedin. Yükleme yok, kayıt yok.",
       "keywords": [
         "hesap tablosu düzenleyici",
         "xlsx çevrimiçi düzenleme",
@@ -22733,7 +22733,7 @@
         },
         {
           "q": "Kaydederken ne korunur?",
-          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS değerleri ve biçimlendirmeyi, XLS değerleri, CSV ise bulunduğunuz sayfanın değerlerini saklar."
+          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri, CSV ise bulunduğunuz sayfanın değerlerini saklar."
         },
         {
           "q": "Satırları sıralayabilir miyim?",
@@ -22753,7 +22753,7 @@
         },
         {
           "q": "Dosya düzenleyicinin bilmediği bir işlev kullanıyorsa?",
-          "a": "Hücre formülünü korur ve dosyanın kaydedildiği değeri gösterir; durum satırı işlevin adını söyler. Formül değiştirilmeden kaydedilir, böylece Excel onu yeniden hesaplar. XLSX dosyasında tanımlanmış adların yerine gösterdikleri hücreler yazılır. Düzenleyicinin okuyamadığı formüller (örneğin bir Excel tablosuna veya başka bir dosyaya ait olanlar) ve birden çok hücreyi dolduran dizi formülleri son değerleriyle kaydedilir."
+          "a": "Hücre formülünü korur ve dosyanın kaydedildiği değeri gösterir; durum satırı işlevin adını söyler. Formül değiştirilmeden kaydedilir, böylece Excel onu yeniden hesaplar. XLSX veya ODS dosyasında tanımlanmış adların yerine gösterdikleri hücreler yazılır. Düzenleyicinin okuyamadığı formüller (örneğin bir Excel tablosuna veya başka bir dosyaya ait olanlar) ve birden çok hücreyi dolduran dizi formülleri son değerleriyle kaydedilir."
         },
         {
           "q": "Sayfayı kapatırsam çalışmam kaydedilir mi?",

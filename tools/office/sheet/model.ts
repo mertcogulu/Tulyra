@@ -9,6 +9,7 @@ import { roundHeight } from "../row-height";
 import { growToMerges, overlaps, shiftMerges, type MergedRange } from "../merges";
 import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell, type Freeze, tidyFreeze, tidyHidden } from "../xlsx";
 import { fileFormula, typedFormula } from "./functions";
+import { toOdf } from "./odf-formula";
 import { displayValue, err, evaluate, isError, moveReferences, needsArray, numberText, parseFormula, renameSheetReferences, shiftFormula, unknownFunctions, usesNames, type EvalContext, type Node, type Scalar, MAX_COLS, MAX_ROWS } from "./formula";
 
 export interface EditSheet {
@@ -394,8 +395,10 @@ export class Calculator {
   ) {
     this.names = new Map(book.sheets.map((s, i) => [s.name.toLowerCase(), i]));
     this.extents = book.sheets.map((s) => ({ rows: s.cells.length, cols: s.cells.reduce((w, r) => Math.max(w, r.length), 0) }));
+    const budget = { left: 1_000_000_000 };
     this.ctxs = book.sheets.map((s) => ({
       sheet: s.name,
+      budget,
       now,
       extent: (name) => {
         const i = this.names.get(name.toLowerCase());
@@ -518,13 +521,16 @@ function trimmed(cells: string[][]): string[][] {
   });
 }
 
+/** Functions only one program's files have: their formulas are saved as values in the other format. */
+const foreign = (note: CellNote, names: RegExp) => note !== null && typeof note === "object" && note.unknown.some((x) => names.test(x));
+
 /** Sheets for the XLSX writer, with the cell override that stores formulas with their values and forced text as text. */
 export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; cell: (sheet: number, row: number, col: number) => XlsxCell | null } {
   const sheets = book.sheets.map(
     (s, si): Sheet => ({
       name: s.name,
       // Formulas the editor can't read would break the file: it gets their values.
-      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && calc.note(si, r, c) === "kept" ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
+      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
     }),
   );
   const cell = (si: number, r: number, c: number): XlsxCell | null => {
@@ -543,7 +549,20 @@ export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[];
   return { sheets, cell };
 }
 
-/** Sheets of shown values, for formats saved without formulas (ODS, XLS, CSV). */
+/** Sheets of shown values for the ODS writer, with the formulas behind them. */
+export function odsSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; formula: (sheet: number, row: number, col: number) => { formula: string; array?: boolean } | null } {
+  const formula = (si: number, r: number, c: number) => {
+    const raw = book.sheets[si]?.cells[r]?.[c] ?? "";
+    if (!isFormula(raw)) return null;
+    const note = calc.note(si, r, c);
+    const node = parsed(raw);
+    if (!node || note === "kept" || foreign(note, /^_XL/i)) return null;
+    return { formula: toOdf(raw), ...(needsArray(node) ? { array: true } : {}) };
+  };
+  return { sheets: valueSheets(book, calc), formula };
+}
+
+/** Sheets of shown values, for formats saved without formulas (XLS, CSV). */
 export function valueSheets(book: EditBook, calc: Calculator): Sheet[] {
   return book.sheets.map((s, si) => ({
     name: s.name,

@@ -5,6 +5,8 @@
  * "14:30:00", booleans as TRUE/FALSE and text as is. Formulas are read as
  * their last calculated values. Own code.
  */
+import { inlineNames } from "./sheet/names";
+import { fromOdf, odfNameText } from "./sheet/odf-formula";
 import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
@@ -100,6 +102,7 @@ function cellValue(cell: XNode): string {
   }
 }
 
+/** `formulas`: also return each cell's formula, as it is typed (Sheet.formulas). */
 /** `widths`: also return the sheets' column widths (Sheet.widths); `heights`: their row heights (Sheet.heights). */
 /** A cell style's look from its OpenDocument properties, over what its parent style gave. */
 /** The OpenDocument attribute of each edge's border. */
@@ -160,7 +163,7 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
   return out;
 }
 
-export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean } = {}): XlsxBook {
+export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean } = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
     entries = listZip(data, { maxEntries: 50_000 }).entries;
@@ -268,8 +271,24 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       if (kept) rowHeights.set(st.attrs["style:name"] ?? "", kept);
     }
   }
+  // With o.formulas: defined names by the number of their sheet, for the whole workbook without one.
+  const names = new Map<string, string>();
+  const addNames = (parent: XNode, scope: string) => {
+    const list = o.formulas ? elements(parent).find((x) => x.name === "table:named-expressions") : undefined;
+    for (const x of list ? elements(list) : []) {
+      const a = x.attrs;
+      const text = odfNameText(a["table:cell-range-address"], a["table:expression"], a["table:base-cell-address"]);
+      if (a["table:name"] && text) names.set(`${scope}|${a["table:name"].toLowerCase()}`, text);
+    }
+  };
+  addNames(book, "");
+  elements(book)
+    .filter((x) => x.name === "table:table")
+    .forEach((t, i) => addNames(t, String(i)));
+  const inline = inlineNames(names);
   for (const table of elements(book)) {
     if (table.name !== "table:table") continue;
+    const formulas: { row: number; col: number; formula: string }[] = [];
     const rows: string[][] = [];
     // With o.heights: rows with a height, as [first row, count, height].
     const heightRuns: [number, number, number][] = [];
@@ -311,9 +330,13 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
           const m = across > 1 || down > 1 ? ordered(at, col, at + down - 1, col + across - 1) : null;
           if (m) mergeList.push(m);
         }
+        // An array formula for several cells can't be kept in one: they keep their values.
+        const several = Number(c.attrs["table:number-matrix-columns-spanned"] ?? "1") > 1 || Number(c.attrs["table:number-matrix-rows-spanned"] ?? "1") > 1;
+        const formula = o.formulas && c.name === "table:table-cell" && !several && col < 16_384 ? c.attrs["table:formula"] : undefined;
+        if (formula) formulas.push({ row: at, col, formula: fromOdf(formula) });
         col += repeat;
         const v = c.name === "table:covered-table-cell" ? "" : cellValue(c);
-        if (v === "") {
+        if (v === "" && !formula) {
           emptyCells += repeat;
           continue;
         }
@@ -344,6 +367,11 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     const width = rows.reduce((w, r) => Math.max(w, r.length), 0);
     for (const r of rows) while (r.length < width) r.push("");
     const sheet: Sheet = { name: table.attrs["table:name"] ?? `Sheet${sheets.length + 1}`, rows };
+    if (o.formulas) {
+      const grid = rows.map((row) => row.map(() => ""));
+      for (const f of formulas) if (grid[f.row]) grid[f.row]![f.col] = inline ? inline(f.formula, sheets.length, f.row, f.col) : f.formula;
+      sheet.formulas = grid;
+    }
     const freeze = frozen.get(sheet.name);
     if (freeze) sheet.freeze = freeze;
     if (o.merges) {
@@ -450,6 +478,8 @@ export interface WriteOdsOptions {
   types: boolean;
   /** Bold first row (always text). */
   header: boolean;
+  /** The formula of a cell whose value the sheet holds, as the file writes it (toOdf), and whether it is an array formula. */
+  formula?: (sheet: number, row: number, col: number) => { formula: string; array?: boolean } | null;
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -574,7 +604,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
 
   const frozenTables: [string, Freeze][] = [];
   const tables = sheets
-    .map((sheet) => {
+    .map((sheet, sheetIndex) => {
       const width = sheet.rows.reduce((w, r) => Math.max(w, r.length), 0);
       // A width the sheet sets is kept; other columns are fitted to their text.
       const set = sheet.widths ?? [];
@@ -594,7 +624,8 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         const rowStyles = styleRows[r] ?? [];
         const merges = inRow(r);
         let last = row.length;
-        while (last > 0 && row[last - 1] === "") last--;
+        const formulaAt = (c: number) => (o.formula && c < row.length ? o.formula(sheetIndex, r, c) : null);
+        while (last > 0 && row[last - 1] === "" && !formulaAt(last - 1)) last--;
         last = merges.reduce((end, m) => Math.max(end, m.right + 1), Math.max(last, rowStyles.length));
         let cells = "";
         let empty = 0;
@@ -615,14 +646,16 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
           const v = row[c] ?? "";
           const look = rowStyles[c];
           const span = m ? ` table:number-columns-spanned="${m.right - m.left + 1}" table:number-rows-spanned="${m.bottom - m.top + 1}"` : "";
-          if (v === "" && !look && !span) {
+          const f = formulaAt(c);
+          if (v === "" && !look && !span && !f) {
             if (covered) flush();
             empty++;
             continue;
           }
           flush();
           const xml = cellXml(v, o.header && r === 0, look);
-          cells += span ? xml.replace(/^<table:table-cell/, `<table:table-cell${span}`) : xml;
+          const formula = f ? ` table:formula="${esc(f.formula)}"${f.array ? ' table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"' : ""}${v === "" ? ' office:value-type="string"' : ""}` : "";
+          cells += span || formula ? xml.replace("<table:table-cell", () => `<table:table-cell${span}${formula}`) : xml;
         }
         flush();
         const tall = (heights[r] ? ` table:style-name="${rowStyle(heightToLength(heights[r]!))}"` : "") + (hiddenRows.has(r) ? ' table:visibility="collapse"' : "");

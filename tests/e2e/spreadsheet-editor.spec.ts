@@ -209,7 +209,7 @@ test.describe("Spreadsheet editor", () => {
     await page.getByTestId("sheet-format").selectOption("ods");
     const { path, name } = await downloadResult(page, "hesap-tablosu.ods");
     expect(name).toBe("hesap-tablosu.ods");
-    const ods = readOds(new Uint8Array(readFileSync(path)));
+    const ods = readOds(new Uint8Array(readFileSync(path)), { formulas: true });
     expect(ods.sheets.map((s) => s.name)).toEqual(["Sat\u0131\u015flar", "Sayfa2"]);
     expect(ods.sheets[0]!.rows).toEqual([
       ["\u00dcr\u00fcn", "Adet", ""],
@@ -217,6 +217,14 @@ test.describe("Spreadsheet editor", () => {
       ["Kahve", "4", "40"],
     ]);
     expect(ods.sheets[1]!.rows).toEqual([["7"], ["#ERROR!"]]);
+    expect(ods.sheets.map((s) => s.formulas)).toEqual([[["", "", ""], ["", "", "=B2*10"], ["", "", "=B3*10"]], [["=SUM('Sat\u0131\u015flar'!B2:B3)"], [""]]]);
+    // Opened again, the formulas still work.
+    await page.getByTestId("file-input").setInputFiles(path);
+    await expect(page.getByTestId("sheet-tab-1")).toHaveText("Sayfa2");
+    await clickCell(page, "B2");
+    await page.keyboard.type("5");
+    await page.keyboard.press("Enter");
+    await expect(cell(page, "C2")).toHaveText("50");
   });
 
   test("sorts the rows around a cell by a column, keeping the header and row formulas, and undoes it", async ({ page }) => {
