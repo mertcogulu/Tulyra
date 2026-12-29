@@ -119,6 +119,7 @@ import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, PrintTooLarge, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, MAX_SORT_KEYS, removeRows, sortRange, type Range, type SortKey } from "./sort";
 import { firstShown } from "../tabs";
+import { rotatedBox, tidyRotation, type Rotation } from "../rotation";
 import { groupsByLine, isClosed, MAX_LEVEL, type LineGroup } from "../outline";
 import { xlsSave, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, groupLines, showLevels, sheetSize, valueSheets, xlsxSheets } from "./model";
 
@@ -271,6 +272,9 @@ const textWidth = (text: string, st: CellStyle | undefined) => {
   }
   return w;
 };
+/** The room a cell's rotated text takes. */
+const rotatedIn = (text: string, st: CellStyle) =>
+  rotatedBox(text, Math.ceil(Math.max(...text.split("\n").map((l) => textWidth(l, st)))), wrapLine(textPx(st)), textPx(st), st.rotate!);
 /** Rows looked at when a column is fitted to its text. */
 const FIT_ROWS = 20_000;
 const HEAD_W = 56;
@@ -746,6 +750,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const on = !activeStyle?.wrap;
     formatAndGrow((st) => ({ ...st, wrap: on ? true : undefined }));
   };
+  /** Rotates the selection's text (0: level), rows growing to hold it. */
+  const rotateCells = (value: string) => {
+    const rotate: Rotation | undefined = tidyRotation(value === "stacked" ? value : Number(value));
+    formatAndGrow((st) => ({ ...st, rotate }));
+  };
   /** Formats the selection, then grows its rows to fit their text (none shrinks), in one step of undo. */
   const formatAndGrow = (f: (s: CellStyle | undefined) => CellStyle | undefined) => {
     commit();
@@ -1029,7 +1038,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       const m = mergeOf(r, c);
       if (!cells[r]?.[c] || (m && m.left !== m.right)) continue;
       measure.font = cellFont(styles?.[r]?.[c], family);
-      for (const line of shownText(r, c).split("\n")) widest = Math.max(widest, measure.measureText(line).width + indentPx(styles?.[r]?.[c]));
+      const turned = styles?.[r]?.[c];
+      if (turned?.rotate) widest = Math.max(widest, rotatedIn(shownText(r, c), turned).width);
+      else for (const line of shownText(r, c).split("\n")) widest = Math.max(widest, measure.measureText(line).width + indentPx(styles?.[r]?.[c]));
     }
     // The cell's padding on both sides, and a little room.
     return widest ? pxToWidth(Math.ceil(widest) + 16) : 0;
@@ -1078,9 +1089,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const line = cells[r] ?? [];
     for (let c = 0; c < line.length; c++) {
       const st = styles?.[r]?.[c];
-      if (!st || !(st.wrap || st.size) || !line[c] || mergeOf(r, c)) continue;
+      if (!st || !(st.wrap || st.size || st.rotate) || !line[c] || mergeOf(r, c)) continue;
       const size = textPx(st);
-      if (st.wrap) {
+      if (st.rotate) px = Math.max(px, rotatedIn(shownText(r, c), st).height + 2 * WRAP_PAD);
+      else if (st.wrap) {
         ctx.font = cellFont(st, family);
         const lines = wrappedLines(shownText(r, c), colW(c) - 12 - indentPx(st), (s) => ctx.measureText(s).width);
         px = Math.max(px, lines * wrapLine(size) + 2 * WRAP_PAD);
@@ -2016,7 +2028,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const lineH = Math.min(lineFor(px), height);
     const room = height - lineH;
     const above = look?.valign === "top" ? 0 : look?.valign === "middle" ? Math.floor(room / 2) : room;
-    const wrapped = !!look?.wrap && !inCell;
+    const turned = look?.rotate && text && !inCell ? rotatedIn(text, look) : null;
+    const wrapped = !!look?.wrap && !inCell && !turned;
     const spill = spillOf(r, c);
     const icon = cond.at(r, c)?.icon;
     return (
@@ -2032,7 +2045,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         data-cell={cellName(r, c)}
         title={[look?.note, look?.link && format(ui.linkHint!, { link: look.link })].filter(Boolean).join("\n\n") || undefined}
         data-link={look?.link}
-        className={`${look?.link && !look.color && !tone && !codeColor ? "text-accent-text " : ""}absolute top-0 px-1.5 text-sm ${wrapped ? "flex flex-col overflow-hidden break-words whitespace-pre-wrap" : `whitespace-pre ${inCell ? "z-10 overflow-visible" : "truncate"}`} ${align} ${tone} ${look?.bold ? "font-bold" : ""} ${look?.italic ? "italic" : ""}`}
+        className={`${look?.link && !look.color && !tone && !codeColor ? "text-accent-text " : ""}absolute top-0 px-1.5 text-sm ${turned ? "flex overflow-hidden" : wrapped ? "flex flex-col overflow-hidden break-words whitespace-pre-wrap" : `whitespace-pre ${inCell ? "z-10 overflow-visible" : "truncate"}`} ${align} ${tone} ${look?.bold ? "font-bold" : ""} ${look?.italic ? "italic" : ""}`}
         style={{
           left: spill ? spill.boxL : lefts[c],
           // A merged cell spans its range, and text spilling over its neighbours goes over them.
@@ -2041,7 +2054,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           height,
           paddingRight: live && isActive && !editingHere && offered?.length ? 26 : look?.align === "right" && look.indent && !inCell ? 6 + indentPx(look) : undefined,
           paddingLeft: icon && align === "text-left" && !inCell ? ICON + 8 + indentPx(look) : look?.align === "left" && look.indent && !inCell ? 6 + indentPx(look) : undefined,
-          ...(wrapped
+          ...(turned
+            ? { paddingBlock: Math.min(WRAP_PAD, Math.max(0, (height - turned.height) / 2)), justifyContent: align === "text-right" ? "flex-end" : align === "text-center" ? "center" : "flex-start", alignItems: look?.valign === "top" ? "flex-start" : look?.valign === "middle" ? "center" : "flex-end" }
+            : wrapped
             ? { paddingBlock: WRAP_PAD, lineHeight: `${wrapLine(px)}px`, justifyContent: look?.valign === "top" ? "flex-start" : look?.valign === "middle" ? "center" : "flex-end" }
             : { paddingTop: above || undefined, lineHeight: `${lineH}px` }),
           fontSize: look?.size ? px : undefined,
@@ -2064,6 +2079,15 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             autoComplete="off"
             data-testid="sheet-cell-input"
           />
+        ) : turned ? (
+          <span className="relative shrink-0" style={{ width: turned.width, height: turned.height }}>
+            <span
+              className="absolute text-center whitespace-pre"
+              style={{ left: (turned.width - turned.w) / 2, top: (turned.height - turned.h) / 2, width: turned.w, height: turned.h, lineHeight: `${wrapLine(px)}px`, ...(look!.rotate === "stacked" ? { textAlign: "left", writingMode: "vertical-lr", textOrientation: "upright" } : { transform: `rotate(${-Number(look!.rotate)}deg)` }) }}
+            >
+              {text}
+            </span>
+          </span>
         ) : (
           text
         )}
@@ -2087,7 +2111,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     let out: Spill | null = null;
     const look = lookOf(r, c);
     const edited = (k: number) => !!editingCell && editingCell.row === r && editingCell.col === k;
-    if ((cells[r]?.[c] ?? "") !== "" && !look?.wrap && !mergeOf(r, c) && !edited(c) && colW(c) > 0 && rowH(r) > 0 && typeof calc.value(sheet, r, c) === "string") {
+    if ((cells[r]?.[c] ?? "") !== "" && !look?.wrap && !look?.rotate && !mergeOf(r, c) && !edited(c) && colW(c) > 0 && rowH(r) > 0 && typeof calc.value(sheet, r, c) === "string") {
       const need = textWidth(calc.display(sheet, r, c), look) + 12 + indentPx(look);
       const own = colW(c);
       if (need > own) {
@@ -2626,6 +2650,15 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           >
             <WrapText size={16} aria-hidden="true" />
           </button>
+          <select className="input min-h-9 w-auto max-w-[10rem] py-1 text-sm" aria-label={ui.rotate} title={ui.rotate} value={String(activeStyle?.rotate ?? 0)} onChange={(e) => rotateCells(e.target.value)} data-testid="sheet-rotate">
+            <option value="0">{ui.rotateNone}</option>
+            {[...new Set([45, 90, -45, -90, ...(typeof activeStyle?.rotate === "number" ? [activeStyle.rotate] : [])])].map((n) => (
+              <option key={n} value={n}>
+                {format(n > 0 ? ui.rotateUp! : ui.rotateDown!, { n: Math.abs(n) })}
+              </option>
+            ))}
+            <option value="stacked">{ui.rotateStacked}</option>
+          </select>
           <button
             type="button"
             className={`btn min-h-9 min-w-9 px-2 ${selectionMerged ? "bg-accent-soft text-accent-text" : "btn-ghost"}`}

@@ -6,6 +6,7 @@
  * their last calculated values. Own code.
  */
 import { odfPages, pageLayoutXml, printRangesXml, readOdfPage, runningXml } from "./odf-page";
+import { fromOdfAngle } from "./rotation";
 import { groupedLines, tidyOutline, type Outline } from "./outline";
 import type { SheetPage } from "./sheet-page";
 import { firstShown, tidyStates } from "./tabs";
@@ -163,6 +164,8 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
         if (line !== undefined) out[e] = line ?? undefined;
       }
       if (a["fo:wrap-option"]) out.wrap = a["fo:wrap-option"] === "wrap" || undefined;
+      if (a["style:rotation-angle"]) out.rotate = fromOdfAngle(a["style:rotation-angle"]);
+      if (a["style:direction"]) out.rotate = a["style:direction"] === "ttb" ? "stacked" : out.rotate === "stacked" ? undefined : out.rotate;
       const va = a["style:vertical-align"];
       if (va) out.valign = va === "top" ? "top" : va === "middle" ? "middle" : undefined;
     } else if (p.name === "style:paragraph-properties") {
@@ -659,6 +662,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       borders +
       (look.align ? ' style:text-align-source="fix" style:repeat-content="false"' : "") +
       (look.wrap ? ' fo:wrap-option="wrap"' : "") +
+      (look.rotate === "stacked" ? ' style:direction="ttb"' : look.rotate ? ` style:rotation-angle="${(look.rotate + 360) % 360}" style:rotation-align="none"` : "") +
       (look.valign ? ` style:vertical-align="${look.valign}"` : "");
     return (
       `<style:style style:name="${name}" style:family="table-cell" style:parent-style-name="Default"${data ? ` style:data-style-name="${data}"` : ""}>` +

@@ -6,6 +6,7 @@
  * optional bold, frozen header row and fitted column widths. Own code;
  * fflate builds the ZIP package.
  */
+import { fromExcelRotation, toExcelRotation } from "./rotation";
 import { closedAt, tidyOutline, type Outline } from "./outline";
 import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
@@ -412,7 +413,7 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
         const id = Number(xf.attrs.numFmtId ?? 0);
         const own = custom.get(id) ?? (dateStyle[i] ? BUILTIN_DATE_FORMATS[id] : BUILTIN_FORMATS[id]);
         const code = own && own !== "@" && !(dateStyle[i] && isPlainDateCode(own)) ? own : undefined;
-        xfStyle.push(tidyStyle({ ...fonts[Number(xf.attrs.fontId ?? 0)], ...borders[Number(xf.attrs.borderId ?? 0)], fill: fills[Number(xf.attrs.fillId ?? 0)] ?? undefined, align, indent, valign, wrap, numFmt: code && code !== "@" ? code : undefined }));
+        xfStyle.push(tidyStyle({ ...fonts[Number(xf.attrs.fontId ?? 0)], ...borders[Number(xf.attrs.borderId ?? 0)], fill: fills[Number(xf.attrs.fillId ?? 0)] ?? undefined, align, indent, valign, wrap, rotate: fromExcelRotation(Number(al?.textRotation) || 0), numFmt: code && code !== "@" ? code : undefined }));
       });
     }
   }
@@ -836,7 +837,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     const i = 5 + xfXml.length;
     xfIndex.set(key, i);
     const apply = `${numFmt ? ' applyNumberFormat="1"' : ""}${font ? ' applyFont="1"' : ""}${fill ? ' applyFill="1"' : ""}${border ? ' applyBorder="1"' : ""}`;
-    const alignment = `${st.align ? ` horizontal="${st.align}"` : ""}${st.indent ? ` indent="${st.indent}"` : ""}${st.valign ? ` vertical="${st.valign === "middle" ? "center" : "top"}"` : ""}${st.wrap ? ' wrapText="1"' : ""}`;
+    const alignment = `${st.align ? ` horizontal="${st.align}"` : ""}${st.indent ? ` indent="${st.indent}"` : ""}${st.valign ? ` vertical="${st.valign === "middle" ? "center" : "top"}"` : ""}${st.rotate ? ` textRotation="${toExcelRotation(st.rotate)}"` : ""}${st.wrap ? ' wrapText="1"' : ""}`;
     xfXml.push(`<xf numFmtId="${numFmt}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0"${apply}${alignment ? ` applyAlignment="1"><alignment${alignment}/></xf>` : "/>"}`);
     return i;
   };

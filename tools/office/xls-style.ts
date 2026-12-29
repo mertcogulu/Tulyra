@@ -2,6 +2,7 @@
  * Formatting in Excel 97–2003 files (BIFF8): fonts, colours, fills, borders and alignment of cell
  * formats, links and the text of notes. Own code, from the published format (MS-XLS).
  */
+import { fromExcelRotation } from "./rotation";
 import { BORDER_STYLES, borderValue } from "./cell-border";
 import { INDEXED_COLORS, tidyLink, tidyStyle, type CellStyle } from "./cell-style";
 import { tidyFont } from "./text-font";
@@ -55,6 +56,7 @@ export function xlsLooks(fonts: Uint8Array[], xfs: Uint8Array[], palette: string
       ...looks[font > 4 ? font - 1 : font],
       align: across === 1 ? "left" : across === 3 ? "right" : across === 2 || across === 6 ? "center" : undefined,
       indent: x[8]! & 15,
+      rotate: fromExcelRotation(x[7]!),
       valign: down === 0 ? "top" : down === 1 ? "middle" : undefined,
       wrap: (x[6]! & 8) !== 0 || undefined,
       fill: b >>> 26 === 1 ? color(c & 0x7f) : undefined,

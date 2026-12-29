@@ -1299,6 +1299,30 @@ test.describe("Spreadsheet editor", () => {
     expect(await copy.locator("td div").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   });
 
+  test("rotates text, shows it upright and saves it", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const file = writeXlsx([{ name: "S", rows: [["A rotated heading", "b", "c"]], styles: [[{ rotate: 30 }]] }], { numbers: true, header: false });
+    await page.getByTestId("file-input").setInputFiles({ name: "turn.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(file) });
+    const direction = page.getByTestId("sheet-rotate");
+    await expect(direction).toHaveValue("30");
+    const box = async () => (await page.locator('[data-cell="A1"] span span').boundingBox())!;
+    await direction.selectOption("90");
+    await expect(page.locator('[data-cell="A1"]')).toHaveText("A rotated heading");
+    const upright = await box();
+    expect(upright.height).toBeGreaterThan(upright.width * 3);
+    // The row holds all of it.
+    expect((await page.locator('[data-cell="A1"]').boundingBox())!.height).toBeGreaterThanOrEqual(upright.height);
+    await clickCell(page, "B1");
+    await direction.selectOption("stacked");
+    await clickCell(page, "C1");
+    await direction.selectOption("-45");
+    const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "turn.xlsx")).path)), { styles: true, heights: true }).sheets[0]!;
+    expect(saved.styles).toEqual([[{ rotate: 90 }, { rotate: "stacked" }, { rotate: -45 }]]);
+    expect(saved.heights![0]).toBeGreaterThan(60);
+    await direction.selectOption("0");
+    await expect(page.locator('[data-cell="C1"] span')).toHaveCount(0);
+  });
+
   test("groups rows and columns, closes them and saves them", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const rows = [["Head", "x", "y"], ["a", "1", "2"], ["b", "3", "4"], ["Sum", "4", "6"]];

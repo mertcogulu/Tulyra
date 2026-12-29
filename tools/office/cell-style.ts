@@ -1,11 +1,12 @@
 /**
  * Cell formatting kept by the spreadsheet readers, writers and editor (unit-tested): text size and
- * font, bold, italic, underline, strikethrough, text colour, fill, horizontal and vertical alignment, indent, wrapped text,
+ * font, bold, italic, underline, strikethrough, text colour, fill, horizontal and vertical alignment, indent, wrapped and rotated text,
  * number format and borders, and the link a cell opens.
  * Colours are six uppercase hex digits ("C00000"); a missing key means the default (automatic
  * colour, no fill, alignment by the value's type, no border).
  */
 import { EDGES, tidyBorder } from "./cell-border";
+import { tidyRotation, type Rotation } from "./rotation";
 import { tidyFont } from "./text-font";
 import { tidySize } from "./text-size";
 
@@ -33,6 +34,8 @@ export interface CellStyle {
   valign?: "top" | "middle";
   /** Text wrapped onto lines within the cell's width. */
   wrap?: true;
+  /** Rotated text (see rotation.ts). */
+  rotate?: Rotation;
   /** An Excel number format code ("#,##0.00", "0%"); none for General. See num-format.ts. */
   numFmt?: string;
   /** Each edge's line: an Excel line style with an optional colour ("thin", "medium 1F4E79"). See cell-border.ts. */
@@ -55,7 +58,7 @@ export interface CellStyle {
 /** Styles of a sheet's cells by row and column; rows may be shorter (or missing) where cells have none. */
 export type StyleGrid = (CellStyle | undefined)[][];
 
-const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font", "link", "note", "indent"] as const;
+const KEYS = ["bold", "italic", "underline", "strike", "color", "fill", "align", "numFmt", ...EDGES, "valign", "wrap", "size", "font", "link", "note", "indent", "rotate"] as const;
 
 /** The colour Excel gives links (its Hyperlink cell style); files are written with it, underlined, for links without a colour. */
 export const LINK_COLOR = "0563C1";
@@ -155,6 +158,8 @@ export function tidyStyle(s: CellStyle | undefined): CellStyle | undefined {
   if (indent > 0) out.indent = indent;
   if (s.valign === "top" || s.valign === "middle") out.valign = s.valign;
   if (s.wrap) out.wrap = true;
+  const rotate = tidyRotation(s.rotate);
+  if (rotate) out.rotate = rotate;
   if (s.numFmt && !/^general$/i.test(s.numFmt)) out.numFmt = s.numFmt;
   for (const e of EDGES) {
     const line = tidyBorder(s[e]);

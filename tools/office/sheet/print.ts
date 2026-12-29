@@ -7,6 +7,7 @@
  */
 import { iconSvg } from "./icons";
 import { borderCss, parseBorder, type Edge } from "../cell-border";
+import { rotatedBox } from "../rotation";
 import { indentPx, LINK_COLOR, type CellStyle } from "../cell-style";
 import { widthToPx } from "../col-width";
 import { mergeIndex } from "../merges";
@@ -78,7 +79,7 @@ export function printArea(book: EditBook, sheet: number, textPx?: (row: number, 
       let c = line.length - 1;
       while (c >= 0 && line[c] === "") c--;
       const align = c < 0 ? undefined : s.styles?.[r]?.[c]?.align;
-      if (c < 0 || (align && align !== "left") || s.styles?.[r]?.[c]?.wrap || inMerge(r, c)) return;
+      if (c < 0 || (align && align !== "left") || s.styles?.[r]?.[c]?.wrap || s.styles?.[r]?.[c]?.rotate || inMerge(r, c)) return;
       let room = -PAD * 2;
       const need = textPx(r, c) + indentPx(s.styles?.[r]?.[c]);
       for (let k = c; k <= c + SPILL_MAX; k++) {
@@ -189,7 +190,7 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
     for (const r of rows)
       cols.forEach((c, at) => {
         const st = styleOf(r, c);
-        if ((s.cells[r]?.[c] ?? "") === "" || st?.wrap || mergeOf(r, c)) return;
+        if ((s.cells[r]?.[c] ?? "") === "" || st?.wrap || st?.rotate || mergeOf(r, c)) return;
         const over = o.textPx!(r, c) + indentPx(st) + PAD * 2 - colPx(c);
         const cross = (step: 1 | -1, need: number) => {
           for (let k = at + step; need > 0 && k >= 0 && k < cols.length && Math.abs(k - at) <= SPILL_MAX; k += step) {
@@ -241,7 +242,7 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
           color = shown.color;
         }
       } else if (typeof v === "boolean" || isError(v)) align = "center";
-      else spills = !st?.wrap && !m;
+      else spills = !st?.wrap && !st?.rotate && !m;
     }
     if (st?.align) align = st.align;
     const rule = cond.at(vr, vc);
@@ -274,9 +275,17 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
       edgeCss(r, c, "borderLeft") +
       edgeCss(r, lastC, "borderRight") +
       `vertical-align:${st?.valign ?? "bottom"};`;
+    // Rotated text stands in the room it takes, turned about its middle.
+    let shown = escapeHtml(text);
+    if (text && st?.rotate) {
+      const long = Math.max(...text.split("\n").map((l) => [...l].length));
+      const box = rotatedBox(text, Math.ceil(o.textPx?.(vr, vc) || long * size * 0.6), Math.round(size * 1.4), size, st.rotate);
+      const turn = st.rotate === "stacked" ? "writing-mode:vertical-lr;text-orientation:upright" : `text-align:center;transform:rotate(${-st.rotate}deg)`;
+      shown = `<div style="display:inline-block;vertical-align:top;position:relative;width:${px(box.width)};height:${px(box.height)}"><div style="position:absolute;left:${px((box.width - box.w) / 2)};top:${px((box.height - box.h) / 2)};width:${px(box.w)};height:${px(box.h)};line-height:${px(Math.round(size * 1.4))};white-space:pre;${turn}">${shown}</div></div>`;
+    }
     const inner = text
       ? `<div style="${
-          `text-align:${align};font-size:${px(size)};white-space:${st?.wrap ? "pre-wrap;overflow-wrap:anywhere" : "pre"};overflow:hidden;` +
+          `text-align:${align};font-size:${px(size)};white-space:${st?.wrap && !st.rotate ? "pre-wrap;overflow-wrap:anywhere" : "pre"};overflow:hidden;` +
           (outL || outR ? `margin:0 -${px(outR)} 0 -${px(outL)};` : "") +
           (st?.indent ? `padding-${align}:${px(indentPx(st))};` : "") +
           (st?.bold ? "font-weight:700;" : "") +
@@ -284,7 +293,7 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
           (st?.font ? `font-family:'${st.font.replace(/['"\\;<>]/g, "")}',sans-serif;` : "") +
           (lines ? `text-decoration:${lines};` : "") +
           (color ? `color:#${color};` : "")
-        }">${escapeHtml(text)}</div>`
+        }">${shown}</div>`
       : "";
     const span = (mCols.length > 1 ? ` colspan="${mCols.length}"` : "") + (mRows.length > 1 ? ` rowspan="${mRows.length}"` : "");
     return `<td${span} style="${css}">${icon}${inner}</td>`;

@@ -2,6 +2,7 @@
  * Formatting written into Excel 97–2003 files (BIFF8): the fonts, colours, number formats and cell
  * formats of a workbook, and links. Own code, from the published format (MS-XLS).
  */
+import { toExcelRotation } from "./rotation";
 import { EDGES, parseBorder } from "./cell-border";
 import { INDEXED_COLORS, styleKey, type CellStyle } from "./cell-style";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS } from "./num-format";
@@ -129,7 +130,7 @@ export function xlsFormats(firstCell: number, firstFont: number, firstCode: numb
             [2, format],
             [2, 1],
             [1, across | (look.wrap ? 8 : 0) | (down << 4)],
-            [1, 0],
+            [1, toExcelRotation(look.rotate)],
             // These files hold up to 15 steps.
             [1, Math.min(15, look.indent ?? 0)],
             // Which parts differ from the Normal style: all of them are given here.

@@ -4231,3 +4231,12 @@ Excel's outlines are read from and saved in XLSX, ODS and XLS files, and can be 
 - Lines inserted between two of a group join it. Rows a filter hides stay hidden when their group is opened.
 - XLSX and XLS say which side a group's button is on; ODF has no place for that, so there it is after the group.
 - In ODS a header that repeats on each page is written in parts where groups start or end, since it can't hold them.
+
+## D-239 — Rotated cell text (2026-12-29)
+Cell text rotated up to 90 degrees either way, or stacked letter by letter, is kept in XLSX, ODS and XLS files, shown on screen and
+in print, and can be set in the spreadsheet editor (`tools/office/rotation.ts`). It was saved level before.
+
+- Rows grow for it when it is set, as for wrapped text. Columns are fitted to the room it takes.
+- It stays within its cell: slanted text doesn't go on over its neighbours, nor slant its borders, as in Excel. Wrapped text that
+  is rotated isn't wrapped here, though files keep both.
+- ODF can turn text further than Excel, upside down: such text is read as level.
