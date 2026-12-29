@@ -22761,7 +22761,7 @@
         },
         {
           "q": "Is conditional formatting kept?",
-          "a": "Rules in XLSX and ODS files are shown, printed and saved in both: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. The icon sets of Excel 2007 are drawn with our own icons; newer or unknown sets are left out of XLSX files. Choose Rules to add, change or remove them; new rules come first. Rules that point to other files are dropped, and copying cells doesn't copy their rules. XLS and CSV files are saved without them. In ODS files they are stored the way LibreOffice does, which Excel may not show."
+          "a": "Rules in XLSX and ODS files are shown, printed and saved in both: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. The icon sets of Excel 2007 are drawn with our own icons; newer or unknown sets are left out of XLSX files. Choose Rules to add, change or remove them; new rules come first. Where two rules set the same thing, the one higher in the list wins: the arrows change the order, and a rule can also skip the later ones. Rules that point to other files are dropped, and copying cells doesn't copy their rules. XLS and CSV files are saved without them. In ODS files they are stored the way LibreOffice does, which Excel may not show."
         },
         {
           "q": "Can I keep the header row in view while scrolling?",
@@ -23057,7 +23057,13 @@
         "cfIcon_3Flags": "Flags",
         "cfIcon_5Arrows": "Five arrows",
         "cfIcon_5Rating": "Signal bars",
-        "cfIcon_5Quarters": "Quarter circles"
+        "cfIcon_5Quarters": "Quarter circles",
+        "cfStop": "Skip later rules where this one applies",
+        "cfStops": "skips later rules",
+        "cfUp": "Move rule up: {rule}",
+        "cfUpShort": "Move up",
+        "cfDown": "Move rule down: {rule}",
+        "cfDownShort": "Move down"
       }
     },
     "presentation-editor": {

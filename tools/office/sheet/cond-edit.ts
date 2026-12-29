@@ -38,10 +38,14 @@ export interface CondDraft {
   b: string;
   /** A key of the looks, scales, bars or icons above, or "own" for the one the rule came with. */
   look: string;
+  /** Where it applies, the rules after it don't. */
+  stop?: true;
 }
 export type CondProblem = "range" | "value" | "formula" | "rank";
 
 export const wantsLook = (c: Condition) => (c === "scale" ? COND_SCALES : c === "bar" ? COND_BARS : c === "icons" ? COND_ICONS : COND_LOOKS);
+/** Whether a condition can stop the rules after it: it either applies or doesn't. */
+export const canStop = (c: Condition) => c !== "scale" && c !== "bar" && c !== "icons";
 /** How many values a condition takes. */
 export const valuesOf = (c: Condition) => (c === "between" || c === "notBetween" ? 2 : ["duplicate", "unique", "above", "below", "blank", "notBlank", "scale", "bar", "icons"].includes(c) ? 0 : 1);
 
@@ -97,8 +101,9 @@ function valueText(f: string): string {
 export function ruleOf(d: CondDraft, from?: CondRule): CondRule | CondProblem {
   const ranges = parseRanges(d.range);
   if (!ranges) return "range";
-  const base = { ranges, attrs: {}, formulas: [] as string[], ...(from?.stop ? { stop: true as const } : {}) };
   const c = d.condition;
+  // Scales, bars and icons have no such field, as in Excel: one from a file keeps it.
+  const base = { ranges, attrs: {}, formulas: [] as string[], ...((canStop(c) ? d.stop : from?.stop) ? { stop: true as const } : {}) };
   if (c === "scale" || c === "bar") {
     const own = d.look === "own" && from?.steps ? { steps: from.steps, colors: from.colors, ...(from.hideValue ? { hideValue: true as const } : {}) } : null;
     if (c === "bar") return { ...base, type: "dataBar", ...(own ?? { steps: [{ type: "min" }, { type: "max" }], colors: [COND_BARS[d.look] ?? COND_BARS.blue!] }) };
@@ -161,7 +166,7 @@ export function draftOf(rule: CondRule): CondDraft | null {
   const looks = type === "colorScale" ? COND_SCALES : type === "dataBar" ? COND_BARS : type === "iconSet" ? COND_ICONS : COND_LOOKS;
   const mine = type === "colorScale" ? rule.colors : type === "dataBar" ? rule.colors?.[0] : type === "iconSet" ? (rule.attrs.iconSet ?? DEFAULT_ICONS) : rule.look;
   const make = (condition: Condition, a = "", b = ""): CondDraft => {
-    const d = { range: rangesText(rule.ranges), condition, a, b, look: "own" };
+    const d = { range: rangesText(rule.ranges), condition, a, b, look: "own", ...(rule.stop && canStop(condition) ? { stop: true as const } : {}) };
     const key = Object.keys(looks).find((k) => same(looks[k], mine));
     // The rule has a look of the list only when it would come out the same with it.
     if (!key) return d;
@@ -199,6 +204,15 @@ export function draftOf(rule: CondRule): CondDraft | null {
     default:
       return null;
   }
+}
+
+/** The rules with one moved a place earlier (-1) or later (1); the same list when it can't go there. */
+export function moveRule(rules: CondRule[], at: number, by: -1 | 1): CondRule[] {
+  const to = at + by;
+  if (!rules[at] || !rules[to]) return rules;
+  const out = [...rules];
+  [out[at], out[to]] = [out[to]!, out[at]!];
+  return out;
 }
 
 /** The book with a sheet's rules put in place of its present ones. */
