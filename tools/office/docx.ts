@@ -3,18 +3,19 @@
  * bold/italic/underline/strike, links, line breaks, tables and images, from
  * word/document.xml with its styles, numbering and relationships. Converts to
  * plain text or clean semantic HTML, and lists the embedded media. Own code.
- * Headers, footers, footnotes, comments and text boxes are not part of the
- * main text and are left out; deleted tracked changes are dropped and
+ * Headers and footers are read as text (running-text.ts), and so are footnotes
+ * and endnotes (notes.ts); comments and text boxes are left out. Deleted tracked changes are dropped and
  * insertions kept, as Word shows them with "No markup".
  */
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
+import { noteRun, numberNotes, notesOf, type DocNote } from "./notes";
 import { tidyPage, twips, type PageSetup } from "./page-setup";
 import { joinLines, lineOf, pageField, rowLine, tidyRunning, type Part, type RunningLine, type RunningText, type TabStop } from "./running-text";
 import { hexColor, WORD_HIGHLIGHT } from "./text-color";
 import { rFontsFamily } from "./text-font";
 import { halfPoints, liftBody, liftBodySize } from "./text-size";
-import { elements, escapeHtml, find, parseXml, type XNode } from "./xml";
+import { elements, escapeHtml, find, findAll, parseXml, type XNode } from "./xml";
 
 export interface Run {
   text: string;
@@ -37,6 +38,8 @@ export interface Run {
   font?: string;
   /** Embedded image (path in the package) instead of text. */
   image?: { path: string; alt: string };
+  /** A footnote or endnote whose number stands here, instead of text. See notes.ts. */
+  note?: DocNote;
 }
 export interface Paragraph {
   type: "p";
@@ -61,8 +64,8 @@ export type Block = Paragraph | Table;
 
 const FORMAT_KEYS = ["bold", "italic", "underline", "strike", "sup", "sub", "href", "mono", "color", "highlight", "size", "font"] as const;
 /** Whether a text run has exactly the given formatting (so new text can join it). */
-export function sameFormat(run: Run, f: Omit<Run, "text" | "image">): boolean {
-  return !run.image && FORMAT_KEYS.every((k) => (run[k] || undefined) === (f[k] || undefined));
+export function sameFormat(run: Run, f: Omit<Run, "text" | "image" | "note">): boolean {
+  return !run.image && !run.note && FORMAT_KEYS.every((k) => (run[k] || undefined) === (f[k] || undefined));
 }
 
 /** A DOCX run's colour (w:color) and highlight (w:highlight, or else shading), from its own properties (not tracked changes). */
@@ -161,8 +164,8 @@ export function readDocx(data: Uint8Array): DocxDocument {
   if (!body) throw new ToolError("wrong_format");
 
   const relsXml = xml(resolve(main, `_rels/${main.split("/").pop()}.rels`));
-  const rels = new Map<string, { target: string; external: boolean }>();
-  for (const r of relsXml ? elements(find(relsXml, "Relationships") ?? relsXml) : []) rels.set(r.attrs.Id ?? "", { target: r.attrs.Target ?? "", external: r.attrs.TargetMode === "External" });
+  const rels = new Map<string, { target: string; external: boolean; type?: string }>();
+  for (const r of relsXml ? elements(find(relsXml, "Relationships") ?? relsXml) : []) rels.set(r.attrs.Id ?? "", { target: r.attrs.Target ?? "", external: r.attrs.TargetMode === "External", type: r.attrs.Type });
 
   // Styles: which paragraph styles are headings (by name or outline level), following basedOn, and
   // the text size of each paragraph style, of the default one and of the document (10 points when
@@ -257,6 +260,9 @@ export function readDocx(data: Uint8Array): DocxDocument {
     for (const nm of elements(root)) if (nm.name === "w:num") numFormat.set(nm.attrs["w:numId"] ?? "", abstract.get(find(nm, "w:abstractNumId")?.attrs["w:val"] ?? "") ?? []);
   }
 
+  // Footnotes and endnotes by their ids (separators, which have a type of their own, left out).
+  const footnotes = new Map<string, string>();
+  const endnotes = new Map<string, string>();
   const runsOf = (node: XNode, out: Run[], href?: string) => {
     for (const c of elements(node)) {
       switch (c.name) {
@@ -266,6 +272,15 @@ export function readDocx(data: Uint8Array): DocxDocument {
             ? { bold: on(find(pr, "w:b")), italic: on(find(pr, "w:i")), underline: !!find(pr, "w:u") && find(pr, "w:u")!.attrs["w:val"] !== "none", strike: on(find(pr, "w:strike")) || on(find(pr, "w:dstrike")), sup: find(pr, "w:vertAlign")?.attrs["w:val"] === "superscript", sub: find(pr, "w:vertAlign")?.attrs["w:val"] === "subscript", ...runColors(pr), ...runSize(pr), ...runFont(pr, theme) }
             : {};
           for (const r of elements(c)) {
+            if (r.name === "w:footnoteReference" || r.name === "w:endnoteReference") {
+              const end = r.name === "w:endnoteReference";
+              const note = noteRun((end ? endnotes : footnotes).get(r.attrs["w:id"] ?? "") ?? "", end);
+              if (!note) continue;
+              out.push(note);
+              // A mark of the writer's own follows in the same run: notes are numbered here instead.
+              if (["1", "true", "on"].includes(r.attrs["w:customMarkFollows"] ?? "")) break;
+              continue;
+            }
             let text = "";
             if (r.name === "w:t") text = r.children.filter((x) => typeof x === "string").join("");
             else if (r.name === "w:tab" || r.name === "w:ptab") text = "\t";
@@ -307,6 +322,18 @@ export function readDocx(data: Uint8Array): DocxDocument {
     return out;
   };
 
+  for (const [kind, notes] of [["footnote", footnotes], ["endnote", endnotes]] as const) {
+    const rel = [...rels.values()].find((r) => !r.external && r.type?.endsWith(`/${kind}s`));
+    const doc = xml(rel ? resolve(main, rel.target) : resolve(main, `${kind}s.xml`));
+    const read = new Map<string, string>();
+    for (const n of doc ? elements(find(doc, `w:${kind}s`) ?? doc) : []) {
+      if (n.name !== `w:${kind}` || (n.attrs["w:type"] ?? "normal") !== "normal") continue;
+      read.set(n.attrs["w:id"] ?? "", findAll(n, "w:p").map((p) => runsOf(p, []).map((r) => (r.text === PAGE_MARK ? "\n" : r.text)).join("")).join("\n"));
+    }
+    // Set once all are read, so a note that refers to a note can't hold one.
+    for (const [id, text] of read) notes.set(id, text);
+  }
+
   const paragraph = (p: XNode): Paragraph => {
     const pr = find(p, "w:pPr");
     const style = pr && find(pr, "w:pStyle")?.attrs["w:val"];
@@ -329,7 +356,7 @@ export function readDocx(data: Uint8Array): DocxDocument {
       const size = (style ? sizeOf.get(style) : undefined) ?? (defaultStyle ? sizeOf.get(defaultStyle) : undefined) ?? defaultSize;
       const font = (style ? fontOf.get(style) : undefined) ?? (defaultStyle ? fontOf.get(defaultStyle) : undefined) ?? defaultFont;
       for (const r of runs) {
-        if (r.image) continue;
+        if (r.image || r.note) continue;
         if (r.size === undefined) r.size = size;
         if (r.font === undefined && font) r.font = font;
       }
@@ -543,10 +570,15 @@ const runText = (runs: Run[]) => runs.map((r) => r.text).join("");
 export interface TextOptions {
   /** "• " and "1. " in front of list items. */
   listMarkers: boolean;
+  /** Footnotes and endnotes as [1] in the text, with their texts at the end; left out without it. */
+  notes?: boolean;
 }
 
 export function docxToText(doc: DocxDocument, o: TextOptions = { listMarkers: true }): string {
   const lines: string[] = [];
+  const notes = o.notes ? numberNotes(notesOf(doc.blocks)) : [];
+  let note = 0;
+  const runText = (runs: Run[]) => runs.map((r) => (r.note && notes.length ? `[${notes[note++]!.label}]` : r.text)).join("");
   const counters = new Map<string, number[]>();
   const walk = (blocks: Block[], inTable = false) => {
     for (const b of blocks) {
@@ -567,6 +599,7 @@ export function docxToText(doc: DocxDocument, o: TextOptions = { listMarkers: tr
     }
   };
   walk(doc.blocks);
+  if (notes.length) lines.push("", ...notes.map((n) => `[${n.label}] ${n.text}`));
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
 }
 
@@ -600,6 +633,7 @@ export function docxToHtml(doc: DocxDocument, o: HtmlOptions): string {
   const inline = (runs: Run[]) => {
     let html = "";
     for (const r of runs) {
+      if (r.note) continue;
       if (r.image) {
         const src = o.images ? imageSrc(r.image.path) : null;
         if (src) html += `<img src="${src}" alt="${escapeHtml(r.image.alt)}">`;

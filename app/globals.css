@@ -231,6 +231,20 @@ body {
     line-height: 1.3;
     margin: 0.8em 0 0.4em;
   }
+  /* The numbers of footnotes and endnotes: pictures drawn by the editor. */
+  .doc-editor img[data-note] {
+    display: inline;
+    height: 0.72em;
+    width: auto;
+    max-width: none;
+    margin: 0 0.08em;
+    vertical-align: 0.42em;
+    cursor: pointer;
+  }
+  /* On paper, the links back from the notes have nowhere to go. */
+  .doc-print [data-notes] a {
+    display: none;
+  }
   .doc-editor > :first-child {
     margin-top: 0;
   }

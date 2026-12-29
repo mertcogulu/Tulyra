@@ -55,7 +55,7 @@ describe("ODT reader", () => {
       [
         "Rapor başlığı",
         "Ortalı kalın ve italik metin2.",
-        "İki  boşluk,\tsekme\nyeni satır ve bağlantı1.",
+        "İki  boşluk,\tsekme\nyeni satır ve bağlantı.",
         "• Elma",
         "• Armut",
         "  1. Ankara",
@@ -70,7 +70,8 @@ describe("ODT reader", () => {
     );
     const third = doc.blocks[2] as { runs: { text: string; href?: string }[] };
     expect(third.runs).toContainEqual({ text: "bağlantı", href: "https://example.com/" });
-    expect(JSON.stringify(doc.blocks)).not.toMatch(/Dipnot|Yorum/);
+    expect(third.runs).toContainEqual({ text: "", note: { text: "Dipnot metni" } });
+    expect(JSON.stringify(doc.blocks)).not.toMatch(/Yorum/);
   });
 
   it("rejects other files and encrypted documents", () => {

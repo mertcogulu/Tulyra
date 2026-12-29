@@ -5,6 +5,7 @@
  * addresses are counted and left out. Own code on the forgiving XHTML parser.
  */
 import { sameFormat, type Block, type Paragraph, type Run, type Table } from "./docx";
+import { noteOfAttrs } from "./notes";
 import { cssColor, styleColors } from "./text-color";
 import { DOCUMENT_FONT, tidyFont } from "./text-font";
 import { cssFontSize, FONT_SIZE_STEPS } from "./text-size";
@@ -18,7 +19,7 @@ export interface HtmlConversion {
   skippedImages: number;
 }
 
-type Format = Omit<Run, "text" | "image">;
+type Format = Omit<Run, "text" | "image" | "note">;
 
 const SKIP = new Set(["script", "style", "head", "noscript", "template", "svg", "math", "iframe", "object", "embed", "canvas", "video", "audio", "select", "button", "input", "textarea", "form", "nav"]);
 const BLOCK = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "address", "figure", "figcaption", "dd", "dt", "dl", "center", "details", "summary", "hgroup", "fieldset", "legend", "caption"]);
@@ -89,7 +90,7 @@ export function htmlToDocxModel(html: string): HtmlConversion {
           const last = [...p.runs].reverse().find((r) => !r.image);
           if (last) last.text = last.text.replace(/ +$/, "");
         }
-        if (p.runs.some((r) => r.image || r.text) || p.list) place(p);
+        if (p.runs.some((r) => r.image || r.note || r.text) || p.list) place(p);
       }
       current = null;
     };
@@ -144,7 +145,13 @@ export function htmlToDocxModel(html: string): HtmlConversion {
     };
     const walkElement = (n: XNode, f: Format) => {
       const name = n.name;
-      if (SKIP.has(name) || name === "title") return;
+      // The lists of notes at the end of a saved page: the marks in the text hold the notes.
+      if (SKIP.has(name) || name === "title" || n.attrs["data-notes"] !== undefined) return;
+      if (n.attrs["data-note"] !== undefined) {
+        const note = noteOfAttrs(n.attrs);
+        if (note) para().runs.push(note);
+        return;
+      }
       const heading = /^h([1-6])$/.exec(name);
       if (heading) {
         flush();

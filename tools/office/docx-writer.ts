@@ -10,6 +10,7 @@ import { zipSync } from "fflate";
 import { imageSize } from "@/tools/audio/tags";
 import type { Block, Paragraph, Run } from "./docx";
 import { DEFAULT_PAGE, textWidth, type PageSetup } from "./page-setup";
+import type { DocNote } from "./notes";
 import { edgeOf, segments, tabsOf, tidyRunning, type RunningLine, type RunningText } from "./running-text";
 import { WORD_HIGHLIGHT } from "./text-color";
 
@@ -117,7 +118,15 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
       )
       .join("");
 
+  // Notes: a part of footnotes and one of endnotes, their ids from 1 after the two separators.
+  const notes: Record<"footnote" | "endnote", DocNote[]> = { footnote: [], endnote: [] };
+  const NOTE_STYLE = { footnote: "Footnote", endnote: "Endnote" };
   const runXml = (r: Run) => {
+    if (r.note) {
+      const kind = r.note.end ? "endnote" : "footnote";
+      notes[kind].push(r.note);
+      return `<w:r><w:rPr><w:rStyle w:val="${NOTE_STYLE[kind]}Reference"/></w:rPr><w:${kind}Reference w:id="${notes[kind].length}"/></w:r>`;
+    }
     if (r.image) {
       const img = image(r.image.path);
       if (!img) return "";
@@ -229,6 +238,24 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
     runningParts.push({ name: `${kind}1.xml`, kind, xml: partXml(kind === "header" ? "hdr" : "ftr", line) });
     runningRefs += `<w:${kind}Reference w:type="default" r:id="${id}"/>`;
   }
+  const noteKinds = (["footnote", "endnote"] as const).filter((k) => notes[k].length);
+  const noteXml = (kind: "footnote" | "endnote") => {
+    const style = NOTE_STYLE[kind];
+    const items = notes[kind].map((n, i) => {
+      const paras = n.text.split("\n").map((t, k) => `<w:p><w:pPr><w:pStyle w:val="${style}Text"/></w:pPr>${k ? "" : `<w:r><w:rPr><w:rStyle w:val="${style}Reference"/></w:rPr><w:${kind}Ref/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>`}${t ? `<w:r>${textRuns(t)}</w:r>` : ""}</w:p>`);
+      return `<w:${kind} w:id="${i + 1}">${paras.join("")}</w:${kind}>`;
+    });
+    const separator = (id: number, type: string, mark: string) => `<w:${kind} w:type="${type}" w:id="${id}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:${mark}/></w:r></w:p></w:${kind}>`;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:${kind}s ${NS}>${separator(-1, "separator", "separator")}${separator(0, "continuationSeparator", "continuationSeparator")}${items.join("")}</w:${kind}s>`;
+  };
+  for (const kind of noteKinds) rels.push(`<Relationship Id="rId${relId++}" Type="${REL}/${kind}s" Target="${kind}s.xml"/>`);
+  const noteStyles = noteKinds
+    .map(
+      (kind) =>
+        `<w:style w:type="paragraph" w:styleId="${NOTE_STYLE[kind]}Text"><w:name w:val="${kind} text"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style><w:style w:type="character" w:styleId="${NOTE_STYLE[kind]}Reference"><w:name w:val="${kind} reference"/><w:uiPriority w:val="99"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>`,
+    )
+    .join("");
   const half = Math.round(o.size * 2);
   const font = esc(o.font);
   const lang = esc(o.lang ?? "en-US");
@@ -251,11 +278,11 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
     .map((n, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${n.abstract}"/>${n.abstract ? '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride>' : ""}</w:num>`)
     .join("")}</w:numbering>`;
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${half}"/><w:szCs w:val="${half}"/><w:lang w:val="${lang}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${headings}<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:ind w:left="720" w:right="720"/></w:pPr><w:rPr><w:i/><w:color w:val="404040"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Code"><w:name w:val="HTML Preformatted"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style><w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style></w:styles>`;
+<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${half}"/><w:szCs w:val="${half}"/><w:lang w:val="${lang}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${headings}<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:ind w:left="720" w:right="720"/></w:pPr><w:rPr><w:i/><w:color w:val="404040"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Code"><w:name w:val="HTML Preformatted"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style><w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>${noteStyles}</w:styles>`;
   const enc = new TextEncoder();
   const text: Record<string, string> = {
     "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...usedKinds].map((k) => `<Default Extension="${k === "jpeg" ? "jpg" : k}" ContentType="${IMAGE_TYPES[k]}"/>`).join("")}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${runningParts.map((p) => `<Override PartName="/word/${p.name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.kind}+xml"/>`).join("")}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...usedKinds].map((k) => `<Default Extension="${k === "jpeg" ? "jpg" : k}" ContentType="${IMAGE_TYPES[k]}"/>`).join("")}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${runningParts.map((p) => `<Override PartName="/word/${p.name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.kind}+xml"/>`).join("")}${noteKinds.map((k) => `<Override PartName="/word/${k}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${k}s+xml"/>`).join("")}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
     "word/document.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -264,6 +291,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join("")}</Relationships>`,
     "word/styles.xml": styles,
     ...Object.fromEntries(runningParts.map((p) => [`word/${p.name}`, p.xml])),
+    ...Object.fromEntries(noteKinds.map((k) => [`word/${k}s.xml`, noteXml(k)])),
     "word/numbering.xml": numbering,
     "docProps/core.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${o.title ? `<dc:title>${esc(clean(o.title))}</dc:title>` : ""}</cp:coreProperties>`,

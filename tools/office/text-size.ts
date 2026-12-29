@@ -46,7 +46,7 @@ function eachBodyRun(blocks: Block[], fn: (r: Run, p: Paragraph) => void) {
   for (const b of blocks) {
     if (b.type === "table") {
       for (const row of b.rows) for (const cell of row.cells) eachBodyRun(cell.blocks, fn);
-    } else if (!b.heading && !b.code) for (const r of b.runs) if (!r.image) fn(r, b);
+    } else if (!b.heading && !b.code) for (const r of b.runs) if (!r.image && !r.note) fn(r, b);
   }
 }
 
