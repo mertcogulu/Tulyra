@@ -4,7 +4,7 @@ import { demuxAvi } from "../../tools/video/avi/avi-read";
 import { bitmapInfo, waveFormat, writeAvi, type OutChunk, type OutStream } from "../../tools/video/avi/avi-write";
 import { bytesReader, readVideoInfo } from "../../tools/video/container";
 import { demuxIso } from "../../tools/video/remux/iso-demux";
-import { assertNoFileUpload, downloadResult, fixture, near, recordRequests } from "./helpers";
+import { assertNoFileUpload, downloadResult, fixture, installFrameAt, near, recordRequests } from "./helpers";
 
 const RED = [208, 16, 16];
 const BLUE = [16, 48, 208];
@@ -75,6 +75,7 @@ function bareJpeg(width: number, height: number, [r, g, b]: number[]): Uint8Arra
 
 /** Plays a file and reads the colour of one point at the given times. */
 async function look(page: Page, bytes: Uint8Array, times: number[]) {
+  await installFrameAt(page);
   return page.evaluate(
     async ({ data, times }) => {
       const v = document.createElement("video");
@@ -88,10 +89,7 @@ async function look(page: Page, bytes: Uint8Array, times: number[]) {
       const ctx = c.getContext("2d", { willReadFrequently: true })!;
       const colours: number[][] = [];
       for (const t of times) {
-        await new Promise((resolve) => {
-          v.onseeked = resolve;
-          v.currentTime = t;
-        });
+        await (window as unknown as { frameAt(v: HTMLVideoElement, t: number): Promise<void> }).frameAt(v, t);
         ctx.drawImage(v, 0, 0);
         colours.push(Array.from(ctx.getImageData(80, 60, 1, 1).data));
       }
