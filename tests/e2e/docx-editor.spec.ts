@@ -387,6 +387,77 @@ test.describe("Document editor", () => {
     expect(runs(paragraphs(doc.blocks)[0]!)).toEqual([{ text: "Garamond body text, Arial" }]);
   });
 
+  test("starts new pages with Ctrl+Enter and the toolbar, keeping them in DOCX, ODT and HTML files and when one is opened", async ({ page }) => {
+    await page.goto("/en/tools/docx-visual-editor/");
+    const editor = page.getByTestId("doc-editor");
+    await editor.click();
+    await page.keyboard.type("Cover");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    const marks = editor.locator("hr");
+    await expect(marks).toHaveCount(1);
+    // The caret is on the new page, and the mark is labelled.
+    await page.keyboard.type("Chapter one");
+    await expect(editor.locator("hr + p")).toHaveText("Chapter one");
+    expect(await marks.first().evaluate((el) => getComputedStyle(el, "::after").content)).toBe('"Page break"');
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Middle text");
+    // The caret at a paragraph's start or end (Home and End don't move it on every system).
+    const caret = (p: ReturnType<typeof editor.locator>, end: boolean) =>
+      p.evaluate((el, atEnd) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        range.collapse(!atEnd);
+        document.getSelection()!.removeAllRanges();
+        document.getSelection()!.addRange(range);
+      }, end);
+    await caret(editor.locator("p").last(), false);
+    await page.getByTestId("doc-page-break").click();
+    await expect(marks).toHaveCount(2);
+    await page.keyboard.type("The ");
+    await expect(editor.locator("hr + p").nth(1)).toHaveText("The Middle text");
+    // In a list, the break goes after it.
+    await caret(editor.locator("p").last(), true);
+    await page.keyboard.press("Enter");
+    await page.getByTestId("doc-bullets").click();
+    await page.keyboard.type("Item");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.keyboard.type("After the list");
+    await expect(editor.locator("li")).toHaveText(["Item"]);
+    await expect(marks).toHaveCount(3);
+    expect(await marks.last().evaluate((hr) => [hr.previousElementSibling!.textContent, hr.nextElementSibling!.textContent])).toEqual(["Item", "After the list"]);
+    await expect(page.getByTestId("doc-stats")).toHaveText("10 words \u00b7 49 characters");
+
+    const blocks = (bs: (Paragraph | Table)[]) => bs.map((b) => [b.type === "p" ? b.runs.map((r) => r.text).join("") : "[table]", !!b.pageBreak]);
+    const expected = [
+      ["Cover", false],
+      ["Chapter one", true],
+      ["The Middle text", true],
+      ["Item", false],
+      ["After the list", true],
+    ];
+    const { path } = await downloadResult(page, "document.docx");
+    const saved = readFileSync(path);
+    expect(blocks(readDocx(new Uint8Array(saved)).blocks)).toEqual(expected);
+    await page.getByTestId("doc-format").selectOption("odt");
+    const odt = await downloadResult(page, "document.odt");
+    expect(blocks(readOdt(new Uint8Array(readFileSync(odt.path))).blocks)).toEqual(expected);
+    await page.getByTestId("doc-format").selectOption("html");
+    const html = readFileSync((await downloadResult(page, "document.html")).path, "utf8");
+    expect(html.split('<hr style="break-after: page">').length - 1).toBe(3);
+
+    // Backspace at the start of a page removes its break, and an opened file shows its breaks.
+    await caret(editor.locator("hr + p").nth(1), false);
+    await page.keyboard.press("Backspace");
+    await expect(marks).toHaveCount(2);
+    await expect(editor.locator("hr + p")).toHaveText(["Chapter one", "After the list"]);
+    await expect(editor.locator("hr + p + p")).toHaveText(["The Middle text"]);
+    await page.reload();
+    await page.getByTestId("file-input").setInputFiles({ name: "pages.docx", mimeType: DOCX_MIME, buffer: saved });
+    await expect(page.getByTestId("doc-opened")).toHaveText("pages.docx opened.");
+    await expect(marks).toHaveCount(3);
+    await expect(editor.locator("hr + p")).toHaveText(["Chapter one", "The Middle text", "After the list"]);
+  });
+
   test("is accessible while a document is being edited", async ({ page }) => {
     await page.goto("/en/tools/docx-visual-editor/");
     await page.getByTestId("doc-editor").click();

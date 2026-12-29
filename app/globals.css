@@ -328,6 +328,25 @@ body {
   .doc-editor td > :last-child {
     margin-bottom: 0;
   }
+  /* A page break: a dashed line across the page, labelled (--page-break-label, set by the editor). */
+  .doc-editor hr {
+    border: 0;
+    border-top: 1px dashed var(--border-strong);
+    height: 0;
+    margin: 1.4em 0;
+    overflow: visible;
+    text-align: center;
+  }
+  .doc-editor hr::after {
+    content: var(--page-break-label, "");
+    position: relative;
+    top: -0.75em;
+    padding: 0 0.6em;
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
   .doc-editor img {
     display: inline-block;
     max-width: 100%;

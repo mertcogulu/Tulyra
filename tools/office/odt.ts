@@ -24,7 +24,15 @@ interface StyleInfo {
   fmt: Format;
   align?: Paragraph["align"];
   listStyle?: string;
+  /** fo:break-before and fo:break-after: a new page (true), or explicitly none (false). */
+  breakBefore?: boolean;
+  breakAfter?: boolean;
+  /** Names a page style (style:master-page-name), which starts a new page. Not inherited. */
+  master?: boolean;
 }
+
+/** Whether a break property starts a new page ("page", or ODF 1.3's "even-page" and "odd-page"). */
+const pageBreakOf = (v: string | undefined) => (v === undefined ? undefined : /page$/.test(v));
 
 /** A style's text properties; `faces` gives the family of each declared font face. */
 function textProps(n: XNode | undefined, faces?: Map<string, string>): Format {
@@ -101,11 +109,15 @@ export function readOdt(data: Uint8Array): DocxDocument {
       if (!g) continue;
       for (const s of elements(g)) {
         if (s.name === "style:style") {
+          const breaks = find(s, "style:paragraph-properties") ?? find(s, "style:table-properties");
           styles.set(s.attrs["style:name"] ?? "", {
             parent: s.attrs["style:parent-style-name"],
             fmt: textProps(find(s, "style:text-properties"), faces),
             align: alignOf(find(s, "style:paragraph-properties")),
             listStyle: s.attrs["style:list-style-name"],
+            breakBefore: pageBreakOf(breaks?.attrs["fo:break-before"]),
+            breakAfter: pageBreakOf(breaks?.attrs["fo:break-after"]),
+            master: !!s.attrs["style:master-page-name"],
           });
         } else if (s.name === "text:list-style") {
           const levels = new Map<number, boolean>();
@@ -130,13 +142,25 @@ export function readOdt(data: Uint8Array): DocxDocument {
     const s = styles.get(name);
     if (!s) return { fmt: {} };
     const p = style(s.parent, depth + 1);
-    const r: StyleInfo = { fmt: { ...p.fmt, ...s.fmt }, align: s.align ?? p.align, listStyle: s.listStyle ?? p.listStyle };
+    const r: StyleInfo = { fmt: { ...p.fmt, ...s.fmt }, align: s.align ?? p.align, listStyle: s.listStyle ?? p.listStyle, breakBefore: s.breakBefore ?? p.breakBefore, breakAfter: s.breakAfter ?? p.breakAfter, master: s.master };
     resolved.set(name, r);
     return r;
   };
 
   const media = new Map<string, DocxMedia>();
   let listCounter = 0;
+  // Page breaks, from paragraph and table styles: a block after one starts a new page. Breaks in
+  // table cells are left out, and so is one before the first block (LibreOffice names the first
+  // paragraph's page style, and starts no empty page for it).
+  let pending = false;
+  let started = false;
+  let cellDepth = 0;
+  const placed = (b: Block, st: StyleInfo) => {
+    if (cellDepth) return;
+    if (pending || (started && (st.breakBefore || st.master))) b.pageBreak = true;
+    pending = !!st.breakAfter;
+    started = true;
+  };
 
   const convert = (container: XNode, listCtx?: { style?: string; level: number; numId: string }): Block[] => {
     const blocks: Block[] = [];
@@ -231,7 +255,10 @@ export function readOdt(data: Uint8Array): DocxDocument {
       const last = p.runs[p.runs.length - 1];
       if (last && !last.image && typeof lastChild === "string") last.text = last.text.replace(/ $/, "");
       p.runs = p.runs.filter((r) => r.image || r.text);
-      if (p.runs.length || list) blocks.push(p);
+      if (p.runs.length || list) {
+        placed(p, st);
+        blocks.push(p);
+      } else if (!cellDepth && started && (st.breakBefore || st.master || st.breakAfter)) pending = true;
       blocks.push(...after);
     };
 
@@ -283,14 +310,19 @@ export function readOdt(data: Uint8Array): DocxDocument {
               if (c.name !== "table:table-cell") continue;
               const rep = Math.min(100, Math.max(1, Number(c.attrs["table:number-columns-repeated"] ?? "1") || 1));
               const span = Math.max(1, Math.min(63, Number(c.attrs["table:number-columns-spanned"] ?? "1") || 1));
+              cellDepth++;
               for (let i = 0; i < rep; i++) cells.push({ blocks: convert(c), span });
+              cellDepth--;
             }
             // Drop trailing empty repeated cells that only fill the sheet width.
             while (cells.length > 1 && cells[cells.length - 1]!.blocks.length === 0) cells.pop();
             if (cells.length) table.rows.push({ cells });
           }
           while (table.rows.length && table.rows[table.rows.length - 1]!.cells.every((c) => c.blocks.length === 0)) table.rows.pop();
-          if (table.rows.length) blocks.push(table);
+          if (table.rows.length) {
+            placed(table, style(n.attrs["table:style-name"]));
+            blocks.push(table);
+          }
           break;
         }
         case "text:table-of-content-source":
@@ -385,9 +417,9 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
     }
     return name;
   };
-  const paraStyle = (parent: string, align: Paragraph["align"]) => {
-    if (!align) return parent;
-    const key = `${parent}|${align}`;
+  const paraStyle = (parent: string, align: Paragraph["align"], pageBreak?: boolean) => {
+    if (!align && !pageBreak) return parent;
+    const key = `${parent}|${align ?? ""}|${pageBreak ? "page" : ""}`;
     let name = paraStyles.get(key);
     if (!name) {
       name = `P${paraStyles.size + 1}`;
@@ -445,10 +477,10 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
   const paragraph = (p: Paragraph, inTable = false) => {
     if (p.heading) {
       const lvl = Math.min(6, p.heading);
-      return `<text:h text:style-name="${paraStyle(`Heading_20_${lvl}`, p.align)}" text:outline-level="${lvl}">${runs(p.runs)}</text:h>`;
+      return `<text:h text:style-name="${paraStyle(`Heading_20_${lvl}`, p.align, p.pageBreak && !inTable)}" text:outline-level="${lvl}">${runs(p.runs)}</text:h>`;
     }
     const parent = p.code ? "Preformatted_20_Text" : p.quote ? "Quotations" : inTable ? "Table_20_Contents" : p.list ? "List_20_Paragraph" : "Standard";
-    return `<text:p text:style-name="${paraStyle(parent, p.align)}">${runs(p.runs)}</text:p>`;
+    return `<text:p text:style-name="${paraStyle(parent, p.align, p.pageBreak && !inTable)}">${runs(p.runs)}</text:p>`;
   };
 
   /** Nested lists from a flat run of list paragraphs (level 0 = outermost). */
@@ -498,7 +530,7 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
         const cols = b.rows.reduce((w, r) => Math.max(w, r.cells.reduce((s, c) => s + Math.max(1, c.span), 0)), 0);
         if (cols) {
           tableN++;
-          out += `<table:table table:name="Table${tableN}" table:style-name="Tbl"><table:table-column table:style-name="TblCol" table:number-columns-repeated="${cols}"/>`;
+          out += `<table:table table:name="Table${tableN}" table:style-name="${b.pageBreak && !inTable ? "TblBreak" : "Tbl"}"><table:table-column table:style-name="TblCol" table:number-columns-repeated="${cols}"/>`;
           for (const r of b.rows) {
             out += "<table:table-row>";
             let used = 0;
@@ -541,10 +573,10 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
   const automatic =
     [...textStyles].map(([props, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties${props}/></style:style>`).join("") +
     [...paraStyles].map(([key, name]) => {
-      const [parent, align] = key.split("|");
-      return `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}"><style:paragraph-properties fo:text-align="${align === "right" ? "end" : align}"/></style:style>`;
+      const [parent, align, brk] = key.split("|");
+      return `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}"><style:paragraph-properties${align ? ` fo:text-align="${align === "right" ? "end" : align}"` : ""}${brk ? ' fo:break-before="page"' : ""}/></style:style>`;
     }).join("") +
-    '<style:style style:name="Tbl" style:family="table"><style:table-properties style:width="17cm" table:align="margins" fo:margin-bottom="0.21cm"/></style:style><style:style style:name="TblCol" style:family="table-column"/><style:style style:name="TblCell" style:family="table-cell"><style:table-cell-properties fo:padding="0.097cm" fo:border="0.5pt solid #a6a6a6"/></style:style>' +
+    '<style:style style:name="Tbl" style:family="table"><style:table-properties style:width="17cm" table:align="margins" fo:margin-bottom="0.21cm"/></style:style><style:style style:name="TblBreak" style:family="table"><style:table-properties style:width="17cm" table:align="margins" fo:margin-bottom="0.21cm" fo:break-before="page"/></style:style><style:style style:name="TblCol" style:family="table-column"/><style:style style:name="TblCell" style:family="table-cell"><style:table-cell-properties fo:padding="0.097cm" fo:border="0.5pt solid #a6a6a6"/></style:style>' +
     '<style:style style:name="fr1" style:family="graphic" style:parent-style-name="Graphics"><style:graphic-properties style:vertical-pos="top" style:vertical-rel="baseline"/></style:style>' +
     `<text:list-style style:name="LB">${listLevels(false)}</text:list-style><text:list-style style:name="LN">${listLevels(true)}</text:list-style>`;
   const content = `<?xml version="1.0" encoding="UTF-8"?>

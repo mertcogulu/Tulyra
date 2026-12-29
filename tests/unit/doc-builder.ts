@@ -47,6 +47,8 @@ export interface TDoc {
   badPieces?: boolean;
   title?: string;
   extraStreams?: { name: string; data: Uint8Array }[];
+  /** Sections after the first: the CP each starts at and how (sprmSBkc: 0 continuous, 2 a new page). */
+  sections?: { cp: number; bkc: number }[];
 }
 
 const DEFAULT_STYLES: (TS | null)[] = [
@@ -178,6 +180,9 @@ export function buildDoc(d: TDoc): Uint8Array {
   const pa = fkpPages(papxRuns, true);
   const tailAt = pageStart + (ch.pages.length + pa.pages.length) * 512;
   const tail = d.tail ? d.tail(tailAt) : [];
+  // Section properties (SEPX) after the tail, one per section.
+  const sepxAt = tailAt + tail.length;
+  const sepx: Bytes = [];
 
   // Table stream.
   const table: Bytes = [];
@@ -193,6 +198,16 @@ export function buildDoc(d: TDoc): Uint8Array {
   const cps = [...pieces.map((p) => p.from), n];
   const pcds = pieces.flatMap((p) => [0, 0, ...le32(d.badPieces ? 0x3fffff00 : p.compressed ? (p.fc * 2) | 0x40000000 : p.fc), 0, 0]);
   put(33, [2, ...le32(cps.length * 4 + pcds.length), ...cps.flatMap(le32), ...pcds]);
+  if (d.sections) {
+    const all = [{ cp: 0, bkc: 2 }, ...d.sections];
+    const seds: Bytes = [];
+    for (const s of all) {
+      seds.push(...le16(0), ...le32(sepxAt + sepx.length), ...le16(0), ...le32(0));
+      const g = sp(0x3009, s.bkc);
+      sepx.push(...le16(g.length), ...g);
+    }
+    put(6, [...[...all.map((s) => s.cp), n].flatMap(le32), ...seds]);
+  }
   if (d.spa) put(40, [...d.spa.map((s) => s.cp).flatMap(le32), ...le32(n + 1), ...d.spa.flatMap((s) => [...le32(s.spid), ...new Array(22).fill(0)])]);
   if (d.dgg) put(50, d.dgg(tailAt));
   if (d.lists) {
@@ -217,11 +232,12 @@ export function buildDoc(d: TDoc): Uint8Array {
   fib.set(le32(n), 64 + 12);
   fib.set(le16(93), 152);
   for (const [k, [fc, lcb]] of pairs) fib.set([...le32(fc), ...le32(lcb)], 154 + k * 8);
-  const wd = new Uint8Array(tailAt + tail.length);
+  const wd = new Uint8Array(sepxAt + sepx.length);
   wd.set(fib, 0);
   wd.set(text, 1024);
   [...ch.pages, ...pa.pages].forEach((page, k) => wd.set(page, pageStart + k * 512));
   wd.set(tail, tailAt);
+  wd.set(sepx, sepxAt);
 
   const streams: { name: string; data: Uint8Array }[] = [
     { name: "WordDocument", data: wd },

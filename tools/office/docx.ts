@@ -45,11 +45,15 @@ export interface Paragraph {
   /** Block quote or preformatted code paragraph; set by writers, not read from DOCX. */
   quote?: boolean;
   code?: boolean;
+  /** Starts on a new page: a page break comes before it (never in table cells). */
+  pageBreak?: boolean;
   runs: Run[];
 }
 export interface Table {
   type: "table";
   rows: { cells: { blocks: Block[]; span: number }[] }[];
+  /** Starts on a new page, as a paragraph's pageBreak. */
+  pageBreak?: boolean;
 }
 export type Block = Paragraph | Table;
 
@@ -109,6 +113,8 @@ const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg
 export const mimeOf = (path: string) => MIME[path.split(".").pop()!.toLowerCase()] ?? "application/octet-stream";
 
 const utf8 = new TextDecoder();
+/** A page break inside a paragraph while it is read (form feed: XML text can't hold it). */
+const PAGE_MARK = "\f";
 const on = (n: XNode | undefined) => !!n && !["0", "false", "off", "none"].includes(n.attrs["w:val"] ?? "");
 
 /** Resolve a relationship target relative to the part's folder. */
@@ -158,6 +164,7 @@ export function readDocx(data: Uint8Array): DocxDocument {
   const headingOf = new Map<string, number>();
   const sizeOf = new Map<string, number | undefined>();
   const fontOf = new Map<string, string | undefined>();
+  const breaksBefore = new Set<string>();
   let defaultStyle: string | undefined;
   let defaultSize = 10;
   let defaultFont: string | undefined;
@@ -216,6 +223,17 @@ export function readDocx(data: Uint8Array): DocxDocument {
       return based ? level(based, seen + 1) : 0;
     };
     for (const id of styles.keys()) headingOf.set(id, level(id));
+    // Styles that start every paragraph in them on a new page ("Page break before").
+    const breakBefore = (id: string, seen = 0): boolean | undefined => {
+      const s = styles.get(id);
+      if (!s || seen > 10) return undefined;
+      const pPr = elements(s).find((c) => c.name === "w:pPr");
+      const own = pPr && elements(pPr).find((c) => c.name === "w:pageBreakBefore");
+      if (own) return on(own);
+      const based = find(s, "w:basedOn")?.attrs["w:val"];
+      return based ? breakBefore(based, seen + 1) : undefined;
+    };
+    for (const id of styles.keys()) if (breakBefore(id)) breaksBefore.add(id);
   }
 
   // Numbering: numId → abstract list → format per level.
@@ -245,7 +263,7 @@ export function readDocx(data: Uint8Array): DocxDocument {
             let text = "";
             if (r.name === "w:t") text = r.children.filter((x) => typeof x === "string").join("");
             else if (r.name === "w:tab" || r.name === "w:ptab") text = "\t";
-            else if (r.name === "w:br" || r.name === "w:cr") text = r.attrs["w:type"] === "page" ? "" : "\n";
+            else if (r.name === "w:br" || r.name === "w:cr") text = r.attrs["w:type"] === "page" ? PAGE_MARK : "\n";
             else if (r.name === "w:noBreakHyphen") text = "‑";
             else if (r.name === "w:softHyphen") text = "\u00ad";
             else if (r.name === "w:sym") text = String.fromCharCode(parseInt(r.attrs["w:char"] ?? "20", 16) & 0xfff);
@@ -313,9 +331,70 @@ export function readDocx(data: Uint8Array): DocxDocument {
     return { type: "p", heading, list, align, runs };
   };
 
-  const blocksOf = (node: XNode, out: Block[] = []): Block[] => {
+  // Sections: the paragraph that ends one, and whether the next starts on a new page (its own
+  // sectPr's type, the next one in the document; a new page when it gives none, as in Word).
+  const sectionEnds: XNode[] = [];
+  (function sections(n: XNode) {
+    for (const c of elements(n)) {
+      if (c.name === "w:p") {
+        const pPr = elements(c).find((x) => x.name === "w:pPr");
+        if (pPr && elements(pPr).some((x) => x.name === "w:sectPr")) sectionEnds.push(c);
+      } else if (c.name === "w:sdt" || c.name === "w:sdtContent" || c.name === "w:customXml" || c.name === "w:ins") sections(c);
+    }
+  })(body);
+  const sectPrs = [...sectionEnds.map((p) => elements(elements(p).find((x) => x.name === "w:pPr")!).find((x) => x.name === "w:sectPr")!), ...elements(body).filter((x) => x.name === "w:sectPr")];
+  const newPageAfter = new Set<XNode>();
+  sectionEnds.forEach((p, k) => {
+    const next = sectPrs[k + 1];
+    const type = next ? (elements(next).find((x) => x.name === "w:type")?.attrs["w:val"] ?? "nextPage") : "continuous";
+    if (type === "nextPage" || type === "oddPage" || type === "evenPage") newPageAfter.add(p);
+  });
+
+  // Page breaks: a block after one starts a new page. Breaks in table cells are left out, and so is
+  // "page break before" on the first paragraph (Word starts no empty page for it).
+  let pending = false;
+  let started = false;
+  const place = (out: Block[], b: Block, cell: boolean, breakBefore = false) => {
+    if (!cell) {
+      if (pending || breakBefore) b.pageBreak = true;
+      pending = false;
+      started = true;
+    }
+    out.push(b);
+  };
+  const placeParagraph = (c: XNode, out: Block[], cell: boolean) => {
+    const para = paragraph(c);
+    const pr = elements(c).find((x) => x.name === "w:pPr");
+    const own = pr && elements(pr).find((x) => x.name === "w:pageBreakBefore");
+    const style = pr && find(pr, "w:pStyle")?.attrs["w:val"];
+    const before = started && (own ? on(own) : !!style && breaksBefore.has(style));
+    const marks = para.runs.filter((r) => r.text === PAGE_MARK).length;
+    if (!marks || cell) {
+      para.runs = para.runs.filter((r) => r.text !== PAGE_MARK);
+      place(out, para, cell, before);
+    } else {
+      // Text before the first break stays; each later part starts a new page. An empty part between
+      // two breaks is an empty page; a break at the end starts the page of the next block.
+      const parts: Run[][] = [[]];
+      for (const r of para.runs) {
+        if (r.text === PAGE_MARK) parts.push([]);
+        else parts[parts.length - 1]!.push(r);
+      }
+      parts.forEach((runs, k) => {
+        const q: Paragraph = { ...para, runs };
+        if (k === 0) {
+          if (runs.length) place(out, q, cell, before);
+          else if (before) pending = true;
+        } else if (runs.length || k < parts.length - 1) place(out, q, cell, true);
+        else pending = true;
+      });
+    }
+    if (!cell && newPageAfter.has(c)) pending = true;
+  };
+
+  const blocksOf = (node: XNode, out: Block[] = [], cell = false): Block[] => {
     for (const c of elements(node)) {
-      if (c.name === "w:p") out.push(paragraph(c));
+      if (c.name === "w:p") placeParagraph(c, out, cell);
       else if (c.name === "w:tbl") {
         const rows: Table["rows"] = [];
         for (const tr of elements(c)) {
@@ -324,13 +403,13 @@ export function readDocx(data: Uint8Array): DocxDocument {
           for (const tc of elements(tr)) {
             if (tc.name !== "w:tc") continue;
             const span = Number(find(tc, "w:gridSpan")?.attrs["w:val"] ?? 1) || 1;
-            cells.push({ blocks: blocksOf(tc), span });
+            cells.push({ blocks: blocksOf(tc, [], true), span });
           }
           rows.push({ cells });
         }
-        out.push({ type: "table", rows });
-      } else if (c.name === "w:sdt") blocksOf(find(c, "w:sdtContent") ?? c, out);
-      else if (c.name === "w:customXml" || c.name === "w:ins") blocksOf(c, out);
+        place(out, { type: "table", rows }, cell);
+      } else if (c.name === "w:sdt") blocksOf(find(c, "w:sdtContent") ?? c, out, cell);
+      else if (c.name === "w:customXml" || c.name === "w:ins") blocksOf(c, out, cell);
     }
     return out;
   };
@@ -341,6 +420,8 @@ export function readDocx(data: Uint8Array): DocxDocument {
     .filter((e) => !e.dir && /^word\/media\//i.test(e.path))
     .map((e) => ({ path: e.path, name: e.path.split("/").pop()!, size: e.size, mime: mimeOf(e.path) }));
   const blocks = blocksOf(body);
+  // A break with nothing after it starts an empty last page.
+  if (pending) blocks.push({ type: "p", heading: 0, runs: [], pageBreak: true });
   const size = liftBodySize(blocks);
   const font = liftBody(blocks, "font");
   return { title, blocks, media, read, ...(size ? { size } : {}), ...(font ? { font } : {}) };
@@ -462,13 +543,16 @@ export function docxToHtml(doc: DocxDocument, o: HtmlOptions): string {
         continue;
       }
       closeTo(0);
+      // A block that starts a new page starts one when the page is printed.
+      const pageBreak = b.pageBreak ? "break-before:page" : "";
       if (b.type === "p") {
         const content = inline(b.runs);
-        const style = b.align ? ` style="text-align:${b.align}"` : "";
+        const css = [b.align && `text-align:${b.align}`, pageBreak].filter(Boolean).join(";");
+        const style = css ? ` style="${css}"` : "";
         if (b.heading) out.push(`<h${b.heading}${style}>${content}</h${b.heading}>`);
-        else out.push(content.trim() ? `<p${style}>${content}</p>` : "");
+        else out.push(content.trim() ? `<p${style}>${content}</p>` : pageBreak ? `<div style="${pageBreak}"></div>` : "");
       } else {
-        out.push("<table>");
+        out.push(pageBreak ? `<table style="${pageBreak}">` : "<table>");
         for (const row of b.rows) {
           out.push("<tr>");
           for (const cell of row.cells) {

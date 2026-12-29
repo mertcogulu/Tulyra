@@ -62,7 +62,13 @@ function inline(runs: Run[], read: (path: string) => Uint8Array | null): string 
   return html || "<br>";
 }
 
-/** HTML for the editable page: headings, paragraphs, quotes, code, nested lists, tables and images. */
+/**
+ * A page break on the editable page (and in saved HTML, where printing starts a new page after it).
+ * The HTML reader takes any <hr> or <br> with a page break as one.
+ */
+export const PAGE_BREAK_HTML = '<hr style="break-after: page">';
+
+/** HTML for the editable page: headings, paragraphs, quotes, code, nested lists, tables, images and page breaks. */
 export function blocksToEditorHtml(blocks: Block[], read: (path: string) => Uint8Array | null): string {
   const out: string[] = [];
   const render = (list: Block[], into: string[]) => {
@@ -75,6 +81,10 @@ export function blocksToEditorHtml(blocks: Block[], read: (path: string) => Uint
     };
     for (let i = 0; i < list.length; i++) {
       const b = list[i]!;
+      if (b.pageBreak) {
+        closeAll();
+        into.push(PAGE_BREAK_HTML);
+      }
       if (b.type === "p" && b.list) {
         const { ordered, level } = b.list;
         while (open.length && open[open.length - 1]!.level > level) line += open.pop()!.ordered ? "</li></ol>" : "</li></ul>";
@@ -107,11 +117,11 @@ export function blocksToEditorHtml(blocks: Block[], read: (path: string) => Uint
       if (b.code) {
         // Consecutive code paragraphs are one preformatted block.
         const lines = [b];
-        while (list[i + 1]?.type === "p" && (list[i + 1] as Paragraph).code && !(list[i + 1] as Paragraph).list) lines.push(list[++i] as Paragraph);
+        while (list[i + 1]?.type === "p" && (list[i + 1] as Paragraph).code && !(list[i + 1] as Paragraph).list && !list[i + 1]!.pageBreak) lines.push(list[++i] as Paragraph);
         into.push(`<pre>${lines.map((p) => escapeHtml(p.runs.map((r) => r.text).join(""))).join("\n")}</pre>`);
       } else if (b.quote) {
         const paras = [b];
-        while (list[i + 1]?.type === "p" && (list[i + 1] as Paragraph).quote && !(list[i + 1] as Paragraph).list) paras.push(list[++i] as Paragraph);
+        while (list[i + 1]?.type === "p" && (list[i + 1] as Paragraph).quote && !(list[i + 1] as Paragraph).list && !list[i + 1]!.pageBreak) paras.push(list[++i] as Paragraph);
         into.push(`<blockquote>${paras.map((p) => `<p${p.align ? ` style="text-align: ${p.align}"` : ""}>${inline(p.runs, read)}</p>`).join("")}</blockquote>`);
       } else if (b.heading) into.push(`<h${b.heading}${style}>${inline(b.runs, read)}</h${b.heading}>`);
       else into.push(`<p${style}>${inline(b.runs, read)}</p>`);
