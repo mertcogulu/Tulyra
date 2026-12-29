@@ -22733,7 +22733,7 @@
         },
         {
           "q": "Kaydederken ne korunur?",
-          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri, biçimlendirmeyi ve eski işlevlerinin yettiği formülleri (notlar olmadan), CSV ise bulunduğunuz sayfanın değerlerini saklar. IFERROR ya da SUMIFS gibi Excel 2003’ten yeni işlevler içeren formüller XLS’e değerleriyle kaydedilir."
+          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri, biçimlendirmeyi ve eski işlevlerinin yettiği formülleri, CSV ise bulunduğunuz sayfanın değerlerini saklar. IFERROR ya da SUMIFS gibi Excel 2003’ten yeni işlevler içeren formüller XLS’e değerleriyle kaydedilir."
         },
         {
           "q": "Satırları sıralayabilir miyim?",
@@ -22805,7 +22805,7 @@
         },
         {
           "q": "Hücrelerdeki notlar ve açıklamalar korunur mu?",
-          "a": "Evet. XLSX dosyalarındaki notlar ve açıklamalar ile ODS dosyalarındaki açıklamalar, yazarları ve tarihleri olmadan metin olarak korunur ve iki biçime de kaydedilir. Notu olan hücrenin köşesinde kırmızı bir işaret durur; okumak için hücreyi seçin, yazmak, değiştirmek ya da kaldırmak için Not'u veya Shift+F2'yi kullanın. Sıraladığınızda ya da satır ve sütun eklediğinizde notlar hücreleriyle taşınır. Eski XLS dosyalarındaki (Excel 97–2003) notlar da okunur."
+          "a": "Evet. XLSX dosyalarındaki notlar ve açıklamalar ile ODS dosyalarındaki açıklamalar, yazarları ve tarihleri olmadan metin olarak korunur; iki biçime de, XLS’e de kaydedilir. Notu olan hücrenin köşesinde kırmızı bir işaret durur; okumak için hücreyi seçin, yazmak, değiştirmek ya da kaldırmak için Not'u veya Shift+F2'yi kullanın. Sıraladığınızda ya da satır ve sütun eklediğinizde notlar hücreleriyle taşınır. Eski XLS dosyalarındaki (Excel 97–2003) notlar da okunur."
         }
       ],
       "ui": {
@@ -27236,7 +27236,7 @@
         },
         {
           "q": "Formüllere ne oluyor?",
-          "a": "Formüller son sonuçlarıyla birlikte korunur. Excel 2003’ten yeni işlevler (IFERROR, SUMIFS veya XLOOKUP gibi), tanımlı adlar ya da biçimin sınırlarını aşan hücreler içerenler son hesaplanan değerlerine dönüşür; araç kaç tane olduğunu söyler. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri, bağlantılar, birleştirilmiş hücreler, boyutlar ve sabit bölmeler korunur; eski biçim en fazla 56 farklı renk tutar. Notlar, grafikler ve görseller aktarılmaz. Koşullu biçimlendirmeden, bir değerle karşılaştıran ya da metin, boş hücre veya hata arayan kurallar korunur."
+          "a": "Formüller son sonuçlarıyla birlikte korunur. Excel 2003’ten yeni işlevler (IFERROR, SUMIFS veya XLOOKUP gibi), tanımlı adlar ya da biçimin sınırlarını aşan hücreler içerenler son hesaplanan değerlerine dönüşür; araç kaç tane olduğunu söyler. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri, bağlantılar, notlar, birleştirilmiş hücreler, boyutlar ve sabit bölmeler korunur; eski biçim en fazla 56 farklı renk tutar. Grafikler ve görseller aktarılmaz. Koşullu biçimlendirmeden, bir değerle karşılaştıran ya da metin, boş hücre veya hata arayan kurallar korunur; kendi sayfasında kalan açılır listeler ve giriş kuralları da korunur."
         },
         {
           "q": "Dosya denetleniyor mu?",
@@ -27255,7 +27255,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap ve sabitle",
         "download": "XLS indir",
-        "note": "Her sayfayı değerleri ve biçimlendirmesiyle dönüştürür. Formüller eski biçimin izin verdiği ölçüde korunur, diğerleri son hesaplanan değerlerine dönüşür; notlar, grafikler ve görseller aktarılmaz, koşullu biçimlendirmenin yalnızca basit kuralları aktarılır.",
+        "note": "Her sayfayı değerleri ve biçimlendirmesiyle dönüştürür. Formüller eski biçimin izin verdiği ölçüde korunur, diğerleri son hesaplanan değerlerine dönüşür; grafikler ve görseller aktarılmaz, koşullu biçimlendirmenin yalnızca basit kuralları aktarılır.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",

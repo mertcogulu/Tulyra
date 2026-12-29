@@ -18,6 +18,7 @@ import { fileRowHeight } from "./row-height";
 import { linkRecord, pack, xlsFormats } from "./xls-write";
 import { conditionalRecords, ruleColors } from "./xls-conditional-write";
 import { XLS_CONDITIONAL, XlsConditional } from "./xls-conditional";
+import { XlsDrawings } from "./xls-note-write";
 import { validationRecords, XlsValidations } from "./xls-validation";
 import { readLink, readPalette, xlsLooks, XlsNotes } from "./xls-style";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
@@ -533,7 +534,7 @@ export interface WriteXlsOptions {
   types: boolean;
   /** Bold, frozen first row. */
   header: boolean;
-  /** Also write the sheets' formatting: looks, number formats, links, merged cells, sizes, hidden lines, frozen panes, and the conditional formatting and rules for entries that fit (not notes). */
+  /** Also write the sheets' formatting: looks, number formats, links, notes, merged cells, sizes, hidden lines, frozen panes, and the conditional formatting and rules for entries that fit. */
   styles?: boolean;
   /** The formula of a cell whose value the sheet holds, and whether it is an array formula. Ones the format can't hold leave their value. */
   formula?: (sheet: number, row: number, col: number) => { node: Node; array?: boolean } | null;
@@ -672,6 +673,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     const i = byName.get(name.toLowerCase());
     return i === undefined ? null : place(i);
   };
+  const drawings = new XlsDrawings();
   // Sheet substreams first, to collect the shared strings.
   const drafts = sheets.map((sheet, si) => {
     const b = new Out();
@@ -735,6 +737,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
         else b.record(0x00fd, fields([["u16", r], ["u16", c], ["u16", head ? XF_BOLD : xf(15)], ["u32", shared(value)]]));
       }
     }
+    for (const [type, body] of drawings.sheet(styles)) b.record(type, body);
     const panes = freeze ?? (o.header && sheet.rows.length > 1 ? { rows: 1, cols: 0 } : null);
     const frozen = !!panes;
     b.record(0x023e, fields([["u16", (si === shownFirst ? 0x0600 : 0) | 0x00b6 | (frozen ? 0x0108 : 0)], ["u16", 0], ["u16", 0], ["u16", 0x40], ["u16", 0], ["u16", 0], ["u16", 0], ["u32", 0]]));
@@ -789,6 +792,9 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   }
   const printNames = o.styles ? printNameRecords(sheets.map((s) => s.from.page), place) : [];
   for (const [type, body] of [...linkRecords(sheets.length, linked), ...printNames]) g.record(type, body);
+  // Split like any long record, the later parts as CONTINUE.
+  const drawn = drawings.group() ?? new Uint8Array();
+  for (let i = 0; i < drawn.length; i += 8224) g.record(i ? 0x003c : 0x00eb, drawn.subarray(i, i + 8224));
   writeSst(g, strings, total);
   g.record(0x000a, new Uint8Array(0));
   const globals = g.bytes();

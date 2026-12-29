@@ -22733,7 +22733,7 @@
         },
         {
           "q": "What is kept when I save?",
-          "a": "XLSX keeps every sheet with its values, formulas and formatting, together with the calculated results, so Excel, LibreOffice and Google Sheets open it ready to use. ODS keeps the same, XLS the values, formatting and the formulas its older functions allow (not notes), and CSV the values of the sheet you are on. Formulas with functions newer than Excel 2003, such as IFERROR or SUMIFS, are saved in XLS as their values."
+          "a": "XLSX keeps every sheet with its values, formulas and formatting, together with the calculated results, so Excel, LibreOffice and Google Sheets open it ready to use. ODS keeps the same, XLS the values, formatting and the formulas its older functions allow, and CSV the values of the sheet you are on. Formulas with functions newer than Excel 2003, such as IFERROR or SUMIFS, are saved in XLS as their values."
         },
         {
           "q": "Can I sort rows?",
@@ -22805,7 +22805,7 @@
         },
         {
           "q": "Are notes and comments on cells kept?",
-          "a": "Yes. Notes and comments from XLSX files and comments from ODS files are kept as text, without their authors and dates, and saved in both formats. A red corner marks a cell with a note; select the cell to read it, and use Note or Shift+F2 to write, change or remove one. Notes move with their cells when you sort or insert rows and columns. Notes in old XLS files (Excel 97–2003) are read too."
+          "a": "Yes. Notes and comments from XLSX files and comments from ODS files are kept as text, without their authors and dates, and saved in both formats and in XLS. A red corner marks a cell with a note; select the cell to read it, and use Note or Shift+F2 to write, change or remove one. Notes move with their cells when you sort or insert rows and columns. Notes in old XLS files (Excel 97–2003) are read too."
         }
       ],
       "ui": {
@@ -27236,7 +27236,7 @@
         },
         {
           "q": "What about formulas?",
-          "a": "Formulas are kept, with their last results. Those with functions newer than Excel 2003 (such as IFERROR, SUMIFS or XLOOKUP), defined names or cells past the format’s limits become their last calculated values, and the tool says how many. Fonts, colours, borders, number formats, links, merged cells, sizes and frozen panes are kept, with at most 56 different colours, which is all the old format holds. Notes, charts and images are not carried over. Of conditional formatting, rules that compare with a value or look for text, empty cells or errors are kept."
+          "a": "Formulas are kept, with their last results. Those with functions newer than Excel 2003 (such as IFERROR, SUMIFS or XLOOKUP), defined names or cells past the format’s limits become their last calculated values, and the tool says how many. Fonts, colours, borders, number formats, links, notes, merged cells, sizes and frozen panes are kept, with at most 56 different colours, which is all the old format holds. Charts and images are not carried over. Of conditional formatting, rules that compare with a value or look for text, empty cells or errors are kept, and so are drop-down lists and rules for entries that stay within their sheet."
         },
         {
           "q": "Is the file checked?",
@@ -27255,7 +27255,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold, frozen first row",
         "download": "Download XLS",
-        "note": "Converts every sheet with its values and formatting. Formulas are kept where the old format allows, others become their last calculated values; notes, charts and images are not carried over, and of conditional formatting only the simpler rules.",
+        "note": "Converts every sheet with its values and formatting. Formulas are kept where the old format allows, others become their last calculated values; charts and images are not carried over, and of conditional formatting only the simpler rules.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",

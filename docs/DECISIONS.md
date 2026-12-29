@@ -4123,3 +4123,13 @@ into them (`tools/office/xls-validation.ts`). Before, opening an XLS file droppe
   to 225 and hints to 255.
 - The flags and the order of the fields were compared with LibreOffice's source. Written files were checked by reading them
   back, not in Excel or LibreOffice.
+
+## D-227 — Notes saved in XLS files (2026-12-29)
+The spreadsheet editor and the XLSX to XLS converter write cell notes into XLS files (`tools/office/xls-note-write.ts`).
+Before, they were left out.
+
+- A note is a hidden text box beside its cell, so the file gets Office drawing records too: one per workbook and those of
+  each sheet with notes. Wrong lengths there make Excel call a file damaged, so a test follows every length to its end.
+- The layout and values were compared with Apache POI and Spreadsheet::WriteExcel, whose files Excel opens. Written files
+  were read back here, not opened in Excel or LibreOffice; this one should be tried in Excel before a release.
+- Notes have no author, as elsewhere on this site, and use the workbook's first font.

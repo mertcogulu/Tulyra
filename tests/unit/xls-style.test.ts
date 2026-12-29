@@ -58,9 +58,7 @@ describe("formatting written to XLS files", () => {
   it("is read back as it was", () => {
     const [sheet] = readXls(xlsStyledFile(), { styles: true }).sheets;
     const back = readXls(writeXls([sheet!], save), { styles: true }).sheets[0]!;
-    // Notes aren't written.
-    const plain = sheet!.styles!.map((line) => line.map((st) => (st?.note ? { ...st, note: undefined } : st)));
-    expect(back).toEqual({ ...sheet, styles: plain });
+    expect(back).toEqual(sheet);
   });
 
   it("keeps dates, own number formats, mail links and cells past the values", () => {
