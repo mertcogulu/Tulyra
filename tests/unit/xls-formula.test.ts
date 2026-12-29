@@ -55,6 +55,11 @@ describe("formula tokens of XLS files", () => {
     const start = performance.now();
     for (const t of [[], [0x03], [...int(1), ...int(2)], [0x24, 1], funcVar(3, 4), funcVar(1, 9999), [0x02, 0, 0, 0, 0], [0x17, 9, 0, 65], name(99), name(3), [0x60, 0, 0, 0, 0, 0, 0, 0], func(4)]) expect(text(t)).toBeNull();
     const big: XlsLinks = { ...links, names: Array.from({ length: 9 }, (_, i) => ({ name: `N${i}`, tokens: { rgce: Uint8Array.from(Array.from({ length: 5000 }, () => name(i + 2)).flat()), extra: new Uint8Array() } })) };
+    // Long texts in damaged formulas count too: later formulas aren't read once the limit is reached.
+    const read = xlsFormulas(links);
+    const long = { rgce: Uint8Array.from([...Array.from({ length: 200 }, () => str("x".repeat(255))).flat()]), extra: new Uint8Array() };
+    for (let i = 0; i < 2100; i++) expect(read(long, 0, 0)).toBeNull();
+    expect(read({ rgce: Uint8Array.from(int(1)), extra: new Uint8Array() }, 0, 0)).toBeNull();
     expect(xlsFormulas(big)({ rgce: Uint8Array.from(name(1)), extra: new Uint8Array() }, 0, 0)).toBeNull();
     expect(performance.now() - start).toBeLessThan(5000);
     expect(tokensAt(Uint8Array.from([5, 0, 1]), 0)).toBeNull();
@@ -65,12 +70,11 @@ describe("formula tokens of XLS files", () => {
 describe("formulas in XLS files", () => {
   const file = xlsFile;
   it("are read, shared and array ones too, and calculated again", () => {
-    const { sheets } = readXls(file(), { formulas: true, formats: true });
+    const { sheets } = readXls(file(), { formulas: true, styles: true });
     expect(sheets[0]!.formulas).toEqual([
       ["", "=A1*10", '=A1&"x"', "=DATE(2024,3,1)"],
       ["", "=A2*10", "=SUM(A1:A3*2)", "=Two!A1"],
       ["", "=A3*10", "", "=DATE(2024,3,1)"],
-      ["", "", "", ""],
     ]);
     const book = bookFromSheets(sheets);
     const calc = new Calculator(book);
@@ -98,7 +102,7 @@ it("a formula's date stays a date when it is calculated, in every format", () =>
     writeXlsx([{ name: "S", rows: [["2024-03-01"]], styles: [[{ numFmt: "yyyy-mm-dd" }]] }], { numbers: true, dates: true, booleans: true, header: false, cell: () => ({ formula: "DATE(2024,3,1)", value: 45352 }) }),
     writeOds([{ name: "S", rows: [["2024-03-01"]] }], { types: true, header: false, formula: () => ({ formula: "of:=DATE(2024;3;1)" }) }),
   ];
-  const sheets = [readXlsx(files[0]!, { formulas: true, styles: true }).sheets, readOds(files[1]!, { formulas: true, styles: true }).sheets, readXls(xlsFile(), { formulas: true, formats: true }).sheets];
+  const sheets = [readXlsx(files[0]!, { formulas: true, styles: true }).sheets, readOds(files[1]!, { formulas: true, styles: true }).sheets, readXls(xlsFile(), { formulas: true, styles: true }).sheets];
   const shown = sheets.map((s, i) => {
     const book = bookFromSheets(s);
     const [r, c] = i === 2 ? [2, 3] : [0, 0];

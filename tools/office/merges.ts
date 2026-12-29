@@ -39,10 +39,28 @@ export const overlaps = (a: MergedRange, b: MergedRange) => a.top <= b.bottom &&
 /** Ranges kept from a file: within the sheet's limits, cut to them, and none overlapping an earlier one (as Excel refuses). */
 export function tidyMerges(list: MergedRange[], maxRows: number, maxCols: number): MergedRange[] | undefined {
   const out: MergedRange[] = [];
+  // Filed by blocks of 64 rows, so each is compared with its neighbours only; a damaged file's work is limited.
+  const blocks = new Map<number, MergedRange[]>();
+  let work = 50_000_000;
   for (const m of list) {
+    if (work <= 0) break;
     if (m.top >= maxRows || m.left >= maxCols) continue;
     const cut = ordered(m.top, m.left, Math.min(m.bottom, maxRows - 1), Math.min(m.right, maxCols - 1));
-    if (cut && !out.some((o) => overlaps(o, cut))) out.push(cut);
+    if (!cut) continue;
+    const [first, last] = [cut.top >> 6, cut.bottom >> 6];
+    let free = true;
+    for (let b = first; b <= last && free; b++) {
+      const near = blocks.get(b);
+      work -= 1 + (near?.length ?? 0);
+      if (near?.some((o) => overlaps(o, cut))) free = false;
+    }
+    if (!free) continue;
+    out.push(cut);
+    for (let b = first; b <= last; b++) {
+      const near = blocks.get(b);
+      if (near) near.push(cut);
+      else blocks.set(b, [cut]);
+    }
   }
   return out.length ? out : undefined;
 }

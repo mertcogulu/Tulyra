@@ -55,7 +55,7 @@ import {
   X,
   WrapText,
 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useI18n } from "@/components/layout/I18nProvider";
 import { FileDropzone } from "@/components/tool-ui/FileDropzone";
@@ -1229,7 +1229,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             sheets = readOds(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true }).sheets;
           }
           next = bookFromSheets(sheets);
-        } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, formats: true }).sheets);
+        } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true }).sheets);
         else {
           const decoded = decodeText(bytes);
           if (!decoded.ok) throw new ToolError("wrong_format");
@@ -1605,6 +1605,21 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         </div>
       ));
   };
+  /**
+   * The text of merged cells that reach into this part from another one, across the edge of the frozen
+   * panes: drawn again for the eye only, since the cell itself is in the part of its first cell.
+   */
+  const paintAcross = (region: string, inView: MergedRange[]) =>
+    inView
+      .filter((m) => regionOf(m.top, m.left) !== region && !(editingCell && editingCell.where === "cell" && editingCell.row === m.top && editingCell.col === m.left))
+      .map((m) => {
+        const el = drawCell(m.top, m.left);
+        return el ? (
+          <div key={`x${m.top}-${m.left}`} className="absolute left-0" style={{ top: tops[m.top], width: lefts[cols] }} aria-hidden="true" data-testid={`sheet-across-${region}-${cellName(m.top, m.left)}`}>
+            {cloneElement(el, { id: undefined, role: undefined, "data-cell": undefined, "aria-label": undefined, "aria-selected": undefined, "aria-colindex": undefined, "aria-colspan": undefined, "aria-rowspan": undefined })}
+          </div>
+        ) : null;
+      });
   /** One part of the grid: its grid lines, fills and borders, the selection and the cells, in the grid's own coordinates. */
   const layer = (region: string, ra: number, rb: number, ca: number, cb: number) => {
     const { fills, borders, inView } = paintUnder(ra, rb, ca, cb);
@@ -1631,6 +1646,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           style={activeMerge ? { top: tops[activeMerge.top], left: lefts[activeMerge.left], width: lefts[activeMerge.right + 1]! - lefts[activeMerge.left]!, height: spanH(activeMerge.top, activeMerge.bottom) } : { top: tops[sel.row], left: lefts[sel.col], width: colW(sel.col), height: rowH(sel.row) }}
           aria-hidden="true"
         />
+        {paintAcross(region, inView)}
         {paintCells(region, ra, rb, ca, cb, inView)}
       </>
     );

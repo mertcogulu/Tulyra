@@ -3821,3 +3821,16 @@ The spreadsheet editor read old Excel files (.xls) as values only. It now reads 
   XLS to XLSX converter too.
 - Saving as XLS still writes values. Checked with records written by hand from the format's description; not with files
   saved by Excel.
+
+## D-201 — Formatting of XLS files (2026-12-29)
+The spreadsheet editor shows old Excel files (.xls) with their formatting and keeps it when they are saved as XLSX or ODS.
+
+- **Read** (`tools/office/xls-style.ts`, own code from the published MS-XLS format): fonts, sizes, colours with the
+  workbook's own palette, solid fills, borders, alignment, wrapped text, number formats, web links and links within the
+  workbook, notes, merged cells, column widths, row heights, hidden lines and frozen panes, by the rules the XLSX reader has.
+- **Left out:** pattern fills, rotated text, the exact colours that Excel 2007 and later store beside the palette, links
+  to files on a computer, and fonts, colours and borders of Excel 5/95 files.
+- **Limits:** text in formulas counts as work even when the formula is damaged; the sheets of a file may span one full
+  sheet (65,536 × 256 cells) in all, and a larger file is refused; merged ranges are compared with their neighbours only.
+- **An older mistake corrected:** the text of a merged cell that crosses the edge of frozen panes was cut there, in every format.
+- Saving as XLS still writes values without formatting. Checked with records written by hand; not with files saved by Excel.

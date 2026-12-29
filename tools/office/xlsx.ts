@@ -44,7 +44,7 @@ export function tidyHidden(list: number[] | undefined, max: number): number[] | 
 export interface Sheet {
   name: string;
   rows: string[][];
-  /** With ReadOptions.formulas: each cell's formula ("=SUM(A1:A3)") or "", the same shape as rows. */
+  /** With ReadOptions.formulas: each cell's formula ("=SUM(A1:A3)") or "", by row and column; rows may be shorter or missing. */
   formulas?: string[][];
   /**
    * With ReadOptions.widths: column widths in Excel's unit (see col-width.ts), 0 for a column with

@@ -22733,7 +22733,7 @@
         },
         {
           "q": "Kaydederken ne korunur?",
-          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri, CSV ise bulunduğunuz sayfanın değerlerini saklar. Eski XLS dosyalarından (Excel 97–2003) değerlerle birlikte formüller ve sayı biçimleri de okunur; bunları korumak için XLSX veya ODS olarak kaydedin."
+          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri, CSV ise bulunduğunuz sayfanın değerlerini saklar. Eski XLS dosyalarından (Excel 97–2003) değerlerle birlikte formüller ve biçimlendirme de okunur; bunları korumak için XLSX veya ODS olarak kaydedin."
         },
         {
           "q": "Satırları sıralayabilir miyim?",
@@ -22777,7 +22777,7 @@
         },
         {
           "q": "Hücrelerdeki notlar ve açıklamalar korunur mu?",
-          "a": "Evet. XLSX dosyalarındaki notlar ve açıklamalar ile ODS dosyalarındaki açıklamalar, yazarları ve tarihleri olmadan metin olarak korunur ve iki biçime de kaydedilir. Notu olan hücrenin köşesinde kırmızı bir işaret durur; okumak için hücreyi seçin, yazmak, değiştirmek ya da kaldırmak için Not'u veya Shift+F2'yi kullanın. Sıraladığınızda ya da satır ve sütun eklediğinizde notlar hücreleriyle taşınır. Eski XLS dosyalarındaki notlar okunmaz."
+          "a": "Evet. XLSX dosyalarındaki notlar ve açıklamalar ile ODS dosyalarındaki açıklamalar, yazarları ve tarihleri olmadan metin olarak korunur ve iki biçime de kaydedilir. Notu olan hücrenin köşesinde kırmızı bir işaret durur; okumak için hücreyi seçin, yazmak, değiştirmek ya da kaldırmak için Not'u veya Shift+F2'yi kullanın. Sıraladığınızda ya da satır ve sütun eklediğinizde notlar hücreleriyle taşınır. Eski XLS dosyalarındaki (Excel 97–2003) notlar da okunur."
         }
       ],
       "ui": {

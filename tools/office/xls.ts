@@ -6,12 +6,16 @@
  * and times as ISO text when their number format shows a date, TRUE/FALSE and error codes as
  * written. Formulas give their last calculated values (the stored result), and with `formulas` their text too.
  */
-import { tidyStyle, tidyStyles, type StyleGrid } from "./cell-style";
+import { INDEXED_COLORS, tidyStyle, tidyStyles, withLink, withNotes, type StyleGrid } from "./cell-style";
+import { roundWidth, tidyWidths } from "./col-width";
+import { ordered, tidyMerges, type MergedRange } from "./merges";
+import { fileRowHeight } from "./row-height";
+import { readLink, readPalette, xlsLooks, XlsNotes } from "./xls-style";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
 import { sharedAt, tokensAt, XLS_ERRORS, xlsFormulas, type XlsLinks, type XlsTokens } from "./xls-formula";
 import { ToolError } from "@/lib/validation/errors";
 import { readCfb, writeCfb } from "./cfb";
-import { asNumber, isDateFormat, isoToSerial, isTimeOnlyFormat, MAX_CELLS, numberText, serialToDuration, serialToIso, sheetName, type Sheet } from "./xlsx";
+import { asNumber, isDateFormat, isoToSerial, isTimeOnlyFormat, MAX_CELLS, numberText, serialToDuration, serialToIso, sheetName, tidyFreeze, tidyHidden, NOTE_COLS, NOTE_ROWS, type Freeze, type Sheet } from "./xlsx";
 
 export interface XlsInfo {
   /** 8 for Excel 97–2003, 5 for Excel 5/95. */
@@ -144,8 +148,16 @@ function rk(v: number): number {
   return v & 1 ? n / 100 : n;
 }
 
-/** `formulas`: also return each cell's formula, as it is typed (Excel 97 and later), and `formats` its number format. */
-export function readXls(data: Uint8Array, o: { formulas?: boolean; formats?: boolean } = {}): XlsBook {
+/** The most cells the sheets of a file may span, empty ones included: one full sheet. */
+const MAX_GRID = 65_536 * 256;
+
+/** Records of one cell: number, text, true or false, formula, or empty with formatting. */
+const CELLS = new Set([0x00fd, 0x0204, 0x00d6, 0x0203, 0x027e, 0x0205, 0x0006, 0x0201]);
+const some = <K extends keyof Sheet>(key: K, value: Sheet[K] | undefined) => (value === undefined ? {} : { [key]: value }) as Partial<Pick<Sheet, K>>;
+
+/** `formulas`: also return each cell's formula, as it is typed (Excel 97 and later), and `styles` the sheets' formatting: cell formats, links,
+ * notes, merged cells, column widths, row heights, hidden lines and frozen panes (from Excel 5/95 files without fonts, colours and borders). */
+export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: boolean } = {}): XlsBook {
   const cfb = readCfb(data);
   if (cfb.read("EncryptedPackage")) throw new ToolError("encrypted");
   const stream = cfb.read("Workbook") ?? cfb.read("Book");
@@ -160,6 +172,9 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; formats?: boo
   let date1904 = false;
   const formats = new Map<number, string>();
   const xfFormat: number[] = [];
+  const xfs: Uint8Array[] = [];
+  const fonts: Uint8Array[] = [];
+  let palette: string[] = INDEXED_COLORS;
   const sheetsAt: { name: string; at: number; type: number }[] = [];
   let sst: string[] = [];
   let sstParts: Uint8Array[] | null = null;
@@ -191,7 +206,11 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; formats?: boo
       }
     } else if (r.type === 0x0022) date1904 = u16(d, 0) === 1;
     else if (r.type === 0x041e) formats.set(u16(d, 0), biff === 8 ? biff8String(d, 2, 2).text : latin(d, 3, d[2]!, decoder));
-    else if (r.type === 0x00e0) xfFormat.push(u16(d, 2));
+    else if (r.type === 0x00e0) {
+      xfFormat.push(u16(d, 2));
+      xfs.push(d);
+    } else if (r.type === 0x0031) fonts.push(d);
+    else if (r.type === 0x0092 && d.length >= 2) palette = readPalette(d);
     else if (r.type === 0x0085) {
       const name = biff === 8 ? biff8String(d, 6, 1).text : latin(d, 7, d[6]!, decoder);
       sheetsAt.push({ name, at: u32(d, 0), type: d[5]! });
@@ -220,14 +239,14 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; formats?: boo
     const kind = Number.isFinite(v) ? dateKind(xf) : null;
     return kind === "time" ? serialToDuration(v) : kind === "date" ? serialToIso(v, date1904) : numberText(String(v));
   };
-  /** Number formats by cell format, as the XLSX reader gives them. */
-  const styles = o.formats
-    ? xfFormat.map((id, xf) => {
-        const date = dateKind(xf) !== null;
-        const code = formats.get(id) ?? (date ? BUILTIN_DATE_FORMATS[id] : BUILTIN_FORMATS[id]);
-        return code && code !== "@" && !(date && isPlainDateCode(code)) ? tidyStyle({ numFmt: code }) : undefined;
-      })
-    : [];
+  /** A cell format's number format, as the XLSX reader gives it. */
+  const numFmt = (xf: number) => {
+    const id = xfFormat[xf]!;
+    const date = dateKind(xf) !== null;
+    const code = formats.get(id) ?? (date ? BUILTIN_DATE_FORMATS[id] : BUILTIN_FORMATS[id]);
+    return code && code !== "@" && !(date && isPlainDateCode(code)) ? code : undefined;
+  };
+  const styles = !o.styles ? [] : biff === 8 ? xlsLooks(fonts, xfs, palette, numFmt) : xfs.map((_, xf) => tidyStyle({ numFmt: numFmt(xf) }));
   const sheetNames = sheetsAt.map((s, i) => (s.type === 0 ? s.name || `Sheet${sheetsAt.slice(0, i + 1).filter((x) => x.type === 0).length}` : null));
   const formulaText = xlsFormulas({
     sheet: (i) => {
@@ -247,11 +266,15 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; formats?: boo
   const info: XlsInfo = { biff, formulas: 0, merged: 0, skippedSheets: 0 };
   const sheets: Sheet[] = [];
   let cells = 0;
+  let room = MAX_GRID;
+  const read = new Set<number>();
   for (const s of sheetsAt) {
-    if (s.type !== 0 || s.at >= stream.length) {
+    // Two sheets are never in the same place.
+    if (s.type !== 0 || s.at >= stream.length || read.has(s.at)) {
       info.skippedSheets++;
       continue;
     }
+    read.add(s.at);
     const rows: string[][] = [];
     const put = (row: number, col: number, text: string) => {
       if (text === "" || col > 255) return;
@@ -262,14 +285,27 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; formats?: boo
       if (++cells > MAX_CELLS) throw new ToolError("output_too_large");
     };
     let pendingString: { row: number; col: number } | null = null;
-    const grid: StyleGrid = [];
+    // With o.styles: the format of each cell the file lists, of formatted rows' other cells, and of columns.
+    const cellXf = new Map<number, number[]>();
+    const rowXf = new Map<number, number>();
+    const columns: { first: number; last: number; width: number; xf: number; hidden: boolean }[] = [];
+    const heights: { row: number; height: number; custom: boolean }[] = [];
+    const hiddenRows: number[] = [];
+    let defaultHeight = 12.75;
+    let frozen = false;
+    let freeze: Freeze | undefined;
+    const merges: MergedRange[] = [];
+    const links: { top: number; bottom: number; left: number; right: number; link: string }[] = [];
+    const notes = new XlsNotes();
     const style = (row: number, col: number, xf: number) => {
-      const st = styles[xf];
-      if (!st || col > 255) return;
-      while (grid.length <= row) grid.push([]);
-      const line = grid[row]!;
-      while (line.length < col) line.push(undefined);
-      line[col] = st;
+      if (!o.styles || col > 255) return;
+      const line = cellXf.get(row);
+      if (line) line[col] = xf;
+      else {
+        const first: number[] = [];
+        first[col] = xf;
+        cellXf.set(row, first);
+      }
     };
     const found: { row: number; col: number; tokens: XlsTokens }[] = [];
     // Formulas several cells share (null: an array formula over several cells, which keep their values), by their first cell.
@@ -290,13 +326,15 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; formats?: boo
         continue;
       }
       if (r.type === 0x000a) break;
+      if (o.styles && biff === 8) notes.add(r.type, d);
+      if (o.styles && r.type === 0x0225 && d.length >= 4) defaultHeight = u16(d, 2) / 20;
       if (pendingString && r.type !== 0x0207 && r.type !== 0x04bc && r.type !== 0x0221) pendingString = null;
       // A short text result of a formula (STRING) can be under six bytes too.
       if (d.length < 6 && r.type !== 0x00e5 && r.type !== 0x0207) continue;
       const row = u16(d, 0);
       const col = u16(d, 2);
       const xf = u16(d, 4);
-      if (o.formats && (r.type === 0x0203 || r.type === 0x027e || r.type === 0x0006)) style(row, col, xf);
+      if (CELLS.has(r.type)) style(row, col, xf);
       switch (r.type) {
         case 0x00fd:
           put(row, col, sst[u32(d, 6)] ?? "");
@@ -354,11 +392,50 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; formats?: boo
           break;
         case 0x00e5:
           info.merged += u16(d, 0);
+          if (o.styles)
+            for (let i = 0, at = 2; i < u16(d, 0) && at + 8 <= d.length; i++, at += 8) {
+              const m = ordered(u16(d, at), u16(d, at + 4), u16(d, at + 2), u16(d, at + 6));
+              if (m && m.right <= 255) merges.push(m);
+            }
           break;
+        case 0x00be:
+          // Empty cells with formatting; alone they are 0x0201.
+          for (let c = col, at = 4; at + 2 <= d.length - 2; c++, at += 2) style(row, c, u16(d, at));
+          break;
+        case 0x007d:
+          if (d.length >= 10) columns.push({ first: row, last: Math.min(col, 255), width: xf / 256, xf: u16(d, 6), hidden: (d[8]! & 1) !== 0 });
+          break;
+        case 0x0208: {
+          if (d.length < 16) break;
+          const flags = d[12]!;
+          if (flags & 0x20) hiddenRows.push(row);
+          if (!(d[7]! & 0x80)) heights.push({ row, height: u16(d, 6) / 20, custom: (flags & 0x40) !== 0 });
+          if (flags & 0x80) rowXf.set(row, u16(d, 14) & 0x0fff);
+          break;
+        }
+        case 0x023e:
+          frozen = (d[0]! & 0x08) !== 0;
+          break;
+        case 0x0041:
+          if (frozen) freeze = tidyFreeze({ rows: col, cols: row });
+          break;
+        case 0x01b8: {
+          const link = biff === 8 && o.styles ? readLink(d) : undefined;
+          if (link) links.push({ top: row, bottom: col, left: xf, right: u16(d, 6), link });
+          break;
+        }
       }
     }
     while (rows.length && rows[rows.length - 1]!.every((x) => x === "")) rows.pop();
-    const width = rows.reduce((w, r) => Math.max(w, r.length), 0);
+    // Sheets are rectangles as wide and long as their values and formulas reach, all of them within a limit.
+    let width = rows.reduce((w, r) => Math.max(w, r.length), 0);
+    let length = rows.length;
+    for (const f of found) {
+      width = Math.max(width, f.col + 1);
+      length = Math.max(length, f.row + 1);
+    }
+    if ((room -= width * length) < 0) throw new ToolError("output_too_large");
+    while (rows.length < length) rows.push([]);
     for (const r of rows) while (r.length < width) r.push("");
     const sheet: Sheet = { name: s.name || `Sheet${sheets.length + 1}`, rows };
     if (found.length) {
@@ -368,23 +445,49 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; formats?: boo
         const shared = at && common.get(`${at.row},${at.col}`);
         const text = at && !shared ? null : formulaText(shared ? shared.tokens : f.tokens, f.row, f.col, !!shared && !shared.array);
         if (!text) continue;
-        // A formula with an empty result can be past the values.
-        while (rows.length <= f.row) rows.push(Array<string>(width).fill(""));
         while (formulas.length <= f.row) formulas.push([]);
         const line = formulas[f.row]!;
         while (line.length < f.col) line.push("");
         line[f.col] = text;
       }
-      const wide = formulas.reduce((w, line) => Math.max(w, line.length), width);
-      sheet.formulas = rows.map((row, r) => {
-        while (row.length < wide) row.push("");
-        const line = formulas[r] ?? [];
-        while (line.length < wide) line.push("");
-        return line;
-      });
+      sheet.formulas = formulas;
     }
-    const tidy = tidyStyles(grid);
-    if (tidy) sheet.styles = tidy;
+    if (o.styles) {
+      // Within the data, as in the XLSX reader; lines and notes a little past it.
+      const cap = Math.max(width, 64);
+      const colXf: number[] = [];
+      const widths: number[] = [];
+      const hiddenCols: number[] = [];
+      for (const c of columns)
+        for (let i = c.first; i <= Math.min(c.last, cap - 1); i++) {
+          colXf[i] = c.xf;
+          if (c.width > 0) widths[i] = roundWidth(c.width);
+          if (c.hidden) hiddenCols.push(i);
+        }
+      const grid: StyleGrid = rows.map((_, r) => {
+        const own = cellXf.get(r);
+        return Array.from({ length: width }, (_, c) => styles[own?.[c] ?? rowXf.get(r) ?? colXf[c] ?? -1]);
+      });
+      let budget = MAX_CELLS;
+      for (const l of links)
+        for (let r = l.top; r <= Math.min(l.bottom, rows.length - 1) && budget > 0; r++)
+          for (let c = l.left; c <= Math.min(l.right, width - 1) && budget > 0; c++, budget--) grid[r]![c] = withLink(grid[r]![c], l.link);
+      const look = withNotes(tidyStyles(grid), notes.list().filter((n) => n.row < rows.length + NOTE_ROWS && n.col < width + NOTE_COLS));
+      const lines: number[] = [];
+      for (const h of heights) {
+        const pt = h.row < rows.length + 64 ? fileRowHeight(h.height, h.custom, defaultHeight) : undefined;
+        if (pt) lines[h.row] = pt;
+      }
+      Object.assign(sheet, {
+        ...some("styles", look),
+        ...some("widths", tidyWidths(widths)),
+        ...some("heights", tidyWidths(lines)),
+        ...some("hiddenRows", tidyHidden(hiddenRows, rows.length + 64)),
+        ...some("hiddenCols", tidyHidden(hiddenCols, cap)),
+        ...some("freeze", freeze),
+        ...some("merges", tidyMerges(merges, XLS_MAX_ROWS, XLS_MAX_COLS)),
+      } satisfies Partial<Sheet>);
+    }
     sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format", { detail: "no worksheets" });
