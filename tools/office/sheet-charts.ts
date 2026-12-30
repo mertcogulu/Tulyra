@@ -276,8 +276,8 @@ export function readXlsxChart(doc: XNode, src: ChartSource): SheetChart | null {
 }
 
 export interface ChartPartOptions {
-  /** The values behind a formula, to keep a copy of in the chart. */
-  valuesOf?: (src: string) => (string | number)[] | null;
+  /** The values behind a formula, to keep a copy of in the chart: as numbers for what is drawn, as text for names and categories. */
+  valuesOf?: (src: string, kind: "str" | "num") => (string | number)[] | null;
   /** The relationship of the workbook the chart's cells are in, where it isn't the one around it. */
   workbook?: string;
 }
@@ -290,7 +290,7 @@ export function xlsxChartXml(chart: SheetChart, esc: (s: string) => string, o: C
     const own = readOwn(src);
     const points = (list: (string | number)[]) => `${kind === "num" ? "<c:formatCode>General</c:formatCode>" : ""}${v("ptCount", list.length)}${list.map((x, i) => (x === "" || (kind === "num" && typeof x !== "number") ? "" : `<c:pt idx="${i}"><c:v>${esc(String(x))}</c:v></c:pt>`)).join("")}`;
     if (own) return `<c:${kind}Lit>${points(own)}</c:${kind}Lit>`;
-    const copy = o.valuesOf?.(src);
+    const copy = o.valuesOf?.(src, kind);
     return `<c:${kind}Ref><c:f>${esc(src.slice(1))}</c:f>${copy ? `<c:${kind}Cache>${points(copy)}</c:${kind}Cache>` : ""}</c:${kind}Ref>`;
   };
   const isRef = (s: string) => /^=.*(!|#REF!)/.test(s) && (!!chartRange(s) || /#REF!/.test(s));

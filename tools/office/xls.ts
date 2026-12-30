@@ -694,6 +694,10 @@ const XF_DATE: Record<2 | 3 | 4, number> = { 2: 16, 3: 17, 4: 18 };
 const XF_BOLD = 19;
 
 /** Writes the sheets as an Excel 97–2003 workbook (BIFF8 in a compound file). */
+/** The height a row's text needs, in points, where the file sets none: the default, or more for large text and lines of its own. */
+const textHeight = (row: string[] = [], looks: StyleGrid[number] = []) =>
+  looks.reduce((h, look, c) => Math.max(h, look && row[c] ? (look.size ?? 10) * 1.275 * (look.wrap ? row[c]!.split("\n").length : 1) : 0), 12.75);
+
 export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   const used = new Set<string>();
   const sheets = (input.length ? input : [{ name: "Sheet1", rows: [] }]).map((s) => ({ name: sheetName(s.name, used), rows: s.rows.slice(0, XLS_MAX_ROWS).map((r) => r.slice(0, XLS_MAX_COLS)), from: s }));
@@ -760,10 +764,11 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     const lines = Math.min(XLS_MAX_ROWS, Math.max(length, heights.length, (hiddenRows.at(-1) ?? -1) + 1, rowLevels.length ? rowLevels.length + 1 : 0));
     const links: Uint8Array[] = [];
     for (let r = 0; r < lines; r++) {
-      // Rows with a height of their own or hidden come before the cells of their block of 32 rows.
+      // Each row with cells, a height of its own, or hidden has its record before the cells of its block of 32 rows. Excel writes
+      // them for all rows with cells, and some readers (macOS) show a row without one empty when others have theirs.
       if (r % 32 === 0)
         for (let i = r; i < Math.min(lines, r + 32); i++)
-          if (heights[i] || noRows.has(i) || rowLevels[i] || closedRows.has(i)) b.record(0x0208, pack([2, i], [2, 0], [2, width], [2, Math.round((heights[i] || 12.75) * 20)], [2, 0], [2, 0], [2, 0x0100 | (heights[i] ? 0x40 : 0) | (noRows.has(i) ? 0x20 : 0) | (rowLevels[i] ?? 0) | (closedRows.has(i) ? 0x10 : 0)], [2, 15]));
+          if (heights[i] || noRows.has(i) || rowLevels[i] || closedRows.has(i) || sheet.rows[i]?.some((v) => v !== "") || styles[i]?.some(Boolean)) b.record(0x0208, pack([2, i], [2, 0], [2, width], [2, Math.min(8190, Math.round((heights[i] || textHeight(sheet.rows[i], styles[i])) * 20))], [2, 0], [2, 0], [2, 0x0100 | (heights[i] ? 0x40 : 0) | (noRows.has(i) ? 0x20 : 0) | (rowLevels[i] ?? 0) | (closedRows.has(i) ? 0x10 : 0)], [2, 15]));
       const row = sheet.rows[r] ?? [];
       const looks = styles[r] ?? [];
       for (let c = 0; c < Math.min(XLS_MAX_COLS, Math.max(row.length, looks.length)); c++) {

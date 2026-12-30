@@ -69,6 +69,10 @@ describe("the look of DOC text", () => {
 });
 
 describe("the colours of RTF text", () => {
+  it("line breaks macOS writes as separators are line breaks", () => {
+    expect(runs(readRtf(Uint8Array.from("{\\rtf1\\ansi one\\uc0\\u8232 two}", (c) => c.charCodeAt(0))).blocks)).toEqual([[{ text: "one\ntwo" }]]);
+  });
+
   const rtf = (s: string) => runs(readRtf(Uint8Array.from(`{\\rtf1\\ansi{\\colortbl ;\\red192\\green0\\blue0;\\red255\\green255\\blue0;\\red0\\green0\\blue0;\\red5\\green99\\blue193;}${s}}`, (c) => c.charCodeAt(0))).blocks);
 
   it("come from the colour table, end with their group and \\plain, and leave black out", () => {

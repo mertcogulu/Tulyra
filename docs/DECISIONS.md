@@ -4397,3 +4397,15 @@ now read into the same fields DOCX and ODT files use.
 - **Left out:** fonts of text boxes, headers, footers and notes; patterns other than a plain fill.
 - White behind text counts as none, and the PostScript names macOS writes in RTF files (ArialMT) become their families' (Arial).
 - Checked with files built by hand after MS-DOC, and with DOC and RTF files written by macOS textutil; not with files saved by Word.
+
+## D-254 — Written files checked with a second program (2026-12-30)
+Until now, written files were only read back by our own readers. They were opened with macOS textutil and Quick Look, which share no code
+with this project. What they showed wrong is fixed:
+
+- **XLS:** only rows with a height of their own had a ROW record, and Quick Look showed all other rows empty. Every row with cells now has one,
+  as in Excel's files, high enough for large text and for lines of its own.
+- **XLSX charts:** their frame had no size and the chart no copy of its values, so previews left them out or drew them empty.
+- **DOCX:** the body font was only in the document's defaults, which macOS leaves out; it is now in the Normal style too.
+- **RTF, reading:** the separator macOS writes for a line break (U+2028) becomes a line break.
+- **Not changed:** macOS doesn't show DOCX highlights. Shading as well would show there, but Word's "no highlight" wouldn't remove it.
+- **Still open:** no file was opened in Word, Excel, PowerPoint or LibreOffice.

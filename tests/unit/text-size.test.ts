@@ -67,6 +67,7 @@ describe("text sizes in files", () => {
     const styles = new TextDecoder()
       .decode(files["word/styles.xml"]!)
       .replace('<w:sz w:val="22"/><w:szCs w:val="22"/><w:lang', "<w:lang")
+      .replace(/(<w:name w:val="Normal"\/><w:qFormat\/>)<w:rPr>.*?<\/w:rPr>/, "$1")
       .replace("</w:styles>", '<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="18"/></w:rPr></w:style></w:styles>');
     files["word/styles.xml"] = strToU8(styles);
     files["word/document.xml"] = strToU8(new TextDecoder().decode(files["word/document.xml"]!).replace("<w:p><w:r><w:t xml:space=\"preserve\">Another", '<w:p><w:pPr><w:pStyle w:val="Caption"/></w:pPr><w:r><w:t xml:space="preserve">Another'));

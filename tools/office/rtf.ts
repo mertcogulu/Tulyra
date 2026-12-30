@@ -182,6 +182,8 @@ export function readRtf(data: Uint8Array): DocxDocument {
   };
   function addText(text: string) {
     if (!text) return;
+    // The separators macOS writes for a line break (\u8232).
+    text = text.replace(/[\u2028\u2029]/g, "\n");
     if ((st.hidden || st.deleted) && (st.dest === "text" || st.dest === "note" || st.dest === "running")) return;
     switch (st.dest) {
       case "text": {

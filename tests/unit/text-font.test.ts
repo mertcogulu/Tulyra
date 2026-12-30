@@ -61,7 +61,7 @@ describe("fonts in files", () => {
 
   it("reads Word's theme fonts in its default style", () => {
     const files = unzipSync(writeDocx(model, new Map(), { font: "Arial", size: 11 }));
-    files["word/styles.xml"] = strToU8(decode(files["word/styles.xml"]).replace(/<w:rFonts [^>]*\/>/, '<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/>'));
+    files["word/styles.xml"] = strToU8(decode(files["word/styles.xml"]).replace(/<w:rFonts [^>]*\/>/, '<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/>').replace(/(<w:name w:val="Normal"\/><w:qFormat\/>)<w:rPr>.*?<\/w:rPr>/, "$1"));
     files["word/theme/theme1.xml"] = strToU8('<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme name="Office"><a:majorFont><a:latin typeface="Aptos Display"/></a:majorFont><a:minorFont><a:latin typeface="Aptos"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>');
     files["word/_rels/document.xml.rels"] = strToU8(decode(files["word/_rels/document.xml.rels"]).replace("</Relationships>", '<Relationship Id="rIdTheme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>'));
     expect(readDocx(zipSync(files)).font).toBe("Aptos");

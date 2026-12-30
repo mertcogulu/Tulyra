@@ -6,7 +6,7 @@
  * optional bold, frozen header row and fitted column widths. Own code;
  * fflate builds the ZIP package.
  */
-import { readXlsxChart, xlsxChartXml } from "./sheet-charts";
+import { chartRange, readXlsxChart, xlsxChartXml } from "./sheet-charts";
 import { chartShelf, pictureFiles, pictureShelf, readXlsxPictures, xlsxDrawingXml, type SheetPicture } from "./sheet-pictures";
 import { readXlsxProtection, xlsxProtectionXml, type SheetProtection } from "./protection";
 import { fromExcelRotation, toExcelRotation } from "./rotation";
@@ -799,6 +799,20 @@ export function sheetName(name: string, used: Set<string>): string {
 }
 
 export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
+  // Charts keep a copy of their cells' values, which previews show without working the workbook out; not of very large ranges.
+  let copies = 200_000;
+  const chartValues = (src: string, kind: "str" | "num"): (string | number)[] | null => {
+    const at = chartRange(src);
+    const rows = at && sheets.find((s) => s.name.toLowerCase() === at.sheet.toLowerCase())?.rows;
+    const size = at ? (at.bottom - at.top + 1) * (at.right - at.left + 1) : 0;
+    if (!rows || size > 10_000 || size > copies) return null;
+    copies -= size;
+    return Array.from({ length: size }, (_, i) => {
+      const width = at.right - at.left + 1;
+      const value = rows[at.top + Math.floor(i / width)]?.[at.left + (i % width)] ?? "";
+      return kind === "str" ? value : ((o.numbers ? asNumber(value) : null) ?? (o.dates ? isoToSerial(value)?.serial : undefined) ?? value);
+    });
+  };
   const strings: string[] = [];
   const index = new Map<string, number>();
   const sharedIndex = (s: string) => {
@@ -1020,7 +1034,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
       relXml.push(`<Relationship Id="rId${relXml.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${n}.xml"/>`);
       drawing = `<drawing r:id="rId${relXml.length}"/>`;
       const own = [...new Set(sheet.pictures.map((p) => p.chart ?? p.bytes))];
-      const files = own.map((x) => (x instanceof Uint8Array ? { type: "image", target: `media/${media.get(x)}` } : { type: "chart", target: `charts/chart${charts.push(xlsxChartXml(x, (s) => esc(clean(s))))}.xml` }));
+      const files = own.map((x) => (x instanceof Uint8Array ? { type: "image", target: `media/${media.get(x)}` } : { type: "chart", target: `charts/chart${charts.push(xlsxChartXml(x, (s) => esc(clean(s)), { valuesOf: chartValues }))}.xml` }));
       drawings.push({
         n,
         xml: xlsxDrawingXml(sheet.pictures, (p) => `rId${own.indexOf(p.chart ?? p.bytes) + 1}`, (s) => esc(clean(s))),

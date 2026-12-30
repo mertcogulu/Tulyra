@@ -194,7 +194,7 @@ export function xlsxDrawingXml(list: SheetPicture[], id: (p: SheetPicture) => st
     const rect = p.crop ? `<a:srcRect${["l", "t", "r", "b"].map((k, n) => (p.crop![n] ? ` ${k}="${Math.round(p.crop![n]! * 100_000)}"` : "")).join("")}/>` : "";
     const place = `<xdr:oneCellAnchor><xdr:from><xdr:col>${p.col}</xdr:col><xdr:colOff>${emu(p.dx)}</xdr:colOff><xdr:row>${p.row}</xdr:row><xdr:rowOff>${emu(p.dy)}</xdr:rowOff></xdr:from><xdr:ext ${size}/>`;
     if (p.chart)
-      return `${place}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Chart ${i + 1}"${p.alt ? ` descr="${esc(p.alt)}"` : ""}/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${id(p)}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>`;
+      return `${place}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Chart ${i + 1}"${p.alt ? ` descr="${esc(p.alt)}"` : ""}/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext ${size}/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${id(p)}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>`;
     return (
       place +
       `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="Picture ${i + 1}"${p.alt ? ` descr="${esc(p.alt)}"` : ""}/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>` +
