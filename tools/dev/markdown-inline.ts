@@ -40,7 +40,7 @@ const plainUrl = (s: string) => s.replace(ESCAPED, "$1").replace(/&amp;/g, "&");
 
 export const refName = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase().toUpperCase();
 
-const DEFINITION = /^\[((?:\\[\s\S]|[^[\]\\]){1,999})\]:[ \t]*\n?[ \t]*(<[^<>\n]*>|[^\s<]\S*)(?:(?:[ \t]+|[ \t]*\n[ \t]*)("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?[ \t]*(?:\n|$)/;
+const DEFINITION = /^\[((?:\\[\s\S]|[^[\]\\]){1,999})\]:[ \t]*(?:\n[ \t]*)?(<[^<>\n]*>|[^\s<]\S*)(?:(?:[ \t]+|[ \t]*\n[ \t]*)("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?[ \t]*(?:\n|$)/;
 
 /** Takes link definitions off the start of a paragraph; returns what is left. The first definition of a name counts. */
 export function takeDefinitions(text: string, refs: Map<string, LinkTarget>): string {
@@ -107,7 +107,6 @@ function join(pieces: Piece[]): string {
   return pieces.map((p) => (typeof p === "string" ? p : p.before + p.ch.repeat(p.n) + p.after)).join("");
 }
 
-const TARGET = /\(\s*(<[^<>\n]*>|(?:\\[!-/:-@[-`{-~]|[^\s()\\<]|\\|\((?:\\[()]|[^\s()])*\))(?:\\[!-/:-@[-`{-~]|[^\s()\\]|\\|\((?:\\[()]|[^\s()])*\))*)?(?:\s+("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?\s*\)/y;
 const LABEL = /\[((?:\\[\s\S]|[^[\]\\]){0,999})\]/y;
 const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+|[^\s<>@]+@[^\s<>@]+\.[a-z]{2,})>/iy;
 const BARE = /(?:https?:\/\/|www\.)[^\s<\]]+/iy;
@@ -120,6 +119,51 @@ const at = (re: RegExp, s: string, i: number) => {
   re.lastIndex = i;
   return re.exec(s);
 };
+
+const isSpace = (c: string | undefined) => c === " " || c === "\t" || c === "\n";
+/** Brackets inside an address deeper than this end the reading, as in other programs. */
+const MAX_DEPTH = 32;
+/** A title that is longer isn't one; without a limit, many unclosed titles would each be read to the end of the text. */
+const MAX_TITLE = 2000;
+
+/** "(address "title")" right after a link's text. A scanner of its own: every character is looked at once. */
+function readTarget(s: string, from: number): (LinkTarget & { end: number }) | null {
+  if (s[from] !== "(") return null;
+  let i = from + 1;
+  while (isSpace(s[i])) i++;
+  const start = i;
+  let url: string;
+  if (s[i] === "<") {
+    for (i++; i < s.length && s[i] !== ">"; i++) if (s[i] === "\n" || s[i] === "<") return null;
+    if (i >= s.length) return null;
+    url = s.slice(start, ++i);
+  } else {
+    let depth = 0;
+    for (; i < s.length && !isSpace(s[i]); i++) {
+      if (s[i] === "\\" && !isSpace(s[i + 1])) i++;
+      else if (s[i] === "(") {
+        if (++depth > MAX_DEPTH) return null;
+      } else if (s[i] === ")" && depth-- === 0) break;
+    }
+    if (depth > 0) return null;
+    url = s.slice(start, i);
+  }
+  const gap = i;
+  while (isSpace(s[i])) i++;
+  let title: string | undefined;
+  const close = s[i] === '"' || s[i] === "'" ? s[i] : s[i] === "(" ? ")" : null;
+  if (close && i > gap) {
+    const at = ++i;
+    for (; i < s.length && s[i] !== close; i++) {
+      if (s[i] === "\\") i++;
+      if (i - at > MAX_TITLE) return null;
+    }
+    if (i >= s.length) return null;
+    title = s.slice(at, i++).replace(ESCAPED, "$1");
+    while (isSpace(s[i])) i++;
+  }
+  return s[i] === ")" ? { url: plainUrl(url), title, end: i + 1 } : null;
+}
 
 /** A bare address without the punctuation that ends the sentence, or a bracket that was opened before it. */
 function trimAddress(url: string): string {
@@ -184,9 +228,10 @@ export function renderInline(s: string, o: MarkdownOptions, refs?: LinkRefs): st
         continue;
       }
       let target: LinkTarget | undefined;
-      if ((m = at(TARGET, s, i))) {
-        target = { url: plainUrl(m[1] ?? ""), title: m[2]?.slice(1, -1).replace(ESCAPED, "$1") };
-        i = TARGET.lastIndex;
+      const inline = readTarget(s, i);
+      if (inline) {
+        target = inline;
+        i = inline.end;
       } else if (refs?.size) {
         m = at(LABEL, s, i);
         const name = m?.[1]?.trim() ? m[1] : s.slice(b.from, end);

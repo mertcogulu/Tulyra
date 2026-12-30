@@ -152,6 +152,9 @@ interface HtmlElement {
 /** `stray`: an end tag without a start; browsers may still draw something for it ("</p>" is an empty paragraph). */
 type HtmlNode = HtmlElement | { type: "stray"; text: string; lower: string } | { type: "text"; text: string } | { type: "comment"; text: string } | { type: "doctype"; text: string };
 
+/** Browsers stop nesting at 512 levels as well; tags beyond are kept in their order, side by side, so nothing is lost. */
+const MAX_NESTING = 512;
+
 export function parseHtml(src: string): HtmlNode[] {
   const root: HtmlElement = { type: "element", name: "", lower: "", attrs: [], children: [], closed: true, selfClosing: false, closeName: "" };
   const stack: HtmlElement[] = [root];
@@ -166,7 +169,7 @@ export function parseHtml(src: string): HtmlNode[] {
       else if (P_CLOSERS.has(lower) && top().lower === "p") stack.pop();
       const el: HtmlElement = { type: "element", name: t.name, lower, attrs: t.attrs, children: [], closed: false, selfClosing: t.selfClosing, closeName: t.name };
       top().children.push(el);
-      if (!VOID.has(lower) && !t.selfClosing) stack.push(el);
+      if (!VOID.has(lower) && !t.selfClosing && (stack.length < MAX_NESTING || RAW.has(lower))) stack.push(el);
     } else {
       const lower = t.name.toLowerCase();
       const at = stack.map((e) => e.lower).lastIndexOf(lower);
@@ -611,6 +614,9 @@ export interface MarkdownResult {
 }
 
 /** Renders CommonMark-style Markdown with GitHub tables, task lists, strikethrough and autolinks. Raw HTML is shown as text. */
+/** Lists and quotes inside one another; markdown-it has the same limit. What is deeper stays text. */
+const MAX_LEVELS = 100;
+
 export function renderMarkdown(src: string, o: MarkdownOptions): MarkdownResult {
   const headings: MarkdownResult["headings"] = [];
   const ids = new Map<string, number>();
@@ -643,7 +649,7 @@ export function renderMarkdown(src: string, o: MarkdownOptions): MarkdownResult 
   const startsTable = (lines: string[], i: number) =>
     lines[i]!.includes("|") && i + 1 < lines.length && lines[i + 1]!.includes("-") && RE.tableDelim.test(lines[i + 1]!) && splitRow(lines[i]!).length === splitRow(lines[i + 1]!).length;
 
-  function blocks(lines: string[], tight: boolean): string {
+  function blocks(lines: string[], tight: boolean, level = 0): string {
     const out: string[] = [];
     let i = 0;
     while (i < lines.length) {
@@ -678,16 +684,16 @@ export function renderMarkdown(src: string, o: MarkdownOptions): MarkdownResult 
         i++;
         continue;
       }
-      if (RE.quote.test(line)) {
+      if (level < MAX_LEVELS && RE.quote.test(line)) {
         const body: string[] = [];
         while (i < lines.length && lines[i]!.trim() && (RE.quote.test(lines[i]!) || (body.length && !startsBlock(lines[i]!)))) {
           body.push(lines[i]!.replace(RE.quote, ""));
           i++;
         }
-        out.push(`<blockquote>\n${blocks(body, false)}\n</blockquote>`);
+        out.push(`<blockquote>\n${blocks(body, false, level + 1)}\n</blockquote>`);
         continue;
       }
-      if ((m = RE.item.exec(line))) {
+      if (level < MAX_LEVELS && (m = RE.item.exec(line))) {
         const ordered = /\d/.test(m[2]!);
         const marker = m[2]!.slice(-1);
         const items: string[][] = [];
@@ -739,7 +745,7 @@ export function renderMarkdown(src: string, o: MarkdownOptions): MarkdownResult 
             task = `<input type="checkbox" disabled${tm[1] !== " " ? ` checked aria-label="${escHtml(doneLabel)}"` : ` aria-label="${escHtml(todoLabel)}"`}> `;
             first = first.slice(tm[0].length);
           }
-          const inner = blocks([first, ...body.slice(1)], !loose);
+          const inner = blocks([first, ...body.slice(1)], !loose, level + 1);
           return `<li${task ? ' class="task-list-item"' : ""}>${task}${inner}</li>`;
         });
         out.push(`<${tag}${startAttr}${items.some((b) => /^\[[ xX]\][ \t]/.test(b[0] ?? "")) ? ' class="contains-task-list"' : ""}>\n${lis.join("\n")}\n</${tag}>`);

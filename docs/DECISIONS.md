@@ -4502,3 +4502,7 @@ Files that come with macOS and installed programs were used again (D-260); they 
   read now, and emphasis is paired by CommonMark's own algorithm, in `markdown-inline.ts`. Raw HTML stays text, and unsafe addresses are dropped
   for names as well.
 - **Left:** five pages with text where HTML allows none, or crossed tags, are built slightly differently by browsers.
+- **Addresses in `[text](address)`** are read by a scanner, not a pattern: an automated review found that the pattern could be made to take
+  ages with many backslashes. Tests feed hostile text of up to 200,000 characters.
+- **Nesting:** HTML deeper than 512 levels (the limit of browsers) and Markdown lists or quotes deeper than 100 made the tools stop with an
+  error. Deeper tags are now kept side by side, and deeper list marks stay text.

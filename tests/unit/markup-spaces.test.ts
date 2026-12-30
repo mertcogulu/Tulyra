@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatHtml, minifyHtml, renderInline, renderMarkdown } from "@/tools/dev/markup";
+import { formatHtml, htmlStats, minifyHtml, renderInline, renderMarkdown } from "@/tools/dev/markup";
 
 const min = (s: string) => minifyHtml(s, { removeComments: true, minifyStyles: true });
 const fmt = (s: string) => formatHtml(s, { indent: 2, lineWidth: 60 });
@@ -42,11 +42,20 @@ const o = { remoteImages: "keep" as const };
 const md = (s: string) => renderMarkdown(s, o).html;
 
 describe("HTML with very many parts", () => {
+  it("may be nested deeper than any browser reads", () => {
+    const n = 50000;
+    const s = `${"<b>".repeat(n)}a <i>b</i><pre> x  y </pre>${"</b>".repeat(n)}`;
+    expect(min(s)).toBe(s);
+    expect(fmt(s).replace(/\n */g, "")).toBe(s);
+    expect(htmlStats(s).elements).toBe(n + 2);
+    expect(min(`${"<div> ".repeat(n)}x${" </div>".repeat(n)}`)).toBe(`${"<div>".repeat(n)}x${"</div>".repeat(n)}`);
+  });
+
   it("is read in reasonable time", () => {
     for (const s of ["<!---->", "<b>", "</p>", "<b> ", "<a><div>", "<script></script>"]) {
       const t = performance.now();
-      min(s.repeat(s === "</p>" || s.startsWith("<!") || s.startsWith("<s") ? 30000 : 1500));
-      fmt(s.repeat(s === "</p>" || s.startsWith("<!") || s.startsWith("<s") ? 30000 : 1500));
+      min(s.repeat(30000));
+      fmt(s.repeat(30000));
       expect(performance.now() - t, s).toBeLessThan(3000);
     }
   }, 60000);
@@ -105,6 +114,37 @@ describe("Markdown links by name, entities and emphasis", () => {
   it("reads tabs in lists, and tables right after text", () => {
     expect(md("1. a\n\n\t```\n\tx\n\t```\n")).toBe("<ol>\n<li><p>a</p>\n<pre><code>x\n</code></pre></li>\n</ol>\n");
     expect(md("Fields:\n| a | b |\n|---|---|\n| 1 | 2 |")).toContain("<p>Fields:</p>\n<table>");
+  });
+
+  it("reads addresses with brackets, escapes and titles", () => {
+    const link = (s: string) => /href="([^"]*)"(?: title="([^"]*)")?/.exec(renderInline(s, o))?.slice(1);
+    expect(link("[a](b_(c_(d)))")).toEqual(["b_(c_(d))", undefined]);
+    expect(link("[a](b\\)c\\(\\x 'it\\'s')")).toEqual(["b)c(\\x", "it's"]);
+    expect(link('[a]( <b c> (t "u") )')).toEqual(["b c", "t &quot;u&quot;"]);
+    expect(link("[a]()")).toEqual(["", undefined]);
+    for (const s of ["[a](b c)", "[a](b", "[a](b 'c)", "[a](<b\nc>)", "[a](b(c)", "[a](b\\)"]) expect(link(s), s).toBeUndefined();
+  });
+
+  it("isn't stopped by text made to be slow", () => {
+    const n = 20000;
+    for (const s of ["\\!", "\\", "\\(\\)", "(\\)", "(a)", "(", " ", "<", "\\a(b)", '"', " '"]) {
+      for (const text of [`[a](${s.repeat(n)}`, `[a]: ${s.repeat(n)}\nx`, `[a](${s}`.repeat(n), `[a](b ${s}`.repeat(n)]) {
+        const t = performance.now();
+        md(text);
+        expect(performance.now() - t, text.slice(0, 20)).toBeLessThan(1500);
+      }
+    }
+  }, 60000);
+
+  it("nests lists and quotes up to a limit", () => {
+    const n = 50000;
+    const deep = md("- ".repeat(n) + "a");
+    expect(deep.match(/<ul>/g)).toHaveLength(100);
+    expect(deep).toContain("- - a");
+    expect(md("> ".repeat(n) + "a").match(/<blockquote>/g)).toHaveLength(100);
+    const t = performance.now();
+    md(Array.from({ length: 1000 }, (_, i) => "  ".repeat(i) + "- a").join("\n"));
+    expect(performance.now() - t).toBeLessThan(3000);
   });
 
   it("takes no longer than the text is long", () => {
