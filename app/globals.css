@@ -403,6 +403,22 @@ body {
   [data-print-root] .keep {
     break-inside: avoid;
   }
+  /* The spreadsheet editor's printed tables (tools/office/sheet/print.ts): each starts a page. */
+  .sheet-print table {
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .sheet-print table + table {
+    break-before: page;
+  }
+  .sheet-print tr {
+    break-inside: avoid;
+  }
+  .sheet-print td {
+    box-sizing: border-box;
+    padding: 0 var(--pad);
+    line-height: 1.3;
+  }
   /* The document editor's printed copy: page breaks start pages, with no line or label. */
   [data-print-root] .doc-print hr {
     border: 0;

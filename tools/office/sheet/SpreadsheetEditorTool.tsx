@@ -39,6 +39,7 @@ import {
   PanelTop,
   Pencil,
   Plus,
+  Printer,
   Redo2,
   RemoveFormatting,
   Search,
@@ -54,6 +55,7 @@ import {
   WrapText,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { useI18n } from "@/components/layout/I18nProvider";
 import { FileDropzone } from "@/components/tool-ui/FileDropzone";
 import { takeHandedOffFiles } from "@/lib/artifacts/handoff";
@@ -62,6 +64,7 @@ import type { FileInputSpec } from "@/lib/registry/types";
 import { recordRecent } from "@/lib/storage/local-prefs";
 import { ToolError } from "@/lib/validation/errors";
 import { sanitizeFileName } from "@/lib/validation/files";
+import { defaultPaper } from "@/lib/print/paper";
 import { detectDelimiter, parseCsv, writeCsv } from "@/tools/data/csv";
 import { decodeText } from "@/tools/text/read-text-file";
 import type { ToolUiProps } from "@/tools/types";
@@ -75,7 +78,9 @@ import { DEFAULT_ROW_HEIGHT, heightToPx, MAX_ROW_HEIGHT, pxToHeight, wrappedLine
 import { borderCss, borderValue, EDGES, parseBorder, type BorderStyle, type Edge } from "../cell-border";
 import { growToMerges, mergeIndex, overlaps, type MergedRange } from "../merges";
 import { changeDecimals, formatNumber } from "../num-format";
+import { DEFAULT_PAGE, mm, PAPERS, withMargins, withPaper, type PaperName } from "../page-setup";
 import { findMatches, replaceIn, stepMatch } from "./find";
+import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
 import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
 
@@ -144,6 +149,9 @@ const FILL_COLORS = [
   ["D9D9D9", "cLightGray"],
 ] as const;
 type SaveFormat = "xlsx" | "ods" | "csv" | "xls";
+/** What is printed: the sheet shown, the selected cells or every sheet. */
+type PrintWhat = "sheet" | "selection" | "book";
+const PAPER_NAMES: Record<PaperName, string> = { a4: "A4", a5: "A5", letter: "Letter", legal: "Legal" };
 /** The active cell and the other corner of the selected block. */
 interface Selection {
   row: number;
@@ -264,6 +272,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [renaming, setRenaming] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [printing, setPrinting] = useState<{ what: PrintWhat; paper: PaperName; landscape: boolean; gridLines: boolean }>(() => ({ what: "sheet", paper: defaultPaper(locale), landscape: false, gridLines: false }));
+  const [printNote, setPrintNote] = useState<string | null>(null);
+  // The tables to print, attached to <body> as the only thing printed until printing ends.
+  const [printHtml, setPrintHtml] = useState<string | null>(null);
+  const printRef = useRef<() => void>(() => undefined);
   const [sorting, setSorting] = useState<{ range: Range; header: boolean; key: number } | null>(null);
   const sortFirstRef = useRef<HTMLSelectElement>(null);
   // The column width panel, or with axis "row" the row height panel.
@@ -1226,6 +1239,44 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     recordRecent(slug);
   }
 
+  /* ----- printing: the tables of print.ts, on the paper chosen ----- */
+
+  const printPage = withPaper(withMargins(DEFAULT_PAGE, "narrow"), printing.paper, printing.landscape);
+  /** The width on screen of text that may spill over its neighbours (0 for numbers and other values). */
+  const spillPx = (i: number) => (r: number, c: number) => (typeof calc.value(i, r, c) === "string" ? textWidth(calc.display(i, r, c), book.sheets[i]!.styles?.[r]?.[c]) : 0);
+  const printSheets = () => {
+    const areas: { sheet: number; range: PrintRange }[] = [];
+    for (const i of printing.what === "book" ? book.sheets.map((_, k) => k) : [sheet]) {
+      const all = printArea(book, i, spillPx(i));
+      if (!all) continue;
+      const range = printing.what === "selection" ? { top: b.top, left: b.left, bottom: Math.min(b.bottom, all.bottom), right: Math.min(b.right, all.right) } : all;
+      if (range.top <= range.bottom && range.left <= range.right && printedCells(book, i, range) > 0) areas.push({ sheet: i, range });
+    }
+    const count = areas.reduce((n, a) => n + printedCells(book, a.sheet, a.range), 0);
+    if (!count || count > MAX_PRINT_CELLS) {
+      setPrintNote(count ? format(ui.printTooLarge!, { max: nf.format(MAX_PRINT_CELLS) }) : ui.printEmpty!);
+      return;
+    }
+    const html = areas.flatMap((a) => sheetToPrintHtml(book, calc, a.sheet, a.range, { page: printPage, locale, gridLines: printing.gridLines, textPx: spillPx(a.sheet) })).join("");
+    // The copy is in the page before the print dialog opens, and goes when printing ends.
+    flushSync(() => {
+      setPrintNote(null);
+      setPrintHtml(html);
+    });
+    window.addEventListener("afterprint", () => setPrintHtml(null), { once: true });
+    window.print();
+  };
+  useLayoutEffect(() => {
+    printRef.current = printSheets;
+  });
+  /** Ctrl+P anywhere in the editor prints the sheets instead of the whole page; what is being typed is kept first. */
+  const onRootKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "p") return;
+    e.preventDefault();
+    flushSync(() => commit());
+    printRef.current();
+  };
+
   /* ----- what the status line shows ----- */
 
   const stats = useMemo(() => {
@@ -1702,7 +1753,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   );
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" onKeyDown={onRootKey}>
       <FileDropzone title={ui.dropTitle!} buttonLabel={ui.addFile!} multiple={false} accept={[...input.extensions, ...input.mimeTypes].join(",")} hint={ui.hint} compact onFiles={(fs) => fs[0] && void openFile(fs[0])} />
       {error && (
         <p role="alert" className="text-danger flex items-center gap-2 text-sm" data-testid="sheet-error">
@@ -2483,6 +2534,55 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           </p>
         )}
         <p className="text-muted text-xs">{ui.note}</p>
+        <fieldset className="border-border space-y-3 border-t pt-3">
+          <legend className="float-left mb-2 w-full text-sm font-semibold">{ui.print}</legend>
+          <div className="clear-both flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-sm">
+              <span>{ui.printWhat}</span>
+              <select className="input min-h-11" value={printing.what} onChange={(e) => setPrinting({ ...printing, what: e.target.value as PrintWhat })} data-testid="sheet-print-what">
+                <option value="sheet">{ui.printSheet}</option>
+                <option value="selection">{ui.printSelection}</option>
+                <option value="book">{ui.printBook}</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span>{ui.paper}</span>
+              <select className="input min-h-11" value={printing.paper} onChange={(e) => setPrinting({ ...printing, paper: e.target.value as PaperName })} data-testid="sheet-paper">
+                {(Object.keys(PAPERS) as PaperName[]).map((name) => (
+                  <option key={name} value={name}>
+                    {PAPER_NAMES[name]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span>{ui.orientation}</span>
+              <select className="input min-h-11" value={printing.landscape ? "landscape" : "portrait"} onChange={(e) => setPrinting({ ...printing, landscape: e.target.value === "landscape" })} data-testid="sheet-orientation">
+                <option value="portrait">{ui.portrait}</option>
+                <option value="landscape">{ui.landscape}</option>
+              </select>
+            </label>
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={printing.gridLines} onChange={(e) => setPrinting({ ...printing, gridLines: e.target.checked })} data-testid="sheet-grid-lines" />
+              {ui.gridLines}
+            </label>
+            <button type="button" className="btn btn-secondary min-h-11 px-4" onClick={printSheets} data-testid="sheet-print">
+              <Printer size={18} aria-hidden="true" /> {ui.print}
+            </button>
+          </div>
+          <p className="text-danger text-sm empty:hidden" role="status" data-testid="sheet-print-note">
+            {printNote}
+          </p>
+          <p className="text-muted text-xs">{ui.printHelp}</p>
+        </fieldset>
+        {printHtml !== null &&
+          createPortal(
+            <div data-print-root="" data-testid="sheet-print-copy">
+              <style>{`@page{size:${mm(printPage.width)}mm ${mm(printPage.height)}mm;margin:${mm(printPage.top)}mm ${mm(printPage.right)}mm ${mm(printPage.bottom)}mm ${mm(printPage.left)}mm}`}</style>
+              <div className="sheet-paper sheet-print" dangerouslySetInnerHTML={{ __html: printHtml }} />
+            </div>,
+            document.body,
+          )}
         <details className="text-sm">
           <summary className="cursor-pointer font-semibold">{format(ui.functionsTitle!, { count: String(FUNCTIONS.length) })}</summary>
           <p className="text-muted mt-2 font-mono text-xs leading-relaxed" data-testid="sheet-functions">

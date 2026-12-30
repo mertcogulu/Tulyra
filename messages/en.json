@@ -22740,6 +22740,10 @@
         {
           "q": "Can cells link to web pages?",
           "a": "Yes. Select the cells, choose Link (or press Ctrl+K) and type a web address, an e-mail address or a place in the workbook such as #Sheet2!A1. Linked cells are underlined; Ctrl+click (⌘+click on a Mac) or Open link in the panel opens a web page in a new tab or selects the place. Only web, e-mail and workbook links are kept: links to files on a computer are dropped. Links in an XLSX or ODS file are kept when you open it and saved in it."
+        },
+        {
+          "q": "Can I print a sheet or save it as a PDF?",
+          "a": "Yes. Choose this sheet, the selected cells or all sheets, the paper and its orientation, and Print or save as PDF (or press Ctrl+P in the editor); for a PDF, choose “Save as PDF” as the printer. Wide sheets are made smaller to fit the paper, frozen rows repeat on every page, and hidden rows and columns are left out. Nothing is uploaded."
         }
       ],
       "ui": {
@@ -22906,13 +22910,26 @@
         "noteSyntax": "This formula has a mistake, so it shows #ERROR!. Check the brackets, commas and quotes.",
         "noteCircular": "This formula depends on its own result (a circular reference), so it shows #CIRC!.",
         "noteUnknown": "Value from the file: this formula uses {names}, which the editor doesn't calculate. The formula is saved unchanged.",
-        "keys": "Type to replace a cell; F2 or double-click to edit it. Enter and Tab move on, Shift selects, Ctrl+Z undoes, Ctrl+B, Ctrl+I and Ctrl+U format, Ctrl+K adds a link, and Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (also to and from other spreadsheets).",
+        "keys": "Type to replace a cell; F2 or double-click to edit it. Enter and Tab move on, Shift selects, Ctrl+Z undoes, Ctrl+B, Ctrl+I and Ctrl+U format, Ctrl+K adds a link, Ctrl+P prints, and Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (also to and from other spreadsheets).",
         "saveAs": "Save as",
         "fmtXlsx": "Excel workbook (.xlsx) — values and formulas",
         "fmtOds": "OpenDocument spreadsheet (.ods) — values",
         "fmtXls": "Excel 97–2003 (.xls) — values",
         "fmtCsv": "CSV (.csv) — this sheet's values",
         "download": "Download",
+        "print": "Print or save as PDF",
+        "printWhat": "What to print",
+        "printSheet": "This sheet",
+        "printSelection": "Selected cells",
+        "printBook": "All sheets",
+        "paper": "Paper",
+        "orientation": "Orientation",
+        "portrait": "Portrait",
+        "landscape": "Landscape",
+        "gridLines": "Grid lines",
+        "printEmpty": "There is nothing to print.",
+        "printTooLarge": "That is too much to print at once: select at most {max} cells and print the selection.",
+        "printHelp": "A sheet wider than the paper is made smaller, down to half size; past that its columns go over several pages. Frozen rows repeat at the top of each page. For a PDF, choose “Save as PDF” as the printer.",
         "limitXls": "The .xls format holds at most 65,536 rows, 256 columns and 32,767 characters per cell: anything beyond that is left out. Choose .xlsx to keep everything.",
         "note": "Charts and comments from opened files are not kept: the editor keeps values, formulas, column widths, row heights, hidden rows and columns, frozen panes, links, merged cells and the formatting it can change, fonts and text sizes included.",
         "functionsTitle": "Functions you can use ({count})",
