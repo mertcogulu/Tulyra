@@ -4572,3 +4572,11 @@ Browsers refuse a call with more than about 125,000 arguments, so `Math.max(...r
   `patch`, gives the second text exactly.
 - **File types:** a program under any other name (`report.txt`, `clip.wmv`) is still called a mismatch; only `.ocx`, `.efi` and the like,
   which are programs, are not. The same goes for an archive or database named as a text file (follow-up to D-269).
+
+## D-271 — Large workbooks open three times faster (2026-12-30)
+- Two thirds of the time for reading an XLSX or ODS file went into writing each number with a locale. JavaScript's own notation is the same
+  text between 0.000001 and 10²¹; 4,000 random numbers agree. A sheet of 800,000 cells is read in 1.9 instead of 6.2 seconds.
+- In e-books and web pages, the end of `<style>` and `<script>` was looked for in lower-cased text. "İ" becomes two characters there, so
+  Turkish capitals before a style moved its end; many styles also took quadratic time.
+- 67 readers and writers (Office files, HTML, CSS, JavaScript, SQL, YAML, CSV, SVG, 3D models, archives, text) were run with 20,000 to
+  300,000 rows, paragraphs or files: none failed, and the time grows with the length.

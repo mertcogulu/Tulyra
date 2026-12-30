@@ -228,10 +228,8 @@ export function serialToIso(serial: number, date1904: boolean): string {
 export function numberText(raw: string): string {
   const n = Number(raw);
   if (!Number.isFinite(n)) return raw;
-  const r = Number(n.toPrecision(15));
-  // Plain notation for ordinary magnitudes.
-  if (Math.abs(r) >= 1e-6 && Math.abs(r) < 1e21) return r.toLocaleString("en-US", { useGrouping: false, maximumSignificantDigits: 15 });
-  return String(r);
+  // Plain notation from 0.000001 to 10²¹, as JavaScript writes numbers; formatting with a locale is many times slower.
+  return String(Number(n.toPrecision(15)));
 }
 
 export interface ReadOptions {

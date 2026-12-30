@@ -108,7 +108,10 @@ export function parseXml(src: string, html = false): XNode {
         stack.push(node);
         // Raw text in script and style: skip to their end tag.
         if (html && (name === "script" || name === "style")) {
-          const close = src.toLowerCase().indexOf(`</${name}`, i);
+          // Not in lower-cased text: "İ" gets longer there, and every place after it would be off.
+          const ending = new RegExp(`</${name}`, "gi");
+          ending.lastIndex = i;
+          const close = ending.exec(src)?.index ?? -1;
           node.children.push(src.slice(i, close < 0 ? n : close));
           i = close < 0 ? n : close;
         }
