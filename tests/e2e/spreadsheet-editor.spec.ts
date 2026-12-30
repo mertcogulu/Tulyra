@@ -1368,6 +1368,24 @@ test.describe("Spreadsheet editor", () => {
     await expect(grid.locator('[data-icon="A3 3Signs 3"]')).toBeVisible();
     await expect(cell(page, "A1")).toHaveAccessibleName("A1 1, icon 1 of 3");
     await expect(rules.first().locator("svg[viewBox='0 0 16 16']")).toHaveCount(3);
+
+    // The higher of two rules wins; the arrows change which, and the focus follows.
+    await page.getByTestId("sheet-cf-condition").selectOption("greaterThan");
+    await page.getByTestId("sheet-cf-a").fill("0");
+    await page.getByTestId("sheet-cf-look").selectOption("yellow");
+    await page.getByTestId("sheet-cf-range").fill("A1:A3");
+    await page.getByTestId("sheet-cf-stop").check();
+    await page.getByTestId("sheet-cf-save").click();
+    await expect(rules.first()).toContainText("greater than 0, A1:A3 (skips later rules)");
+    await expect(grid.locator('[data-fill="A3"]')).toHaveCSS("background-color", "rgb(255, 235, 156)");
+    await expect(grid.locator("[data-icon]")).toHaveCount(0);
+    await page.getByTestId("sheet-cf-down-0").click();
+    await expect(page.getByTestId("sheet-cf-down-1")).toBeFocused();
+    await expect(grid.locator("[data-icon]")).toHaveCount(3);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("sheet-cf-up-2")).toBeFocused();
+    await expect(page.getByTestId("sheet-cf-down-2")).toBeDisabled();
+    await expect(grid.locator('[data-fill="A3"]')).toHaveCSS("background-color", "rgb(198, 239, 206)");
     await page.getByTestId("sheet-cf-close").click();
     await expect(page.getByTestId("sheet-cf")).toHaveCount(0);
   });

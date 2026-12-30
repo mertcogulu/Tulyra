@@ -3920,3 +3920,11 @@ from the Rules panel.
   were written to XLSX as they were, which the format doesn't allow. They are left out of XLSX files and not drawn, but
   kept in ODS files. Ranks of highest and lowest values read from ODS files are made whole numbers in the allowed range.
 - Checked by reading written files back; not opened in Excel or LibreOffice.
+
+## D-208 — Order of conditional formatting rules in the panel (2026-12-29)
+The Rules panel moves a rule up or down, and has a field for Excel's "Stop If True".
+
+- The list is in the order the rules apply; where two set the same thing, the higher one wins. Each move is one step of
+  undo, and the focus follows the rule moved.
+- Colour scales, data bars and icon sets don't have the field, as in Excel; one that has the setting in a file keeps it.
+- ODS files hold this setting only between rules for the same cells (D-206).

@@ -1,12 +1,12 @@
 "use client";
 
 /** The spreadsheet editor's panel for conditional formatting: the sheet's rules, and fields to add or change one. */
-import { Pencil, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { format } from "@/lib/i18n/format";
 import type { CondRule } from "../conditional";
 import { anchorOf } from "../conditional";
-import { COND_BARS, COND_ICONS, COND_SCALES, CONDITIONS, draftOf, parseRanges, rangesText, ruleOf, valuesOf, wantsLook, type CondDraft, type Condition, type CondProblem } from "./cond-edit";
+import { canStop, COND_BARS, COND_ICONS, COND_SCALES, CONDITIONS, draftOf, moveRule, parseRanges, rangesText, ruleOf, valuesOf, wantsLook, type CondDraft, type Condition, type CondProblem } from "./cond-edit";
 import { CondIcon } from "./CondIcon";
 import { cellName } from "./formula";
 import { DEFAULT_ICONS } from "./icons";
@@ -23,6 +23,21 @@ export function ConditionalPanel({ ui, rules = EMPTY, selection, onChange, onClo
   const [problem, setProblem] = useState<CondProblem | null>(null);
   const firstRef = useRef<HTMLSelectElement>(null);
   useEffect(() => firstRef.current?.focus(), []);
+  // The button that moved a rule goes on being the focused one, at the rule's new place.
+  const listRef = useRef<HTMLUListElement>(null);
+  const movedRef = useRef<{ to: number; by: -1 | 1 } | null>(null);
+  useEffect(() => {
+    const moved = movedRef.current;
+    movedRef.current = null;
+    if (!moved) return;
+    const button = (way: string) => listRef.current?.querySelector<HTMLButtonElement>(`[data-testid="sheet-cf-${way}-${moved.to}"]:enabled`);
+    const [same, other] = moved.by < 0 ? ["up", "down"] : ["down", "up"];
+    (button(same!) ?? button(other!))?.focus();
+  }, [rules]);
+  const move = (i: number, by: -1 | 1) => {
+    movedRef.current = { to: i + by, by };
+    onChange(moveRule(rules, i, by));
+  };
   const at = editing ? rules.indexOf(editing) : -1;
   const from = at >= 0 ? editing! : undefined;
   const change = (d: Partial<CondDraft>) => {
@@ -130,6 +145,12 @@ export function ConditionalPanel({ ui, rules = EMPTY, selection, onChange, onClo
           <button type="button" className="btn btn-ghost min-h-9 px-3 text-sm" onClick={() => change({ range: selection })} disabled={draft.range === selection} data-testid="sheet-cf-selection">
             {ui.cfSelection}
           </button>
+          {canStop(draft.condition) && (
+            <label className="flex min-h-9 items-center gap-2">
+              <input type="checkbox" checked={!!draft.stop} onChange={(e) => change({ stop: e.target.checked || undefined })} data-testid="sheet-cf-stop" />
+              <span>{ui.cfStop}</span>
+            </label>
+          )}
           <button type="submit" className="btn btn-secondary min-h-9 px-3 text-sm" data-testid="sheet-cf-save">
             {from ? ui.cfSave : ui.cfAdd}
           </button>
@@ -148,17 +169,40 @@ export function ConditionalPanel({ ui, rules = EMPTY, selection, onChange, onClo
         {rules.length === 0 ? (
           <p className="text-muted">{ui.cfNone}</p>
         ) : (
-          <ul className="max-h-48 space-y-1 overflow-auto" tabIndex={0} aria-label={ui.cfRules} data-testid="sheet-cf-rules">
+          <ul ref={listRef} className="max-h-48 space-y-1 overflow-auto" tabIndex={0} aria-label={ui.cfRules} data-testid="sheet-cf-rules">
             {rules.slice(0, LISTED).map((rule, i) => {
-              const text = `${describe(rule)}, ${rangesText(rule.ranges.slice(0, 5))}${rule.ranges.length > 5 ? " …" : ""}`;
+              const text = `${describe(rule)}, ${rangesText(rule.ranges.slice(0, 5))}${rule.ranges.length > 5 ? " …" : ""}${rule.stop ? ` (${ui.cfStops})` : ""}`;
               return (
-                <li key={i} className="flex items-center gap-2">
+                <li key={i} className="flex flex-wrap items-center justify-end gap-x-2">
                   <span className="inline-flex h-6 w-14 shrink-0 items-center justify-center rounded border border-[var(--color-border)] text-xs" style={sample(rule)} aria-hidden="true">
                     {rule.type === "iconSet" ? rule.steps?.map((_, k) => <CondIcon key={k} set={rule.attrs.iconSet ?? DEFAULT_ICONS} index={rule.attrs.reverse === "1" || rule.attrs.reverse === "true" ? rule.steps!.length - 1 - k : k} size={10} />) : rule.colors ? "" : "123"}
                   </span>
-                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <span className="min-w-40 flex-1 [overflow-wrap:anywhere]">
                     {text}
                   </span>
+                  <span className="flex shrink-0">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon min-h-9 min-w-9 shrink-0"
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                    aria-label={format(ui.cfUp!, { rule: text })}
+                    title={ui.cfUpShort}
+                    data-testid={`sheet-cf-up-${i}`}
+                  >
+                    <ArrowUp size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon min-h-9 min-w-9 shrink-0"
+                    disabled={i === rules.length - 1}
+                    onClick={() => move(i, 1)}
+                    aria-label={format(ui.cfDown!, { rule: text })}
+                    title={ui.cfDownShort}
+                    data-testid={`sheet-cf-down-${i}`}
+                  >
+                    <ArrowDown size={16} aria-hidden="true" />
+                  </button>
                   <button
                     type="button"
                     className="btn btn-ghost btn-icon min-h-9 min-w-9 shrink-0"
@@ -188,6 +232,7 @@ export function ConditionalPanel({ ui, rules = EMPTY, selection, onChange, onClo
                   >
                     <Trash2 size={16} aria-hidden="true" />
                   </button>
+                  </span>
                 </li>
               );
             })}

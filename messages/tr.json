@@ -22761,7 +22761,7 @@
         },
         {
           "q": "Koşullu biçimlendirme korunuyor mu?",
-          "a": "XLSX ve ODS dosyalarındaki kurallar gösterilir, yazdırılır ve ikisine de kaydedilir: karşılaştırmalar, formüller, metin, tarihler, boş ve hatalı hücreler, en yüksek ve en düşük değerler, ortalamanın üstü ve altı, yinelenen ve benzersiz değerler, renk ölçekleri ve veri çubukları (tek renkle çizilir). Siz yazdıkça değerlere uyar, eklenen ve silinen satır ve sütunlarla birlikte taşınırlar. Excel 2007'nin simge kümeleri kendi simgelerimizle çizilir; daha yeni ya da bilinmeyen kümeler XLSX dosyalarına yazılmaz. Kural eklemek, değiştirmek ya da kaldırmak için Kurallar'ı seçin; yeni kural en öne geçer. Başka dosyalara başvuran kurallar atılır ve hücre kopyalamak kurallarını kopyalamaz. XLS ve CSV dosyaları kurallar olmadan kaydedilir. ODS dosyalarında LibreOffice'in yöntemiyle saklanırlar; Excel bunları göstermeyebilir."
+          "a": "XLSX ve ODS dosyalarındaki kurallar gösterilir, yazdırılır ve ikisine de kaydedilir: karşılaştırmalar, formüller, metin, tarihler, boş ve hatalı hücreler, en yüksek ve en düşük değerler, ortalamanın üstü ve altı, yinelenen ve benzersiz değerler, renk ölçekleri ve veri çubukları (tek renkle çizilir). Siz yazdıkça değerlere uyar, eklenen ve silinen satır ve sütunlarla birlikte taşınırlar. Excel 2007'nin simge kümeleri kendi simgelerimizle çizilir; daha yeni ya da bilinmeyen kümeler XLSX dosyalarına yazılmaz. Kural eklemek, değiştirmek ya da kaldırmak için Kurallar'ı seçin; yeni kural en öne geçer. İki kural aynı şeyi belirlediğinde listede üstte olan geçerlidir: oklar sırayı değiştirir, bir kural sonrakileri atlayacak biçimde de ayarlanabilir. Başka dosyalara başvuran kurallar atılır ve hücre kopyalamak kurallarını kopyalamaz. XLS ve CSV dosyaları kurallar olmadan kaydedilir. ODS dosyalarında LibreOffice'in yöntemiyle saklanırlar; Excel bunları göstermeyebilir."
         },
         {
           "q": "Kaydırırken başlık satırı görünür kalabilir mi?",
@@ -23057,7 +23057,13 @@
         "cfIcon_3Flags": "Bayraklar",
         "cfIcon_5Arrows": "Beş ok",
         "cfIcon_5Rating": "Sinyal çubukları",
-        "cfIcon_5Quarters": "Çeyrek daireler"
+        "cfIcon_5Quarters": "Çeyrek daireler",
+        "cfStop": "Bu kuralın tuttuğu yerde sonrakileri atla",
+        "cfStops": "sonrakileri atlar",
+        "cfUp": "Kuralı yukarı taşı: {rule}",
+        "cfUpShort": "Yukarı taşı",
+        "cfDown": "Kuralı aşağı taşı: {rule}",
+        "cfDownShort": "Aşağı taşı"
       }
     },
     "presentation-editor": {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CondRule } from "../../tools/office/conditional";
-import { COND_LOOKS, CONDITIONS, draftOf, parseRanges, rangesText, ruleOf, setRules, valueFormula, valuesOf, wantsLook, type CondDraft } from "../../tools/office/sheet/cond-edit";
+import { COND_LOOKS, CONDITIONS, draftOf, parseRanges, rangesText, ruleOf, setRules, valueFormula, valuesOf, wantsLook, type CondDraft, moveRule } from "../../tools/office/sheet/cond-edit";
 import { Conditional } from "../../tools/office/sheet/conditional";
 import { bookFromSheets, Calculator } from "../../tools/office/sheet/model";
 
@@ -61,5 +61,21 @@ describe("conditional formatting rules in the panel", () => {
     const scale: CondRule = { ranges, type: "colorScale", attrs: {}, formulas: [], steps: [{ type: "num", val: "0" }, { type: "max" }], colors: ["FFFFFF", "F8696B"] };
     expect(ruleOf(draftOf(scale)!, scale)).toEqual(scale);
     expect(draftOf({ ranges, type: "iconSet", attrs: { iconSet: "3Arrows" }, formulas: [], steps: [] })).toBeNull();
+  });
+
+  it("changes the order of rules and whether they stop the next ones", () => {
+    const [a, b, c] = ["1", "2", "3"].map((x) => ruleOf({ range: "A1", condition: "equal", a: x, b: "", look: "red" }) as CondRule);
+    expect(moveRule([a!, b!, c!], 2, -1)).toEqual([a, c, b]);
+    expect(moveRule([a!, b!, c!], 0, 1)).toEqual([b, a, c]);
+    expect(moveRule([a!, b!], 0, -1)).toEqual([a, b]);
+    expect(moveRule([a!, b!], 1, 1)).toEqual([a, b]);
+    const stops = ruleOf({ ...draftOf(a!)!, stop: true }, a) as CondRule;
+    expect(stops).toEqual({ ...a, stop: true });
+    expect(draftOf(stops)!.stop).toBe(true);
+    expect(ruleOf({ ...draftOf(stops)!, stop: undefined }, stops)).toEqual(a);
+    // A scale has no field for it, and keeps what its file says.
+    const bar = { ...(ruleOf({ range: "A1", condition: "bar", a: "", b: "", look: "blue", stop: true }) as CondRule) };
+    expect(bar.stop).toBeUndefined();
+    expect(ruleOf(draftOf({ ...bar, stop: true })!, { ...bar, stop: true })).toEqual({ ...bar, stop: true });
   });
 });
