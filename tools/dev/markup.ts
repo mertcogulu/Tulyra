@@ -358,11 +358,12 @@ const PLAIN_TEXT = /<(title|style|script)(?:[ \t\n\f\r]+[\w:-]+(?:="[^"<>]*")?)*
 const MAYBE_MARKUP = /<(?:title|style|script|pre|textarea|iframe|noembed|noframes|noscript|xmp|plaintext)[ \t\n\f\r/>]|<!\[CDATA\[/i;
 
 /**
- * Whether browsers may read parts of the page otherwise than we do: from the first SVG or MathML on, a title, style and the like that
+ * Whether browsers may read parts of the page otherwise than we do: from the first SVG or MathML on (or a
+ * select or frameset, where the older standard ignores these tags and reads their content), a title, style and the like that
  * isn't plain text, or a CDATA section. What looks like a comment may then be part of a value, and dropping it could free markup in it.
  */
 function isDoubtful(src: string): boolean {
-  const from = src.search(/<(?:svg|math)[ \t\n\f\r/>]/i);
+  const from = src.search(/<(?:svg|math|select|frameset)[ \t\n\f\r/>]/i);
   return from >= 0 && MAYBE_MARKUP.test(src.slice(from).replace(PLAIN_TEXT, ""));
 }
 

@@ -4770,3 +4770,7 @@ moved pieces, extreme numbers; in Office packages also inside their XML. About a
 - **HTML minifier (security review of D-292):** in SVG and MathML a self-closed style, a title in a pre or a CDATA section could still be read
   otherwise than browsers do. From the first SVG on, if such an element isn't plain text, comments with quotes or brackets are kept and styles are
   not minified. What stands after the name in an end tag is kept too. 140,000 more hostile texts in SVG gave no new event handler in Chromium.
+
+## D-294 — Minifying pages with a select (2026-12-30)
+The security review of D-293 pointed to select and frameset: by the older HTML standard a browser ignores a title or style tag in them and reads the
+content as markup. They are treated like SVG now (D-293). Chromium 161 was asked for every pair of 100 elements: only SVG and MathML matter there.
