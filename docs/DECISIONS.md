@@ -4469,3 +4469,24 @@ files with textutil, 400 TIFF pictures with sips and 209 ZIP files with Python. 
   text written the usual way (\'hh and \u) is read as before.
 - **Fine already:** all 255 files that are PDFs (the other five are gzip files with that name) and all ZIP files. The other RTF differences
   are only invisible direction marks, which we keep and textutil drops.
+
+## D-261 — The SVG optimizer keeps the drawing in place (2026-12-30)
+1,800 SVG icons that come with programs were optimised and drawn before and after in Chromium, 256 pixels large. About 15 were visibly wrong.
+
+- **Rounding:** factors of a transform get three more decimals than distances; relative path commands are rounded against the point really
+  reached, so errors don't add up; nearly full arcs keep their small gap; parts that are enlarged (groups, `<use>`, a viewBox a few units
+  large) and gradient units get more decimals, and opacities at least three. At the same setting the files became slightly smaller.
+- **Arc flags without a gap** ("0 01.5.5") are read as SVG defines them; such paths were left as they were, or could be misread.
+- **Plain groups stay** when a style sheet looks at order or nesting, a script is present, or an animation or a title belongs to the group.
+- **Checked:** no visible difference is left. Single edge pixels still change at three decimals (points move by up to 0.0005 units); with six
+  decimals one file differs, with nine none.
+
+## D-262 — More tools compared with other programs on real files (2026-12-30)
+Files that come with macOS and installed programs were used again (D-260); they were only read.
+
+- **Video info, Extract audio and MP4 to MKV:** mono AAC was shown, and written into MKV files, as two channels: most MP4 writers put 2 in the
+  sample entry. The count now comes from the AAC description itself, as in players.
+- **Fine already:** MP3 (72) and WAV (114) facts, MP4 and MOV sizes, rotation and codecs (240) against AVFoundation; YAML (321) against Ruby;
+  CSS formatting and minifying (337) against PostCSS; JavaScript formatting and minifying (1,015 scripts, same syntax tree) against Acorn;
+  XML formatting and minifying (397) against Python.
+- **Left as it is:** lengths of AAC tracks include the encoder's silent start (up to 0.15 s) when the file doesn't mark it in its edit list.

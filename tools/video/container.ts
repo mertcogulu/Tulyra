@@ -242,7 +242,9 @@ function readEsds(b: Uint8Array, box: Box): { oti?: number; aot?: number; channe
       const freqIndex = at(4);
       if (freqIndex === 15) at(24);
       out.aot = aot;
-      out.channels = at(4) || undefined;
+      const config = at(4);
+      // With parametric stereo (type 29) the stream says mono but plays as stereo; 7 stands for eight channels.
+      out.channels = aot === 29 ? 2 : config === 7 ? 8 : config && config < 7 ? config : undefined;
       break;
     }
     p += len;
@@ -371,7 +373,8 @@ function readTrak(b: Uint8Array, trak: Box): VideoTrack | null {
             t.codec = AAC_TYPES[es.aot] ?? `MPEG-4 audio type ${es.aot}`;
             t.mime = `mp4a.40.${es.aot}`;
           }
-          if (es.channels && !t.channels) t.channels = es.channels;
+          // The sample entry says 2 for many mono files; the AAC description is what players go by.
+          if (es.channels && es.oti !== 0x69 && es.oti !== 0x6b) t.channels = es.channels;
         } else if (c.type === "dOps" && c.end - c.start >= 8) {
           t.channels = b[c.start + 1];
           t.mime = "opus";
@@ -385,6 +388,7 @@ function readTrak(b: Uint8Array, trak: Box): VideoTrack | null {
               t.codec = AAC_TYPES[es.aot] ?? t.codec;
               t.mime = `mp4a.40.${es.aot}`;
             }
+            if (es.channels) t.channels = es.channels;
           }
         }
       }

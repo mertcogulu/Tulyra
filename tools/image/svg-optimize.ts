@@ -4,6 +4,10 @@
  * text content exactly, so the drawing is unchanged except for the chosen number precision.
  */
 
+import { fmtNum, joinNums, minifyPath, minifyTransform, transformScale } from "./svg-numbers";
+
+export { fmtNum, minifyPath };
+
 export interface SvgoOptions {
   removeComments: boolean;
   removeMetadata: boolean;
@@ -144,73 +148,28 @@ export function parseXml(src: string): Node[] {
 
 /* ---------- numbers, paths and colours ---------- */
 
-/** Shortest text for a number at a precision: 0.500 → .5, -0.25 → -.25, 1e-7 → 0. */
-export function fmtNum(n: number, precision: number | null): string {
-  let v = precision === null ? n : Number(n.toFixed(precision));
-  if (Object.is(v, -0)) v = 0;
-  let s = String(v);
-  if (/e/i.test(s)) {
-    // Very small or large numbers: plain decimal when that's not longer.
-    const fixed = v.toFixed(Math.min(20, precision ?? 20)).replace(/\.?0+$/, "");
-    if (fixed.length <= s.length) s = fixed;
-  }
-  return s.replace(/^(-?)0\./, "$1.");
-}
-
 const NUM_RE = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
 
-/** Joins numbers with the fewest separators that keep them apart. */
-function joinNums(nums: string[]): string {
-  let out = "";
-  let prev = "";
-  for (const n of nums) {
-    if (prev && !(n.startsWith("-") || (n.startsWith(".") && /[.eE]/.test(prev)))) out += " ";
-    out += n;
-    prev = n;
-  }
-  return out;
+const NUMERIC_ATTRS = new Set(["x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "fx", "fy", "width", "height", "stroke-width", "stroke-dashoffset", "stroke-miterlimit", "opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "offset", "font-size", "dx", "dy", "points", "viewBox", "stroke-dasharray", "refX", "refY", "markerWidth", "markerHeight", "stdDeviation", "letter-spacing", "word-spacing"]);
+
+const TRANSFORM_ATTRS = new Set(["transform", "gradientTransform", "patternTransform"]);
+/** Shares of something, not distances: three decimals at least, however few are asked for. */
+const RATIO_ATTRS = new Set(["opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "offset", "viewBox"]);
+/** Their own numbers are shares of the painted shape unless they say otherwise. */
+const BOX_ELEMENTS = new Set(["linearGradient", "radialGradient", "pattern", "filter", "mask"]);
+
+/** The longer side of a viewBox, or of width and height; null if neither is given in user units. */
+function sideOf(el: El): number | null {
+  const get = (n: string) => el.attrs.find(([a]) => a === n)?.[1] ?? "";
+  const box = (get("viewBox").match(NUM_RE) ?? []).map(Number);
+  const side = box.length === 4 ? Math.max(box[2]!, box[3]!) : Math.max(...["width", "height"].map((n) => (/^\s*[\d.]+(px)?\s*$/.test(get(n)) ? parseFloat(get(n)) : 0)));
+  return side > 0 ? side : null;
 }
 
-const PATH_ARGS: Record<string, number> = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
-
-/** Minified path data; returns the input unchanged if it doesn't parse. */
-export function minifyPath(d: string, precision: number | null): string {
-  const tokens = d.match(/[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g);
-  if (!tokens) return d;
-  // Anything other than commands, numbers, whitespace and commas means we don't understand it.
-  if (d.replace(/[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[\s,]/g, "") !== "") return d;
-  let out = "";
-  let i = 0;
-  let cmd = "";
-  while (i < tokens.length) {
-    const t = tokens[i]!;
-    if (/[A-Za-z]/.test(t)) {
-      cmd = t;
-      i++;
-      out += t;
-      if (cmd.toLowerCase() === "z") continue;
-    } else if (!cmd) return d;
-    const n = PATH_ARGS[cmd.toLowerCase()]!;
-    if (n === 0) return d; // numbers after Z
-    // Read all argument groups for this command.
-    const nums: string[] = [];
-    let count = 0;
-    while (i < tokens.length && !/[A-Za-z]/.test(tokens[i]!)) {
-      const k = count % n;
-      const v = Number(tokens[i]);
-      // Arc flags are single digits 0/1 and must stay exact.
-      nums.push(cmd.toLowerCase() === "a" && (k === 3 || k === 4) ? String(v) : fmtNum(v, precision));
-      i++;
-      count++;
-    }
-    if (count % n !== 0 || count === 0) return d;
-    const joined = joinNums(nums);
-    out += joined;
-  }
-  return out;
-}
-
-const NUMERIC_ATTRS = new Set(["x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "fx", "fy", "width", "height", "stroke-width", "stroke-dashoffset", "stroke-miterlimit", "opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "offset", "font-size", "dx", "dy", "points", "viewBox", "stroke-dasharray", "transform", "gradientTransform", "patternTransform", "refX", "refY", "markerWidth", "markerHeight", "stdDeviation", "letter-spacing", "word-spacing"]);
+/** Styles that look at the order or nesting of elements, so that a plain group may matter to them. */
+const STRUCTURAL_CSS = /[>+~]|:(nth|first|last|only|empty|not|has|is|where)\b|(^|[^-\w.#])g(?![-\w])/;
+/** Children that act on the group itself: animations, and names shown for it. */
+const OWN_CHILDREN = new Set(["animate", "animateTransform", "animateMotion", "set", "title", "desc"]);
 
 function roundNumbersIn(value: string, precision: number | null, compact: boolean): string {
   if (compact && /^[-+\d.,\seE]+$/.test(value)) {
@@ -267,7 +226,21 @@ export function optimizeSvg(src: string, o: SvgoOptions): SvgoResult {
     return i > 0 && name.slice(0, i) !== "xmlns" && editor.has(name.slice(0, i));
   };
 
-  const clean = (el: El, parent: string): Node[] => {
+  // Numbers inside enlarged parts, or in a drawing only a few units large, need more decimals for the same look.
+  const side = sideOf(svg) ?? 100;
+  let useScale = 1;
+  let structural = false;
+  const survey = (el: El, scale: number) => {
+    const own = scale * transformScale(el.attrs.find(([n]) => n === "transform")?.[1] ?? "");
+    if (el.name === "use") useScale = Math.max(useScale, own);
+    if (el.name === "script" || (el.name === "style" && el.children.some((c) => (c.k === "text" || c.k === "cdata") && STRUCTURAL_CSS.test(c.v)))) structural = true;
+    for (const c of el.children) if (c.k === "el") survey(c, own);
+  };
+  survey(svg, 1);
+  const decimals = (scale: number, more = 0): number | null =>
+    o.precision === null ? null : Math.min(12, o.precision + more + Math.min(6, Math.max(0, Math.ceil(Math.log10((scale * 10) / side)))));
+
+  const clean = (el: El, parent: string, outer: number, box: boolean): Node[] => {
     if (el.name === "script" || el.attrs.some(([n]) => /^on/i.test(n))) hasScript = true;
     // Element-level removals.
     if (o.removeEditorData && isEditor(el.name)) {
@@ -283,6 +256,16 @@ export function optimizeSvg(src: string, o: SvgoOptions): SvgoResult {
       return [];
     }
     // Attributes.
+    const get = (name: string) => el.attrs.find(([n]) => n === name)?.[1];
+    let scale = outer;
+    if (el !== svg) {
+      if (el.name === "symbol" || el.name === "defs" || get("id") !== undefined) scale = Math.max(scale, useScale);
+      // A part with its own viewBox may be shown as large as the whole drawing.
+      if (get("viewBox") !== undefined) scale *= Math.max(1, side / (sideOf(el) ?? side));
+    }
+    const inner = scale * transformScale(get("transform") ?? "");
+    const boxed = box || el.attrs.some(([n, v]) => /^(clipPath|mask|pattern|filter|marker)?(Content|primitive)?Units$/i.test(n) && v === "objectBoundingBox");
+    const own = decimals(inner, box ? 3 : BOX_ELEMENTS.has(el.name) ? 2 : 0);
     const attrs: Attr[] = [];
     for (const [n, raw] of el.attrs) {
       let v = raw;
@@ -296,8 +279,9 @@ export function optimizeSvg(src: string, o: SvgoOptions): SvgoResult {
           continue;
         }
       }
-      if (n === "d" && o.minifyPaths) v = minifyPath(v, o.precision);
-      else if (NUMERIC_ATTRS.has(n) && (o.precision !== null || o.minifyPaths)) v = roundNumbersIn(v, o.precision, o.minifyPaths && (n === "points" || n === "viewBox" || n === "stroke-dasharray"));
+      if (n === "d" && o.minifyPaths) v = minifyPath(v, own);
+      else if (TRANSFORM_ATTRS.has(n) && (o.precision !== null || o.minifyPaths)) v = minifyTransform(v, decimals(scale, box ? 3 : BOX_ELEMENTS.has(el.name) ? 2 : 0));
+      else if (NUMERIC_ATTRS.has(n) && (o.precision !== null || o.minifyPaths)) v = roundNumbersIn(v, own === null ? null : RATIO_ATTRS.has(n) ? Math.max(own, 3) : own, o.minifyPaths && (n === "points" || n === "viewBox" || n === "stroke-dasharray"));
       if (o.shortenColors && COLOR_ATTRS.has(n)) v = shortenColor(v);
       if (o.shortenColors && n === "style") v = v.replace(/#([0-9a-f]{6})\b/gi, (m) => shortenColor(m));
       attrs.push([n, v]);
@@ -315,16 +299,16 @@ export function optimizeSvg(src: string, o: SvgoOptions): SvgoResult {
       } else if (c.k === "text") {
         if (keepText) kids.push(c);
         else if (c.v.trim()) kids.push({ k: "text", v: c.v.trim() });
-      } else if (c.k === "el") kids.push(...clean(c, el.name));
+      } else if (c.k === "el") kids.push(...clean(c, el.name, inner, boxed));
       else kids.push(c);
     }
     const out: El = { k: "el", name: el.name, attrs, children: kids };
     if (o.collapseGroups && el !== svg && el.name === "g") {
-      if (!kids.length) {
+      if (!kids.length && !structural) {
         removed.groups++;
         return [];
       }
-      if (!attrs.length && parent !== "switch") {
+      if (kids.length && !attrs.length && parent !== "switch" && !structural && !kids.some((c) => c.k === "el" && OWN_CHILDREN.has(c.name))) {
         removed.groups++;
         return kids;
       }
@@ -338,7 +322,7 @@ export function optimizeSvg(src: string, o: SvgoOptions): SvgoResult {
 
   const top: Node[] = [];
   for (const n of nodes) {
-    if (n.k === "el") top.push(...clean(n, "#root"));
+    if (n.k === "el") top.push(...clean(n, "#root", 1, false));
     else if (n.k === "comment") {
       if (o.removeComments && !n.v.startsWith("!")) removed.comments++;
       else top.push(n);

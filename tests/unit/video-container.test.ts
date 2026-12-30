@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { bytesReader, detectVideoContainer, parseIso6709, readVideoInfo, VideoFormatError, type VideoInfo } from "@/tools/video/container";
+import { aacChannels } from "@/tools/video/remux/codecs";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(`tests/fixtures/video/${name}`));
 const info = (b: Uint8Array) => readVideoInfo(bytesReader(b), b.length);
@@ -164,6 +165,33 @@ describe("readVideoInfo on files written by browsers and AVFoundation", () => {
     const m = await info(fixture("clip-h264.mkv"));
     expect(m).toMatchObject({ container: "mkv", format: "matroska" });
     expect(track(m, "video").codec).toBe("H.264 (AVC)");
+  });
+});
+
+describe("channels of AAC sound", () => {
+  /** The fixture's sound description says 48 kHz stereo; the sample entry says 2 channels either way. */
+  const withConfig = (...config: [number, number]) => {
+    const b = fixture("clip-h264-aac.mp4");
+    const at = b.findIndex((v, i) => v === 0x11 && b[i + 1] === 0x90 && b.subarray(i - 40, i).join(",").includes([0x65, 0x73, 0x64, 0x73].join(",")));
+    expect(at).toBeGreaterThan(0);
+    b.set(config, at);
+    return b;
+  };
+
+  it("come from the AAC description, not from the sample entry", async () => {
+    expect(track(await info(withConfig(0x11, 0x90)), "audio").channels).toBe(2);
+    expect(track(await info(withConfig(0x11, 0x88)), "audio").channels).toBe(1);
+    expect(track(await info(withConfig(0x11, 0xb0)), "audio").channels).toBe(6);
+    // A program config element (0) says nothing here.
+    expect(track(await info(withConfig(0x11, 0x80)), "audio").channels).toBe(2);
+  });
+
+  it("are read from the config alone", () => {
+    expect(aacChannels(Uint8Array.of(0x12, 0x08))).toBe(1);
+    expect(aacChannels(Uint8Array.of(0x11, 0xb8))).toBe(8);
+    expect(aacChannels(Uint8Array.of(0xeb, 0x09, 0x88))).toBe(2);
+    expect(aacChannels(Uint8Array.of(0x17, 0x80, 0x56, 0x22, 0x08))).toBe(1);
+    expect(aacChannels(new Uint8Array(0))).toBeUndefined();
   });
 });
 

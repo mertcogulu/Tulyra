@@ -531,7 +531,7 @@ async function mkvEntry(t: IsoTrack, first: () => Promise<Uint8Array>): Promise<
   const base: IsoMkv = { codec: "", rate: e.rate || t.timescale, channels: e.channels || 2 };
   if (e.format === "mp4a" && k.has("esds")) {
     const { oti, dsi } = C.readEsds(k.get("esds")!);
-    if ((oti === 0x40 || oti === 0x66 || oti === 0x67 || oti === 0x68) && dsi) return { ...base, codec: "A_AAC", codecPrivate: dsi };
+    if ((oti === 0x40 || oti === 0x66 || oti === 0x67 || oti === 0x68) && dsi) return { ...base, codec: "A_AAC", codecPrivate: dsi, channels: C.aacChannels(dsi) ?? base.channels };
     if (oti === 0x6b || oti === 0x69) {
       const f = await first();
       const layer = f.length > 1 && f[0] === 0xff ? (f[1] >> 1) & 3 : 1;

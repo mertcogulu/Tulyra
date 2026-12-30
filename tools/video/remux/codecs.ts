@@ -314,6 +314,22 @@ export function aacConfig(objectType: number, rate: number, channels: number): U
   return Uint8Array.of((objectType << 3) | (idx >> 1), ((idx & 1) << 7) | (channels << 3));
 }
 
+/** Channels of an AAC stream by its AudioSpecificConfig: MP4 sample entries often say 2 for mono. */
+export function aacChannels(dsi: Uint8Array): number | undefined {
+  const bits = [...dsi.subarray(0, 8)].map((x) => x.toString(2).padStart(8, "0")).join("");
+  const at = (from: number, n: number) => parseInt(bits.slice(from, from + n) || "0", 2);
+  let p = 5;
+  let type = at(0, 5);
+  if (type === 31) {
+    type = 32 + at(5, 6);
+    p = 11;
+  }
+  if (type === 29) return 2;
+  p += at(p, 4) === 15 ? 28 : 4;
+  const config = at(p, 4);
+  return config === 7 ? 8 : config && config < 7 ? config : undefined;
+}
+
 /** FLAC STREAMINFO from a `fLaC` + metadata-blocks CodecPrivate, as the only (last) block. */
 export function flacStreamInfo(cp: Uint8Array): { block: Uint8Array; rate: number; channels: number; bits: number } | null {
   if (cp.length < 42 || ascii(cp, 0, 4) !== "fLaC" || (cp[4] & 0x7f) !== 0) return null;
