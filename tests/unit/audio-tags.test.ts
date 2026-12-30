@@ -45,6 +45,35 @@ describe("MP3 tags (ID3)", () => {
     expect(t.cover?.data).toEqual(PNG);
   });
 
+  it("reads older Turkish, Russian and Icelandic encodings marked as Latin-1", () => {
+    const old = (name: string, text: string) => {
+      const table = new TextDecoder(name).decode(Uint8Array.from({ length: 256 }, (_, i) => i));
+      return Uint8Array.from(text, (c) => table.indexOf(c));
+    };
+    for (const [name, title, artist] of [
+      ["windows-1254", "Dağlar Kızı", "Barış Yılmaz"],
+      ["windows-1251", "Я", "Новая группа"],
+      ["windows-1252", "Þú og ég", "Hljómsveitin góða"],
+      ["windows-1252", "Café à Paris", "Señor Müller"],
+    ] as const) {
+      const v2 = readTags("mp3", cat(id3v23([["TIT2", cat(Uint8Array.of(0), old(name, title))], ["TPE1", cat(Uint8Array.of(0), old(name, artist))]]), AUDIO));
+      expect(v2.values, title).toMatchObject({ title, artist });
+      const v1 = new Uint8Array(128);
+      v1.set(ascii("TAG"));
+      v1.set(old(name, title), 3);
+      v1.set(old(name, artist), 33);
+      expect(readTags("mp3", cat(AUDIO, v1)).values, title).toMatchObject({ title, artist });
+      const info = cat(ascii("INFO"), ...[["INAM", title], ["IART", artist]].flatMap(([id, t]) => [ascii(id!), le32(t!.length), old(name, t!), new Uint8Array(t!.length & 1)]));
+      const wav = cat(ascii("RIFF"), le32(12 + info.length), ascii("WAVE"), ascii("LIST"), le32(info.length), info);
+      expect(readTags("wav", wav).values, title).toMatchObject({ title, artist });
+    }
+  });
+
+  it("writes accented letters so that no program can take them for others", () => {
+    const v = values({ title: "Dobrý", artist: "Þú", comment: "ýð" });
+    expect(readTags("mp3", writeTags("mp3", AUDIO, v, null)).values).toEqual(v);
+  });
+
   it("reads ID3v1 when there is no ID3v2", () => {
     const v1 = new Uint8Array(128);
     v1.set(ascii("TAG"));

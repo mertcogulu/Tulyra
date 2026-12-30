@@ -5,6 +5,7 @@
  * copied byte for byte. EXIF (TIFF) is parsed with bounds checks on every read,
  * a cap on entries and a guard against IFD loops, since the bytes are untrusted.
  */
+import { decodeBytes } from "@/lib/text-encoding";
 import { crc32 } from "@/tools/archive/zip-reader";
 
 export type MetaFormat = "jpeg" | "png" | "webp";
@@ -144,7 +145,7 @@ class Tiff {
     const size = TYPE_SIZE[type] ?? 1;
     const n = Math.min(count, type === 2 || type === 7 ? 2048 : MAX_VALUES);
     if (at < 0 || at + size * n > this.b.length) throw new Error("bounds");
-    if (type === 2) return new TextDecoder().decode(this.b.subarray(at, at + n)).replace(/\0[\s\S]*$/, "").trim();
+    if (type === 2) return decodeBytes(this.b.subarray(at, at + n)).replace(/\0[\s\S]*$/, "").trim();
     if (type === 7 || type === 1 || type === 6) return this.b.slice(at, at + n);
     const out: number[] = [];
     for (let i = 0; i < n; i++) {
@@ -407,7 +408,7 @@ export function readMetadata(b: Uint8Array): ImageMetadata {
       if (!kind) continue;
       blocks.add(kind);
       if (kind === "exif" && ascii(s.data, 0, 6) === EXIF_HEADER) takeExif(s.data.subarray(6));
-      if (kind === "comment") comments.push(new TextDecoder().decode(s.data).trim());
+      if (kind === "comment") comments.push(decodeBytes(s.data).trim());
     }
   } else if (format === "png") {
     for (const c of pngChunks(b)) {

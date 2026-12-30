@@ -2,6 +2,7 @@
  * Read and write audio tags without touching the audio itself: ID3v2 in MP3,
  * Vorbis comments and pictures in FLAC, and LIST/INFO in WAV. Pure functions.
  */
+import { decoderFor } from "@/lib/text-encoding";
 import { ToolError } from "@/lib/validation/errors";
 
 export type TagKind = "mp3" | "flac" | "wav";
@@ -23,9 +24,8 @@ export const emptyValues = (): TagValues => ({ title: "", artist: "", album: "",
 
 const latin1 = (b: Uint8Array) => Array.from(b, (c) => String.fromCharCode(c)).join("");
 const utf8 = new TextDecoder("utf-8");
-const utf8Strict = new TextDecoder("utf-8", { fatal: true });
 const encoder = new TextEncoder();
-const isLatin1 = (s: string) => /^[\u0000-\u00ff]*$/.test(s);
+const isAscii = (s: string) => /^[\u0000-\u007f]*$/.test(s);
 
 function concat(parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -56,9 +56,10 @@ const ID3_IDS: Record<TagField, [string, string, string]> = {
   comment: ["COM", "COMM", "COMM"],
 };
 
-function decodeText(enc: number, b: Uint8Array): string {
+/** `old` reads what is marked as Latin-1: many programs wrote the encoding of their own computer there. */
+function decodeText(enc: number, b: Uint8Array, old: (b: Uint8Array) => string): string {
   let s: string;
-  if (enc === 0) s = latin1(b);
+  if (enc === 0) s = old(b);
   else if (enc === 3) s = utf8.decode(b);
   else {
     let le = enc === 1;
@@ -149,6 +150,7 @@ function parseId3(b: Uint8Array): Id3Tag | null {
 function readId3(tag: Id3Tag, values: TagValues): Cover | null {
   const vi = tag.version === 2 ? 0 : tag.version === 3 ? 1 : 2;
   let cover: Cover | null = null;
+  const old = decoderFor(tag.frames.filter((f) => f.body[0] === 0 && /^(T|COM)/.test(f.id)).map((f) => f.body.subarray(f.id.startsWith("C") ? 4 : 1)));
   for (const f of tag.frames) {
     // Compressed or encrypted frames are left alone.
     if (tag.version > 2 && (f.flags[1] & (tag.version === 3 ? 0xc0 : 0x0c)) !== 0) continue;
@@ -157,9 +159,9 @@ function readId3(tag: Id3Tag, values: TagValues): Cover | null {
     if (field === "comment") {
       // encoding, language (3), description, text — the first comment without a description wins.
       const [descEnd, textStart] = skipString(enc, f.body, 4);
-      if (!values.comment || descEnd === 4) values.comment = decodeText(enc, f.body.subarray(textStart));
+      if (!values.comment || descEnd === 4) values.comment = decodeText(enc, f.body.subarray(textStart), old);
     } else if (field) {
-      const text = decodeText(enc, f.body.subarray(1)).split("\u0000")[0]!;
+      const text = decodeText(enc, f.body.subarray(1), old).split("\u0000")[0]!;
       values[field] = field === "genre" ? genreName(text) : text;
     } else if ((f.id === "APIC" || f.id === "PIC") && !cover) {
       let mime: string;
@@ -187,7 +189,8 @@ function readId3v1(b: Uint8Array, values: TagValues): boolean {
   if (b.length < 128) return false;
   const t = b.subarray(b.length - 128);
   if (latin1(t.subarray(0, 3)) !== "TAG") return false;
-  const str = (o: number, n: number) => latin1(t.subarray(o, o + n)).replace(/[\u0000 ]+$/, "");
+  const old = decoderFor([t.subarray(3, 33), t.subarray(33, 63), t.subarray(63, 93), t.subarray(97, 125)]);
+  const str = (o: number, n: number) => old(t.subarray(o, o + n)).replace(/[\u0000 ]+$/, "");
   values.title ||= str(3, 30);
   values.artist ||= str(33, 30);
   values.album ||= str(63, 30);
@@ -201,7 +204,7 @@ function readId3v1(b: Uint8Array, values: TagValues): boolean {
 
 function textFrame(version: 3 | 4, id: string, text: string): Uint8Array {
   if (version === 4) return concat([Uint8Array.of(3), encoder.encode(text)]);
-  if (isLatin1(text)) return concat([Uint8Array.of(0), Uint8Array.from(text, (c) => c.charCodeAt(0))]);
+  if (isAscii(text)) return concat([Uint8Array.of(0), Uint8Array.from(text, (c) => c.charCodeAt(0))]);
   return concat([Uint8Array.of(1), utf16le(text)]);
 }
 function utf16le(text: string): Uint8Array {
@@ -217,7 +220,7 @@ function utf16le(text: string): Uint8Array {
 function commentFrame(version: 3 | 4, text: string): Uint8Array {
   const lang = Uint8Array.from("eng", (c) => c.charCodeAt(0));
   if (version === 4) return concat([Uint8Array.of(3), lang, Uint8Array.of(0), encoder.encode(text)]);
-  if (isLatin1(text)) return concat([Uint8Array.of(0), lang, Uint8Array.of(0), Uint8Array.from(text, (c) => c.charCodeAt(0))]);
+  if (isAscii(text)) return concat([Uint8Array.of(0), lang, Uint8Array.of(0), Uint8Array.from(text, (c) => c.charCodeAt(0))]);
   return concat([Uint8Array.of(1), lang, utf16le(""), Uint8Array.of(0, 0), utf16le(text)]);
 }
 function pictureFrame(cover: Cover): Uint8Array {
@@ -389,14 +392,7 @@ function infoEntries(list: Uint8Array): [string, Uint8Array][] {
   return out;
 }
 
-const infoText = (b: Uint8Array) => {
-  const t = b.subarray(0, b.indexOf(0) < 0 ? b.length : b.indexOf(0));
-  try {
-    return utf8Strict.decode(t);
-  } catch {
-    return latin1(t);
-  }
-};
+const infoBytes = (b: Uint8Array) => b.subarray(0, b.indexOf(0) < 0 ? b.length : b.indexOf(0));
 
 function writeWav(b: Uint8Array, values: TagValues): Uint8Array {
   const chunks = riffChunks(b);
@@ -450,9 +446,11 @@ export function readTags(kind: TagKind, b: Uint8Array): Tags {
     for (const c of riffChunks(b)) {
       if (c.id !== "LIST" || latin1(c.data.subarray(0, 4)) !== "INFO") continue;
       found.push("LIST/INFO");
-      for (const [id, v] of infoEntries(c.data)) {
+      const entries = infoEntries(c.data);
+      const old = decoderFor(entries.map(([, v]) => infoBytes(v)));
+      for (const [id, v] of entries) {
         const field = TAG_FIELDS.find((f) => INFO[f] === id) ?? (id === "IPRT" ? "track" : undefined);
-        if (field && !values[field]) values[field] = infoText(v);
+        if (field && !values[field]) values[field] = old(infoBytes(v));
       }
     }
   }

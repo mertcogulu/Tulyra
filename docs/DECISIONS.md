@@ -4600,3 +4600,10 @@ Excel in Turkey saves CSV as Windows-1254 and in Russia as Windows-1251; old sub
 - Used for all text and CSV tools, the document and spreadsheet editors, subtitles, flashcards, boards and checksum lists.
 - **ZIP:** names without a stated encoding were read in the American DOS page. Turkish (857) and Russian (866) names are now recognised by
   signs that don't occur inside words. Other names stay as they were.
+
+## D-274 — Song tags and picture comments in older encodings (2026-12-30)
+ID3 has a mark for Latin-1 text, but programs in Turkey and Russia wrote their own computer's encoding under it, so "Barış" was shown as
+"Barýþ". Such tags (ID3v1, ID3v2, WAV) are now read with the rule of D-273, all texts of a song together because one word says little.
+- Icelandic shares its ð, þ and ý with the Turkish ğ, ş and ı; it is told apart by its many á, æ, í, ó and ú. This holds for text files too.
+- Written ID3v2.3 tags use UTF-16 for everything beyond plain English letters, so that no program has to guess.
+- EXIF texts and JPEG comments are read by the same rule.

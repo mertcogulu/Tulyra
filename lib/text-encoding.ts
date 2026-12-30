@@ -4,7 +4,7 @@
  * Windows-1254, one from Russia Windows-1251, and subtitles are often the same.
  */
 
-export type TextEncodingName = "utf-8" | "utf-16le" | "utf-16be" | "windows-1254" | "windows-1251" | "koi8-r" | "ibm866";
+export type TextEncodingName = "utf-8" | "utf-16le" | "utf-16be" | "windows-1254" | "windows-1252" | "windows-1251" | "koi8-r" | "ibm866";
 
 /** How many characters of several bytes are well formed in UTF-8, and how many bytes are not. */
 function utf8Form(b: Uint8Array): { good: number; bad: number } {
@@ -46,7 +46,11 @@ function oldEncoding(b: Uint8Array): TextEncodingName {
     else if (high > 1) pure++; // one alone may be a sign, as in 3 × 4
     i++;
   }
-  if (mixed >= pure) return "windows-1254";
+  if (mixed >= pure) {
+    // The two differ only in ð, þ and ý, which are ğ, ş and ı in Turkish. Icelandic has even more of á, æ, í, ó and ú.
+    const western = new TextDecoder("windows-1252").decode(b);
+    return count(western, /[áæíóú]/gi) > count(western, /[ðþý]/gi) ? "windows-1252" : "windows-1254";
+  }
   let best: TextEncodingName = "windows-1251";
   let most = -Infinity;
   for (const name of ["windows-1251", "koi8-r", "ibm866"] as const) {
@@ -76,6 +80,29 @@ export function textEncoding(b: Uint8Array): TextEncodingName {
 /** The text without a byte order mark. */
 export function decodeBytes(b: Uint8Array): string {
   return new TextDecoder(textEncoding(b)).decode(b);
+}
+
+/**
+ * For short texts that belong together, such as the tags of a song: those that aren't UTF-8 are looked at as one, since a
+ * single word says little about its encoding.
+ */
+export function decoderFor(texts: readonly Uint8Array[]): (b: Uint8Array) => string {
+  const strict = (b: Uint8Array) => {
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(b);
+    } catch {
+      return null;
+    }
+  };
+  const old = texts.filter((t) => strict(t) === null);
+  const joined = new Uint8Array(old.reduce((n, t) => n + t.length + 1, 1)).fill(10);
+  let at = 1;
+  for (const t of old) {
+    joined.set(t, at);
+    at += t.length + 1;
+  }
+  const rest = new TextDecoder(textEncoding(joined));
+  return (b) => strict(b) ?? rest.decode(b);
 }
 
 /** Like `file.text()`, for files that may be in an older encoding. */
