@@ -119,7 +119,8 @@ describe("Markdown", () => {
     expect(renderInline("line  \nbreak", o)).toBe("line<br>\nbreak");
     expect(safeUrl("vbscript:x")).toBeNull();
     expect(renderInline("[a](<java\tscript:alert(1)>)", o)).toBe("a");
-    expect(renderInline("[a](<java\nscript:alert(1)>)", o)).toBe("a");
+    expect(renderInline("[a](<java\nscript:alert(1)>)", o)).toBe("[a](&lt;java\nscript:alert(1)&gt;)");
+    expect(renderInline("[a](<java\tscript:alert(1)>)", o)).toBe("a");
     expect(renderInline("[a](\u0001javascript:alert(1))", o)).toBe("a");
     expect(safeUrl(" JAVASCRIPT:x")).toBeNull();
     expect(safeUrl("a/b:c")).toBe("a/b:c");

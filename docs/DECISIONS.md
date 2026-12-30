@@ -4490,3 +4490,15 @@ Files that come with macOS and installed programs were used again (D-260); they 
   CSS formatting and minifying (337) against PostCSS; JavaScript formatting and minifying (1,015 scripts, same syntax tree) against Acorn;
   XML formatting and minifying (397) against Python.
 - **Left as it is:** lengths of AAC tracks include the encoder's silent start (up to 0.15 s) when the file doesn't mark it in its edit list.
+
+## D-263 — Spaces in HTML, and links by name in Markdown (2026-12-30)
+350 HTML pages and 300 Markdown files that came with programs were compared in Chromium before and after, and with markdown-it.
+
+- **HTML minifier:** it dropped spaces at the edges of inline elements and beside scripts, so words ran together in more than half of the
+  pages ("<b>array: </b>The" became "array:The"). Spaces now go only beside elements that are blocks by nature; unknown elements count as text.
+- **HTML formatter:** it doesn't add a line break where that would put a space into the text. Both tools leave non-breaking spaces alone, and
+  keep end tags without a start ("</p>" is an empty paragraph to browsers) and tags of template languages as written.
+- **Markdown:** links and pictures by name (`[text][name]` with `[name]: address`), entities, tabs in lists and tables right after text are
+  read now, and emphasis is paired by CommonMark's own algorithm, in `markdown-inline.ts`. Raw HTML stays text, and unsafe addresses are dropped
+  for names as well.
+- **Left:** five pages with text where HTML allows none, or crossed tags, are built slightly differently by browsers.

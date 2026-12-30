@@ -3,6 +3,9 @@
  * The HTML tools only change whitespace and comments; tags, attributes and text stay as written.
  */
 import { minifyCss } from "./css";
+import { escHtml, renderInline, takeDefinitions, type LinkTarget, type MarkdownOptions } from "./markdown-inline";
+
+export { renderInline, safeUrl, type MarkdownOptions } from "./markdown-inline";
 
 /* =============================== HTML =============================== */
 
@@ -27,7 +30,10 @@ type HtmlToken =
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
 /** Elements whose content is kept byte for byte. */
 const RAW = new Set(["script", "style", "pre", "textarea"]);
-const INLINE = new Set(["a", "abbr", "b", "bdi", "bdo", "br", "button", "cite", "code", "data", "del", "dfn", "em", "i", "img", "input", "ins", "kbd", "label", "mark", "meter", "output", "progress", "q", "s", "samp", "select", "small", "span", "strong", "sub", "sup", "time", "u", "var", "wbr", "svg"]);
+/** Elements that start and end a line of their own: spaces next to them never show. All others are treated as part of the text. */
+const BLOCK = new Set("address article aside blockquote body caption center col colgroup dd details dialog dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html legend li main menu nav ol optgroup option p param pre search section source summary table tbody td tfoot th thead title tr track ul".split(" "));
+/** Elements that show nothing: the text before and after them meets. */
+const UNSEEN = new Set(["base", "link", "meta", "script", "style", "template"]);
 /** Opening the key closes an open element of one of these names first (implied end tags). */
 const IMPLIED: Record<string, string[]> = {
   li: ["li"],
@@ -45,7 +51,7 @@ const P_CLOSERS = new Set(["address", "article", "aside", "blockquote", "details
 
 const lineAt = (src: string, i: number) => src.slice(0, i).split("\n").length;
 
-/** Splits "a=1 b='x y' c" into raw attribute strings, keeping each value's quotes. */
+/** Splits "a=1 b='x y' c" into raw attribute strings, keeping each value's quotes; text that isn't clean attributes stays one piece. */
 function splitAttrs(s: string): string[] {
   const out: string[] = [];
   const re = /([^\s"'=<>/]+|\/)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g;
@@ -54,7 +60,8 @@ function splitAttrs(s: string): string[] {
     if (m[1] === "/") continue;
     out.push(m[2] !== undefined ? `${m[1]}=${m[2]}` : m[1]!);
   }
-  return out;
+  const whole = s.replace(/\/\s*$/, "").trim();
+  return out.join("").replace(/\s+/g, "") === whole.replace(/\s+/g, "") ? out : [whole];
 }
 
 export function tokenizeHtml(src: string): HtmlToken[] {
@@ -89,7 +96,7 @@ export function tokenizeHtml(src: string): HtmlToken[] {
       i = endAt + 1;
       continue;
     }
-    const tag = /^<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)/.exec(src.slice(i, i + 80));
+    const tag = /^<(\/?)([a-zA-Z][^\s/>]*)/.exec(src.slice(i, i + 200));
     if (!tag) {
       text += "<";
       i++;
@@ -142,7 +149,8 @@ interface HtmlElement {
   selfClosing: boolean;
   closeName: string;
 }
-type HtmlNode = HtmlElement | { type: "text"; text: string } | { type: "comment"; text: string } | { type: "doctype"; text: string };
+/** `stray`: an end tag without a start; browsers may still draw something for it ("</p>" is an empty paragraph). */
+type HtmlNode = HtmlElement | { type: "stray"; text: string; lower: string } | { type: "text"; text: string } | { type: "comment"; text: string } | { type: "doctype"; text: string };
 
 export function parseHtml(src: string): HtmlNode[] {
   const root: HtmlElement = { type: "element", name: "", lower: "", attrs: [], children: [], closed: true, selfClosing: false, closeName: "" };
@@ -166,7 +174,7 @@ export function parseHtml(src: string): HtmlNode[] {
         stack[at]!.closed = true;
         stack[at]!.closeName = t.name;
         stack.length = at;
-      }
+      } else top().children.push({ type: "stray", text: `</${t.name}>`, lower });
     }
   }
   return root.children;
@@ -175,17 +183,31 @@ export function parseHtml(src: string): HtmlNode[] {
 const openTag = (e: HtmlElement) => `<${e.name}${e.attrs.length ? " " + e.attrs.join(" ") : ""}${e.selfClosing ? " /" : ""}>`;
 const closeTag = (e: HtmlElement) => (e.closed ? `</${e.closeName}>` : "");
 
-function isInline(n: HtmlNode): boolean {
-  if (n.type === "text") return true;
-  if (n.type !== "element") return false;
-  return INLINE.has(n.lower) && n.children.every(isInline);
+const isBlock = (n: HtmlNode) => (n.type === "element" || n.type === "stray") && BLOCK.has(n.lower);
+const isUnseen = (n: HtmlNode) => n.type === "comment" || n.type === "doctype" || (n.type === "element" && UNSEEN.has(n.lower));
+
+/** Whether white space may be added or dropped before (step -1) or after (step 1) a child without a visible change. `edge`: at the parent's own edge. */
+function freeSpace(list: HtmlNode[], i: number, step: -1 | 1, edge: boolean, besideText = true): boolean {
+  // A long row of comments and scripts counts as text: looking further each time would take ages.
+  for (let k = i + step; Math.abs(k - i) < 100; k += step) {
+    const n = list[k];
+    if (!n) return edge;
+    if (n.type === "text") return besideText && (step < 0 ? /[ \t\n\f\r]$/.test(n.text) : /^[ \t\n\f\r]/.test(n.text));
+    if (isBlock(n)) return true;
+    if (!isUnseen(n)) return false;
+  }
+  return false;
 }
+
+/** Space characters that HTML folds into one; a non-breaking space is not among them. */
+const SPACES = /[ \t\n\f\r]+/g;
 
 function inlineText(nodes: HtmlNode[]): string {
   return nodes
-    .map((n) => (n.type === "text" ? n.text.replace(/\s+/g, " ") : n.type === "element" ? openTag(n) + inlineText(n.children) + closeTag(n) : n.text))
+    .map((n) => (n.type === "text" ? n.text.replace(SPACES, " ") : n.type === "element" ? openTag(n) + (RAW.has(n.lower) ? n.children.map((c) => (c.type === "text" ? c.text : "")).join("") : inlineText(n.children)) + closeTag(n) : n.text))
     .join("");
 }
+const trimSpaces = (s: string) => s.replace(/^[ \t\n\f\r]+/, "").replace(/[ \t\n\f\r]+$/, "");
 
 export interface HtmlFormatOptions {
   indent: 2 | 4 | "tab";
@@ -197,15 +219,33 @@ export function formatHtml(src: string, o: HtmlFormatOptions): string {
   const unit = o.indent === "tab" ? "\t" : " ".repeat(o.indent);
   const lines: string[] = [];
   const put = (depth: number, s: string) => lines.push(unit.repeat(depth) + s);
-  function print(nodes: HtmlNode[], depth: number) {
+  const plain = new WeakMap<HtmlNode, boolean>();
+  /** Text, or an element with nothing but text and such elements in it. */
+  const isInline = (n: HtmlNode): boolean => {
+    if (n.type === "text") return true;
+    if (n.type !== "element" || BLOCK.has(n.lower) || RAW.has(n.lower) || UNSEEN.has(n.lower)) return false;
+    let v = plain.get(n);
+    if (v === undefined) plain.set(n, (v = n.children.every(isInline)));
+    return v;
+  };
+  /** Whether a child may stand on lines of its own: not when that would put a space into the text. */
+  const ownLines = (list: HtmlNode[], i: number, edge: boolean): boolean => {
+    const n = list[i]!;
+    if (isBlock(n)) return true;
+    if (!freeSpace(list, i, -1, edge) || !freeSpace(list, i, 1, edge)) return false;
+    if (n.type !== "element" || RAW.has(n.lower) || VOID.has(n.lower) || n.selfClosing || UNSEEN.has(n.lower)) return true;
+    // The line breaks go inside its tags as well.
+    return n.children.length > 0 && freeSpace([n, ...n.children], 0, 1, true) && freeSpace([...n.children, n], n.children.length, -1, true);
+  };
+  function print(nodes: HtmlNode[], depth: number, edge: boolean) {
     let run: HtmlNode[] = [];
     const flush = () => {
-      const s = inlineText(run).trim();
+      const s = trimSpaces(inlineText(run));
       if (s) put(depth, s);
       run = [];
     };
-    for (const n of nodes) {
-      if (isInline(n)) {
+    for (const [i, n] of nodes.entries()) {
+      if (isInline(n) || !ownLines(nodes, i, edge)) {
         run.push(n);
         continue;
       }
@@ -223,19 +263,19 @@ export function formatHtml(src: string, o: HtmlFormatOptions): string {
         put(depth, openTag(n) + content + closeTag(n));
         continue;
       }
-      const inner = n.children.every(isInline) ? inlineText(n.children).trim() : null;
+      const inner = n.children.every(isInline) ? trimSpaces(inlineText(n.children)) : null;
       const one = inner !== null ? openTag(n) + inner + closeTag(n) : "";
       if (inner !== null && unit.length * depth + one.length <= o.lineWidth) {
         put(depth, one);
         continue;
       }
       put(depth, openTag(n));
-      print(n.children, depth + 1);
+      print(n.children, depth + 1, true);
       if (n.closed) put(depth, closeTag(n));
     }
     flush();
   }
-  print(parseHtml(src), 0);
+  print(parseHtml(src), 0, true);
   return lines.join("\n") + (lines.length ? "\n" : "");
 }
 
@@ -247,7 +287,7 @@ export interface HtmlMinifyOptions {
 
 export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
   const nodes = parseHtml(src);
-  function out(list: HtmlNode[], parentRaw: boolean): string {
+  function out(list: HtmlNode[], parentRaw: boolean, edge: boolean): string {
     let s = "";
     list.forEach((n, i) => {
       if (n.type === "text") {
@@ -255,19 +295,16 @@ export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
           s += n.text;
           return;
         }
-        let t = n.text.replace(/\s+/g, " ");
-        // Whitespace next to a block boundary never renders.
-        const prev = list[i - 1];
-        const next = list[i + 1];
-        const blockBefore = !prev || !isInline(prev);
-        const blockAfter = !next || !isInline(next);
-        if (blockBefore) t = t.replace(/^ /, "");
-        if (blockAfter) t = t.replace(/ $/, "");
+        let t = n.text.replace(SPACES, " ");
+        // Spaces next to a block never show; those in or beside other elements part words.
+        if (freeSpace(list, i, -1, edge)) t = t.replace(/^ /, "");
+        // Of two spaces with only a comment or a script between them, the first one stays.
+        if (freeSpace(list, i, 1, edge, false)) t = t.replace(/ $/, "");
         s += t;
       } else if (n.type === "comment") {
         // Conditional comments carry markup for old browsers; licence comments start with <!--!.
         if (!o.removeComments || /^<!--\[if|^<!--!/.test(n.text)) s += n.text;
-      } else if (n.type === "doctype") s += n.text;
+      } else if (n.type === "doctype" || n.type === "stray") s += n.text;
       else {
         s += openTag(n);
         if (n.lower === "style" && o.minifyStyles) {
@@ -277,13 +314,13 @@ export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
           } catch {
             s += css;
           }
-        } else s += out(n.children, RAW.has(n.lower));
+        } else s += out(n.children, RAW.has(n.lower), BLOCK.has(n.lower));
         s += closeTag(n);
       }
     });
     return s;
   }
-  return out(nodes, false);
+  return out(nodes, false, true);
 }
 
 export function htmlStats(src: string): { elements: number; comments: number } {
@@ -519,143 +556,6 @@ export function formatSql(src: string, o: SqlFormatOptions): string {
 
 /* ============================= Markdown ============================= */
 
-const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-/** Only web, mail, phone, in-page and relative links; javascript: and other schemes are dropped. */
-export function safeUrl(url: string, image = false): string | null {
-  // Browsers drop tabs, newlines and other control characters from URLs, so "java\tscript:" is javascript:.
-  const u = url.trim().replace(/^<|>$/g, "").replace(/[\u0000-\u001f\u007f]/g, "").trim();
-  // Raster data: images are allowed for <img> only (not SVG, and never as a link).
-  if (image && /^data:image\/(?:png|jpe?g|gif|webp|avif);/i.test(u)) return u;
-  if (/^(?:https?:|mailto:|tel:)/i.test(u) || /^[#/?.]/.test(u)) return u;
-  // Anything with a colon before the first /, ? or # names a scheme.
-  if (/^[^/?#]*:/.test(u)) return null;
-  return u;
-}
-
-export interface MarkdownOptions {
-  /**
-   * Remote images are replaced by a link in the preview so that viewing never contacts another
-   * server; only data: images are shown. The exported HTML keeps the original <img>.
-   */
-  remoteImages: "link" | "keep";
-  /** Accessible names for task-list checkboxes: done, not done. */
-  taskLabels?: [string, string];
-}
-
-function findClose(s: string, from: number, open: string, close: string): number {
-  let depth = 0;
-  for (let i = from; i < s.length; i++) {
-    if (s[i] === "\\") {
-      i++;
-      continue;
-    }
-    if (s[i] === open) depth++;
-    else if (s[i] === close) {
-      if (depth === 0) return i;
-      depth--;
-    }
-  }
-  return -1;
-}
-
-export function renderInline(s: string, o: MarkdownOptions): string {
-  let out = "";
-  let i = 0;
-  while (i < s.length) {
-    const c = s[i]!;
-    const rest = s.slice(i);
-    let m: RegExpExecArray | null;
-    if (c === "\\" && i + 1 < s.length && /[!-/:-@[-`{-~]/.test(s[i + 1]!)) {
-      out += escHtml(s[i + 1]!);
-      i += 2;
-    } else if (c === "\\" && s[i + 1] === "\n") {
-      out += "<br>\n";
-      i += 2;
-    } else if (c === "`") {
-      const run = /^`+/.exec(rest)![0];
-      const end = s.indexOf(run, i + run.length);
-      if (end < 0) {
-        out += run;
-        i += run.length;
-        continue;
-      }
-      let code = s.slice(i + run.length, end).replace(/\n/g, " ");
-      if (/^ .*[^ ].* $/.test(code)) code = code.slice(1, -1);
-      out += `<code>${escHtml(code)}</code>`;
-      i = end + run.length;
-    } else if ((c === "!" && s[i + 1] === "[") || c === "[") {
-      const img = c === "!";
-      const start = i + (img ? 2 : 1);
-      const close = findClose(s, start, "[", "]");
-      const target = close >= 0 && s[close + 1] === "(" ? /^\(\s*(<[^>]*>|(?:[^\s()]|\([^\s()]*\))*)(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/.exec(s.slice(close + 1)) : null;
-      if (!target) {
-        out += escHtml(img ? "![" : "[");
-        i = start;
-        continue;
-      }
-      const label = s.slice(start, close);
-      const url = safeUrl(target[1]!, img);
-      const title = target[2] ?? target[3];
-      const t = title ? ` title="${escHtml(title)}"` : "";
-      if (img) {
-        const alt = escHtml(label.replace(/[*_`[\]]/g, ""));
-        if (url && (o.remoteImages === "keep" || /^data:image\//i.test(url))) out += `<img src="${escHtml(url)}" alt="${alt}"${t}>`;
-        else if (url) out += `<a href="${escHtml(url)}" class="md-image-link">🖼 ${alt || escHtml(url)}</a>`;
-        else out += alt;
-      } else {
-        const inner = renderInline(label, o);
-        out += url ? `<a href="${escHtml(url)}"${t}>${inner}</a>` : inner;
-      }
-      i = close + 1 + target[0].length;
-    } else if (c === "<" && (m = /^<((?:https?:\/\/|mailto:)[^\s<>]+|[^\s<>@]+@[^\s<>@]+\.[a-z]{2,})>/i.exec(rest))) {
-      const href = m[1]!.includes("@") && !/^mailto:/i.test(m[1]!) && !/^https?:/i.test(m[1]!) ? `mailto:${m[1]}` : m[1]!;
-      out += `<a href="${escHtml(href)}">${escHtml(m[1]!)}</a>`;
-      i += m[0].length;
-    } else if ((c === "h" || c === "w") && /(?:^|[\s(])$/.test(s.slice(0, i)) && (m = /^(?:https?:\/\/|www\.)[^\s<]+/i.exec(rest))) {
-      const url = m[0].replace(/[.,:;!?)'"]+$/, "");
-      out += `<a href="${escHtml(/^www\./i.test(url) ? `https://${url}` : url)}">${escHtml(url)}</a>`;
-      i += url.length;
-    } else if ((c === "*" || c === "_" || c === "~") && (m = /^(\*\*|__|~~|\*|_)/.exec(rest))) {
-      const d = m[1]!;
-      const leftOk = !/\s/.test(s[i + d.length] ?? " ");
-      // Intraword underscores (snake_case) are not emphasis.
-      const wordBefore = /[\p{L}\p{N}]/u.test(s[i - 1] ?? "");
-      let end = -1;
-      if (leftOk && !(d[0] === "_" && wordBefore)) {
-        for (let j = i + d.length + 1; j <= s.length - d.length; j++) {
-          if (s[j - 1] === "\\") continue;
-          if (s.startsWith(d, j) && !/\s/.test(s[j - 1]!) && !(d.length === 1 && s[j + 1] === d) && !(d[0] === "_" && /[\p{L}\p{N}]/u.test(s[j + d.length] ?? ""))) {
-            // Skip over code spans so `a*b` does not close emphasis.
-            const between = s.slice(i + d.length, j);
-            if ((between.match(/`/g)?.length ?? 0) % 2 === 0) {
-              end = j;
-              break;
-            }
-          }
-        }
-      }
-      if (end < 0) {
-        out += escHtml(d);
-        i += d.length;
-        continue;
-      }
-      const tag = d === "~~" ? "del" : d.length === 2 ? "strong" : "em";
-      out += `<${tag}>${renderInline(s.slice(i + d.length, end), o)}</${tag}>`;
-      i = end + d.length;
-    } else if (c === " " && (m = /^ {2,}\n/.exec(rest))) {
-      out += "<br>\n";
-      i += m[0].length;
-    } else {
-      const next = s.slice(i + 1).search(/[\\`![<*_~ hw]/);
-      const chunk = next < 0 ? s.slice(i) : s.slice(i, i + 1 + next);
-      out += escHtml(chunk);
-      i += chunk.length;
-    }
-  }
-  return out;
-}
-
 const RE = {
   fence: /^( {0,3})(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/,
   atx: /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/,
@@ -666,6 +566,25 @@ const RE = {
   tableDelim: /^ *\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *$/,
   indented: /^(?: {4}|\t)/,
 };
+
+/** Width of a line's indent; a tab reaches the next multiple of four. */
+function columns(line: string): number {
+  let n = 0;
+  for (const c of line) {
+    if (c === " ") n++;
+    else if (c === "\t") n += 4 - (n % 4);
+    else break;
+  }
+  return n;
+}
+
+/** A line without the first columns of its indent; what a cut tab still reaches becomes spaces. */
+function dropColumns(line: string, count: number): string {
+  let n = 0;
+  let i = 0;
+  while (n < count && (line[i] === " " || line[i] === "\t")) n += line[i++] === " " ? 1 : 4 - (n % 4);
+  return " ".repeat(Math.max(0, n - count)) + line.slice(i);
+}
 
 function splitRow(line: string): string[] {
   let l = line.trim();
@@ -708,14 +627,21 @@ export function renderMarkdown(src: string, o: MarkdownOptions): MarkdownResult 
     ids.set(base, n + 1);
     return n ? `${base}-${n}` : base;
   };
+  const refs = new Map<string, LinkTarget>();
+  // Links may name an address defined further down, so definitions are gathered first.
+  let gathering = /^[ \t>*+\-\d.)]*\[[^\n]+\]:/m.test(src);
+  const inline = (s: string) => (gathering ? "" : renderInline(s, o, refs));
   const heading = (level: number, raw: string) => {
-    const inner = renderInline(raw.trim(), o);
+    const inner = inline(raw.trim());
     const text = inner.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"');
     const id = slugId(text);
     headings.push({ level, text, id });
     return `<h${level} id="${escHtml(id)}">${inner}</h${level}>`;
   };
   const startsBlock = (l: string) => RE.fence.test(l) || RE.atx.test(l) || RE.hr.test(l) || RE.quote.test(l) || /^ {0,3}(?:[-*+]|1[.)])[ \t]+\S/.test(l);
+
+  const startsTable = (lines: string[], i: number) =>
+    lines[i]!.includes("|") && i + 1 < lines.length && lines[i + 1]!.includes("-") && RE.tableDelim.test(lines[i + 1]!) && splitRow(lines[i]!).length === splitRow(lines[i + 1]!).length;
 
   function blocks(lines: string[], tight: boolean): string {
     const out: string[] = [];
@@ -773,8 +699,10 @@ export function renderMarkdown(src: string, o: MarkdownOptions): MarkdownResult 
           if (!im || /\d/.test(im[2]!) !== ordered || im[2]!.slice(-1) !== marker) break;
           if (sawBlank) loose = true;
           const spaces = im[3] ?? " ";
-          const width = im[1]!.length + im[2]!.length + (spaces.length > 4 ? 1 : spaces.length);
-          const body = [im[4] !== undefined ? (spaces.length > 4 ? " ".repeat(spaces.length - 1) : "") + im[4] : ""];
+          const used = im[1]!.length + im[2]!.length;
+          const gap = spaces.includes("\t") ? columns(" ".repeat(used) + spaces) - used : spaces.length;
+          const width = used + (gap > 4 ? 1 : gap);
+          const body = [im[4] !== undefined ? (gap > 4 ? " ".repeat(gap - 1) : "") + im[4] : ""];
           i++;
           sawBlank = false;
           while (i < lines.length) {
@@ -785,11 +713,10 @@ export function renderMarkdown(src: string, o: MarkdownOptions): MarkdownResult 
               i++;
               continue;
             }
-            const indent = /^ */.exec(l)![0].length;
-            if (indent >= width) {
+            if (columns(l) >= width) {
               // A blank line between two blocks of one item makes the list loose.
               if (sawBlank) loose = true;
-              body.push(l.slice(width));
+              body.push(dropColumns(l, width));
               sawBlank = false;
               i++;
             } else if (!sawBlank && !startsBlock(l) && !RE.item.test(l)) {
@@ -825,7 +752,7 @@ export function renderMarkdown(src: string, o: MarkdownOptions): MarkdownResult 
           i += 2;
           const rows: string[][] = [];
           while (i < lines.length && lines[i]!.trim() && lines[i]!.includes("|")) rows.push(splitRow(lines[i++]!));
-          const cell = (tag: string, text: string, k: number) => `<${tag}${aligns[k] ? ` style="text-align:${aligns[k]}"` : ""}>${renderInline(text, o)}</${tag}>`;
+          const cell = (tag: string, text: string, k: number) => `<${tag}${aligns[k] ? ` style="text-align:${aligns[k]}"` : ""}>${inline(text)}</${tag}>`;
           const thead = `<thead>\n<tr>${head.map((h, k) => cell("th", h, k)).join("")}</tr>\n</thead>`;
           const tbody = rows.length ? `\n<tbody>\n${rows.map((r) => `<tr>${head.map((_, k) => cell("td", r[k] ?? "", k)).join("")}</tr>`).join("\n")}\n</tbody>` : "";
           out.push(`<table>\n${thead}${tbody}\n</table>`);
@@ -850,18 +777,25 @@ export function renderMarkdown(src: string, o: MarkdownOptions): MarkdownResult 
           i++;
           break;
         }
-        if (startsBlock(lines[i]!)) break;
+        if (startsBlock(lines[i]!) || startsTable(lines, i)) break;
         para.push(lines[i]!.replace(/^\s+/, ""));
         i++;
       }
-      const text = para.join("\n").replace(/[ \t]+$/, "");
+      const text = takeDefinitions(para.join("\n").trimEnd(), refs);
+      if (!text) continue;
       if (setext) out.push(heading(setext, text));
-      else out.push(tight ? renderInline(text, o) : `<p>${renderInline(text, o)}</p>`);
+      else out.push(tight ? inline(text) : `<p>${inline(text)}</p>`);
     }
     return out.join("\n");
   }
 
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
+  if (gathering) {
+    blocks(lines, false);
+    gathering = false;
+    headings.length = 0;
+    ids.clear();
+  }
   const html = blocks(lines, false);
   return { html: html ? html + "\n" : "", headings };
 }
