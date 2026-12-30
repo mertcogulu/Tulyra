@@ -5,6 +5,7 @@
  * as nothing) and colours ([Red]). Date and time codes go to date-format.ts. Fractions and conditions
  * are not handled: for those, and for "General" and "@", the value is shown as usual.
  */
+import { table } from "@/lib/table";
 import { formatDateSection, isDateSection } from "./date-format";
 
 /** Excel's built-in formats that aren't dates, by id (ECMA-376 §18.8.30, with the en-US currency ones). */
@@ -51,7 +52,7 @@ export const BUILTIN_DATE_FORMATS: Record<number, string> = {
   47: "mm:ss.0",
 };
 
-const COLORS: Record<string, string> = {
+const COLORS: Record<string, string> = table({
   black: "000000",
   white: "FFFFFF",
   red: "FF0000",
@@ -60,7 +61,7 @@ const COLORS: Record<string, string> = {
   yellow: "FFFF00",
   magenta: "FF00FF",
   cyan: "00FFFF",
-};
+});
 
 type Token = { t: "lit"; s: string } | { t: "digit"; c: "0" | "#" | "?" } | { t: "point" } | { t: "comma" } | { t: "percent" } | { t: "exp"; sign: "+" | "-" };
 

@@ -127,12 +127,12 @@ const APP_PRIVATE = new Set(["Company", "Manager", "Template", "TotalTime", "Hyp
  * Traces outside the property parts: the folder the workbook was saved in, who reserved it, the path of the Word
  * template and the printer. Each: part, name shown, what to find (the value is the first group) and what stays of it.
  */
-const TRACES: { kind: DocKind; part: string; name: string; find: RegExp; keep: (m: string) => string }[] = [
-  { kind: "ooxml", part: "xl/workbook.xml", name: "absPath", find: /<x15ac:absPath\b[^<>]*?\burl="([^"<>]*)"[^<>]*\/>/g, keep: () => "" },
-  { kind: "ooxml", part: "xl/workbook.xml", name: "userName", find: /<fileSharing\b[^<>]*?\buserName="([^"<>]*)"[^<>]*>/g, keep: (m) => m.replace(/\s*\buserName="[^"]*"/, "") },
-  { kind: "ooxml", part: "word/_rels/settings.xml.rels", name: "attachedTemplate", find: /<Relationship\b(?=[^<>]*\/attachedTemplate")[^<>]*?\bTarget="([^"<>]*)"[^<>]*\/>/g, keep: () => "" },
-  { kind: "odf", part: "settings.xml", name: "PrinterName", find: /<config:config-item\b(?=[^<>]*config:name="PrinterName")[^<>]*>([^<]+)<\/config:config-item>/g, keep: (m) => `${m.slice(0, m.indexOf(">") + 1)}</config:config-item>` },
-  { kind: "odf", part: "settings.xml", name: "PrinterSetup", find: /<config:config-item\b(?=[^<>]*config:name="PrinterSetup")[^<>]*>([^<]+)<\/config:config-item>/g, keep: (m) => `${m.slice(0, m.indexOf(">") + 1)}</config:config-item>` },
+const TRACES: { kind: DocKind; part: RegExp; name: string; find: RegExp; keep: (m: string) => string }[] = [
+  { kind: "ooxml", part: /^xl\/workbook\.xml$/, name: "absPath", find: /<x15ac:absPath\b[^<>]*?\burl="([^"<>]*)"[^<>]*\/>/g, keep: () => "" },
+  { kind: "ooxml", part: /^xl\/workbook\.xml$/, name: "userName", find: /<fileSharing\b[^<>]*?\buserName="([^"<>]*)"[^<>]*>/g, keep: (m) => m.replace(/\s*\buserName="[^"]*"/, "") },
+  { kind: "ooxml", part: /^word\/(?:glossary\/)?_rels\/settings\.xml\.rels$/, name: "attachedTemplate", find: /<Relationship\b(?=[^<>]*\/attachedTemplate")[^<>]*?\bTarget="([^"<>]*)"[^<>]*\/>/g, keep: () => "" },
+  { kind: "odf", part: /^settings\.xml$/, name: "PrinterName", find: /<config:config-item\b(?=[^<>]*config:name="PrinterName")[^<>]*>([^<]+)<\/config:config-item>/g, keep: (m) => `${m.slice(0, m.indexOf(">") + 1)}</config:config-item>` },
+  { kind: "odf", part: /^settings\.xml$/, name: "PrinterSetup", find: /<config:config-item\b(?=[^<>]*config:name="PrinterSetup")[^<>]*>([^<]+)<\/config:config-item>/g, keep: (m) => `${m.slice(0, m.indexOf(">") + 1)}</config:config-item>` },
 ];
 
 export function readDocument(data: Uint8Array): DocInfo {
@@ -154,7 +154,7 @@ export function readDocument(data: Uint8Array): DocInfo {
     for (const t of TRACES) {
       if (t.kind !== doc.kind) continue;
       // The printer setup is unreadable data: its size says enough.
-      for (const m of (doc.read(t.part) ?? "").matchAll(t.find)) properties.push({ part: t.part, name: t.name, value: t.name === "PrinterSetup" ? `(${m[1]!.length})` : decodeXml(m[1]!) });
+      for (const { rawName } of doc.entries.filter((e) => t.part.test(e.rawName))) for (const m of (doc.read(rawName) ?? "").matchAll(t.find)) properties.push({ part: rawName, name: t.name, value: t.name === "PrinterSetup" ? `(${m[1]!.length})` : decodeXml(m[1]!) });
     }
   };
   if (doc.kind === "ooxml") {
@@ -256,15 +256,19 @@ export function cleanDocument(data: Uint8Array, o: CleanOptions): { bytes: Uint8
     }
   }
   for (const t of TRACES) {
-    const xml = t.kind === doc.kind ? (replace.get(t.part) ?? doc.read(t.part)) : null;
-    if (!xml) continue;
-    const cleaned = xml.replace(t.find, (m: string) => t.keep(m));
-    if (cleaned === xml) continue;
-    replace.set(t.part, cleaned);
-    if (t.name !== "attachedTemplate") continue;
-    // The setting that points at the removed relationship goes too.
-    const settings = doc.read("word/settings.xml");
-    if (settings) replace.set("word/settings.xml", settings.replace(/<w:attachedTemplate\b[^<>]*\/>/g, ""));
+    if (t.kind !== doc.kind) continue;
+    for (const { rawName } of doc.entries.filter((e) => t.part.test(e.rawName))) {
+      const xml = replace.get(rawName) ?? doc.read(rawName);
+      if (!xml) continue;
+      const cleaned = xml.replace(t.find, (m: string) => t.keep(m));
+      if (cleaned === xml) continue;
+      replace.set(rawName, cleaned);
+      if (t.name !== "attachedTemplate") continue;
+      // The setting that points at the removed relationship goes too.
+      const part = rawName.replace(/_rels\/(settings\.xml)\.rels$/, "$1");
+      const settings = doc.read(part);
+      if (settings) replace.set(part, settings.replace(/<w:attachedTemplate\b[^<>]*\/>/g, ""));
+    }
   }
   // Rebuild the package in the original order. ODF needs "mimetype" first and stored.
   const out: Zippable = {};

@@ -5,6 +5,7 @@
  * format (Moodle) and JSON.
  */
 
+import { table } from "@/lib/table";
 import { decodeHtmlEntities } from "@/tools/text/html-entities";
 
 export interface Card {
@@ -73,7 +74,7 @@ export function detectSeparator(text: string): Separator {
 
 /** Anki exports start with "#separator:tab", "#html:true", "#tags column:3" and similar header lines. */
 const ANKI_HEADER = /^#([a-z ]+):(.*)$/i;
-const ANKI_SEPARATORS: Record<string, string> = { tab: "\t", comma: ",", semicolon: ";", pipe: "|", colon: ":", space: " " };
+const ANKI_SEPARATORS: Record<string, string> = table({ tab: "\t", comma: ",", semicolon: ";", pipe: "|", colon: ":", space: " " });
 
 /** The text of a card written in HTML: line breaks for <br>, blocks and list items, a mark for pictures and sounds. */
 function cardText(html: string): string {

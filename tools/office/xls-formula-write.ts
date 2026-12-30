@@ -3,6 +3,7 @@
  * for cells says whether a reference, a value or an array is wanted, which Excel relies on. Own code; how many
  * arguments functions take and of which kind was compared with Apache POI's list.
  */
+import { table } from "@/lib/table";
 import type { CellRef, Matrix, Node, Scalar } from "./sheet/formula";
 import { MAX_COLS, MAX_ROWS } from "./sheet/formula";
 import { FUNCTIONS, XLS_ERRORS, type XlsTokens } from "./xls-formula";
@@ -43,11 +44,11 @@ const KNOWN = (() => {
   return out;
 })();
 /** Functions that give references or arrays; others give values. */
-const GIVES: Record<string, Kind> = { IF: "R", INDEX: "R", OFFSET: "R", CHOOSE: "R", INDIRECT: "R", LINEST: "A", TREND: "A", LOGEST: "A", GROWTH: "A", TRANSPOSE: "A", MINVERSE: "A", MMULT: "A", FREQUENCY: "A" };
+const GIVES: Record<string, Kind> = table({ IF: "R", INDEX: "R", OFFSET: "R", CHOOSE: "R", INDIRECT: "R", LINEST: "A", TREND: "A", LOGEST: "A", GROWTH: "A", TRANSPOSE: "A", MINVERSE: "A", MMULT: "A", FREQUENCY: "A" });
 /** Functions that are worked out again whenever anything changes. */
 const VOLATILE = new Set(["RAND", "NOW", "OFFSET", "CELL", "INDIRECT", "TODAY"]);
 
-const OPERATORS: Record<string, [token: number, rank: number]> = { "=": [0x0b, 1], "<": [0x09, 1], ">": [0x0d, 1], "<=": [0x0a, 1], ">=": [0x0c, 1], "<>": [0x0e, 1], "&": [0x08, 2], "+": [0x03, 3], "-": [0x04, 3], "*": [0x05, 4], "/": [0x06, 4], "^": [0x07, 5] };
+const OPERATORS: Record<string, [token: number, rank: number]> = table({ "=": [0x0b, 1], "<": [0x09, 1], ">": [0x0d, 1], "<=": [0x0a, 1], ">=": [0x0c, 1], "<>": [0x0e, 1], "&": [0x08, 2], "+": [0x03, 3], "-": [0x04, 3], "*": [0x05, 4], "/": [0x06, 4], "^": [0x07, 5] });
 const rank = (n: Node) => (n.t === "bin" ? (OPERATORS[n.op]?.[1] ?? 0) : n.t === "pct" ? 6 : n.t === "neg" || (n.t === "num" && n.v < 0) ? 7 : 8);
 const ERRORS = new Map(Object.entries(XLS_ERRORS).map(([code, text]) => [text, Number(code)]));
 export const xlsErrorCode = (text: string) => ERRORS.get(text);

@@ -1,4 +1,5 @@
 /** Print settings of sheets in ODS files: page styles, print ranges and header rows and columns. Own code. */
+import { table } from "@/lib/table";
 import type { MergedRange } from "./merges";
 import { rangeRef } from "./merges";
 import { targetRanges } from "./odf-conditional";
@@ -21,7 +22,7 @@ const RUNNING: [string, RunningPart][] = [
   ["footer-left", "evenFooter"],
   ["footer-first", "firstFooter"],
 ];
-const FIELDS: Record<string, string> = { "text:page-number": "{page}", "text:page-count": "{pages}", "text:date": "{date}", "text:time": "{time}", "text:file-name": "{file}", "text:sheet-name": "{sheet}" };
+const FIELDS: Record<string, string> = table({ "text:page-number": "{page}", "text:page-count": "{pages}", "text:date": "{date}", "text:time": "{time}", "text:file-name": "{file}", "text:sheet-name": "{sheet}" });
 
 const textOf = (n: XNode): string =>
   n.children

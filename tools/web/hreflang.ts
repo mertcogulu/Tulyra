@@ -3,6 +3,7 @@
  * the way search engines read them, and written as HTML link tags, an HTTP Link header or
  * XML sitemap entries.
  */
+import { table } from "@/lib/table";
 
 export interface HreflangEntry {
   line: number;
@@ -25,7 +26,7 @@ export type HreflangIssue =
 
 // Frequent mistakes: country codes used as language codes, and "UK" for the United Kingdom.
 // Only codes that are not languages themselves are listed ("kr" is Kanuri, "br" Breton).
-const HINTS: Record<string, string> = { jp: "ja", gr: "el", cn: "zh", dk: "da", cz: "cs", ua: "uk", "en-uk": "en-GB" };
+const HINTS: Record<string, string> = table({ jp: "ja", gr: "el", cn: "zh", dk: "da", cz: "cs", ua: "uk", "en-uk": "en-GB" });
 const REGIONS = new Set(["us", "gb", "uk", "de", "fr", "es", "it", "tr", "ru", "jp", "cn", "kr", "br", "mx", "ca", "au", "in", "nl", "se", "dk", "no", "fi", "pl", "pt", "ch", "at", "be", "ie", "nz", "za", "ar", "cl", "co", "ua", "cz", "gr", "il", "sa", "ae", "eg"]);
 
 let languageNames: Intl.DisplayNames | null = null;

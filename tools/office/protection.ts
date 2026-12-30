@@ -3,6 +3,8 @@
  * hold it (never the password itself, only what it is checked against). It keeps cells from being changed by
  * mistake; nothing is encrypted. Own code.
  */
+import { table } from "@/lib/table";
+
 export interface SheetProtection {
   /** Excel's attributes that differ from their defaults ("formatCells": "0" allows formatting). */
   flags?: Record<string, "0" | "1">;
@@ -31,7 +33,7 @@ const FLAGS: [name: string, forbids: boolean, bit: number][] = [
   ["pivotTables", true, 13],
   ["selectUnlockedCells", false, 14],
 ];
-const HASHES: Record<string, string> = { "SHA-1": "SHA-1", "SHA-256": "SHA-256", "SHA-384": "SHA-384", "SHA-512": "SHA-512" };
+const HASHES: Record<string, string> = table({ "SHA-1": "SHA-1", "SHA-256": "SHA-256", "SHA-384": "SHA-384", "SHA-512": "SHA-512" });
 /** The most rounds a password is checked with; Excel uses 100,000. */
 const MAX_SPIN = 1_000_000;
 

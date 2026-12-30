@@ -5,6 +5,7 @@
  * their look from the master page's presentation styles, and the master page's own shapes are
  * drawn on each slide. Own code; fflate and the project's ZIP reader handle the package.
  */
+import { table } from "@/lib/table";
 import { chartTable, odfOwnCharts } from "./chart-own";
 import { odfChartXml } from "./sheet-charts";
 import { zipSync } from "fflate";
@@ -81,7 +82,7 @@ const NS = [
   'office:version="1.3"',
 ].join(" ");
 
-const NUM_FORMAT: Record<string, [string, string, string]> = {
+const NUM_FORMAT: Record<string, [string, string, string]> = table({
   // DrawingML auto-number scheme → ODF format, prefix, suffix.
   arabicPeriod: ["1", "", "."],
   arabicParenR: ["1", "", ")"],
@@ -99,7 +100,7 @@ const NUM_FORMAT: Record<string, [string, string, string]> = {
   romanUcParenR: ["I", "", ")"],
   romanLcParenBoth: ["i", "(", ")"],
   romanUcParenBoth: ["I", "(", ")"],
-};
+});
 
 /** The presentation as an ODP package. Pictures other than PNG, JPEG and GIF are left out. */
 export function writeOdp(slides: PptxSlide[], media: Map<string, Uint8Array>, o: WriteOdpOptions): Uint8Array {

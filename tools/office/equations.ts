@@ -2,6 +2,7 @@
  * Equations of documents as text: Word's (Office Math, m:oMath) and OpenDocument's (MathML objects). Powers and indices become
  * superscript and subscript, the rest is written on the line: (a+b)/c, √(x+1), [a, b; c, d]. Own code.
  */
+import { table } from "@/lib/table";
 import type { Run } from "./docx";
 import { elements, localName, textOf, type XNode } from "./xml";
 
@@ -25,7 +26,7 @@ const list = (items: Piece[][], sign: string): Piece[] => items.flatMap((x, k) =
 /** Signs drawn over a letter follow it as combining marks; over more than one, they are left out. */
 const accented = (inside: Piece[], mark: string): Piece[] => (mark && [...inLine(inside)].length === 1 ? t(`${inLine(inside)}${mark}`) : inside);
 
-const COMBINING: Record<string, string> = { "^": "\u0302", "ˆ": "\u0302", "~": "\u0303", "˜": "\u0303", "¯": "\u0305", "‾": "\u0305", "_": "\u0332", "→": "\u20d7", "⃗": "\u20d7", "˙": "\u0307", ".": "\u0307", "¨": "\u0308", "´": "\u0301", "`": "\u0300", "ˇ": "\u030c" };
+const COMBINING: Record<string, string> = table({ "^": "\u0302", "ˆ": "\u0302", "~": "\u0303", "˜": "\u0303", "¯": "\u0305", "‾": "\u0305", "_": "\u0332", "→": "\u20d7", "⃗": "\u20d7", "˙": "\u0307", ".": "\u0307", "¨": "\u0308", "´": "\u0301", "`": "\u0300", "ˇ": "\u030c" });
 const combining = (chr: string) => (/^\p{M}$/u.test(chr) ? chr : (COMBINING[chr] ?? ""));
 
 /** Pieces as runs of a document: neighbours alike joined. */

@@ -4,6 +4,7 @@
  * CodecPrivate and MP4 sample entries, and the timing between Matroska's presentation timestamps
  * and MP4's decode times, composition offsets and edit lists.
  */
+import { table } from "@/lib/table";
 import { smallest } from "@/lib/lists";
 import type { ReadAt } from "../container";
 import { u32, Writer, type Pieces } from "./bytes";
@@ -54,7 +55,7 @@ const TE = {
 
 // ---------- Matroska to MP4 ----------
 
-const CODEC_NAMES: Record<string, string> = {
+const CODEC_NAMES: Record<string, string> = table({
   V_VP8: "VP8",
   V_VP9: "VP9",
   V_AV1: "AV1",
@@ -81,7 +82,7 @@ const CODEC_NAMES: Record<string, string> = {
   "S_TEXT/WEBVTT": "WebVTT",
   "S_HDMV/PGS": "PGS",
   S_VOBSUB: "VobSub",
-};
+});
 /** A readable name for a Matroska CodecID, for messages. */
 export function codecName(id: string): string {
   if (CODEC_NAMES[id]) return CODEC_NAMES[id];

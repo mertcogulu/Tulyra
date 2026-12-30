@@ -6,6 +6,7 @@
  * formatting. It checks well-formedness, not a DTD or schema: no external
  * entity is ever loaded.
  */
+import { table } from "@/lib/table";
 import { tooLong } from "@/lib/json-exact";
 import { parseJson, type JsonNode } from "./json-format";
 
@@ -65,7 +66,7 @@ export class XmlSyntaxError extends Error {
 const MAX_DEPTH = 1000;
 const NAME_START = /[A-Za-z_:À-ÖØ-öø-˿Ͱ-ͽͿ-῿‌‍⁰-↏Ⰰ-⿯、-퟿豈-﷏ﷰ-�\uD800-\uDBFF]/;
 const NAME_CHAR = /[A-Za-z0-9_:.\-·À-ÖØ-öø-ͽͿ-῿‌‍‿⁀⁰-↏Ⰰ-⿯、-퟿豈-﷏ﷰ-�\uD800-\uDFFF]/;
-export const PREDEFINED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+export const PREDEFINED: Record<string, string> = table({ lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" });
 
 export function isXmlName(s: string): boolean {
   if (!s || !NAME_START.test(s[0])) return false;
@@ -430,7 +431,8 @@ export function xmlToJson(doc: XmlDoc, o: XmlToJsonOptions): { [k: string]: Json
     const t = hasElements ? text.trim() : text;
     if (!hasElements && el.attrs.length === 0) return t === "" ? null : scalar(t);
     if (t !== "") obj[o.textKey] = scalar(t);
-    for (const [k, list] of groups) obj[k] = list.length === 1 && !o.alwaysArray ? list[0] : list;
+    // Defined, not assigned: an element may be called "__proto__".
+    for (const [k, list] of groups) Object.defineProperty(obj, k, { value: list.length === 1 && !o.alwaysArray ? list[0] : list, enumerable: true, configurable: true, writable: true });
     return obj;
   };
   return { [doc.root.name]: convert(doc.root) };

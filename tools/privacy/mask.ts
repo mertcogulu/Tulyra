@@ -80,22 +80,40 @@ const DATE = /^(?:(?:\d{4}[-.\/]\d{1,2}[-.\/]\d{1,2}|\d{1,2}[-.\/]\d{1,2}[-.\/]\
 /** "1 234 567" in front of ",89": an amount. Three digits first ("612 345 678") may be a phone number. */
 const AMOUNT = /^\d{1,2}(?:[ \u00a0\u202f.]\d{3}){2,}$/;
 
-/** Numbers that stand side by side with only spaces between them are taken apart: a new one starts with 0 or "(", or after ten digits. */
-function apart(run: string): string[] {
-  if (run.replace(/\D/g, "").length <= 15) return [run];
+const digitCount = (s: string) => s.replace(/\D/g, "").length;
+
+/** Takes a run apart at the given places: where a number is complete, or a new one clearly starts. */
+function cut(run: string, places: RegExp): string[] {
   const out: string[] = [];
   let cur = "";
   let digits = 0;
-  for (const part of run.split(/(?<=[ \u00a0\u202f])(?=[\d(])/u)) {
-    if (digits === 10 || (digits >= 7 && /^(?:0\d{2}|\()/.test(part))) {
+  let full = 0;
+  for (const part of run.split(places)) {
+    if (cur && (digits === full || (digits >= 7 && (/^(?:0\d{2}|\()/.test(part) || digitCount(part) >= 7)))) {
       out.push(cur);
       cur = "";
       digits = 0;
     }
+    if (!cur) {
+      const plus = /^(?:\+|00)/.exec(part)?.[0];
+      full = plus ? plus.length - 1 + (plus === "00" ? 1 : 0) + callingCodeLength(part.slice(plus.length).replace(/\D/g, "")) + 10 : /^(?:\(?0|8\D)/.test(part) ? 11 : 10;
+    }
     cur += part;
-    digits += part.replace(/\D/g, "").length;
+    digits += digitCount(part);
   }
-  return [...out, cur];
+  // A few digits left over may belong to the number before them, and are hidden with it.
+  if (out.length && digits < 7 && isLikelyPhone(out[out.length - 1]!.trimEnd())) out[out.length - 1] += cur;
+  else out.push(cur);
+  return out;
+}
+
+/**
+ * Numbers that stand side by side, with a space, a slash or a dash between them, are taken apart: first at spaces, then, if
+ * that isn't enough, at any separator.
+ */
+function apart(run: string): string[] {
+  if (digitCount(run) <= 15) return [run];
+  return cut(run, /(?<=[ \u00a0\u202f])(?=[\d(])/u).flatMap((p) => (digitCount(p) > 15 ? cut(p, /(?<=[ \u00a0\u202f.\/\u2010-\u2013-])(?=[\d(])/u) : [p]));
 }
 
 /** Every likely phone number in the text, with what `change` makes of it. */
@@ -104,8 +122,10 @@ function replacePhones(text: string, change: (phone: string) => string): string 
     if (AMOUNT.test(m) && /^,\d{2}(?!\d)/.test(text.slice(at + m.length, at + m.length + 4))) return m;
     return apart(m)
       .map((p) => {
-        const phone = p.trimEnd();
-        return isLikelyPhone(phone) ? change(phone) + p.slice(phone.length) : p;
+        const phone = p.replace(/[\s.\/\u2010-\u2013-]+$/, "");
+        // Too long for one number and not to be taken apart: rather hidden than left readable. One run of digits is an ID.
+        const long = digitCount(phone) > 15 && /\D/.test(phone);
+        return long || isLikelyPhone(phone) ? change(phone) + p.slice(phone.length) : p;
       })
       .join("");
   });

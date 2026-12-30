@@ -2,6 +2,7 @@
  * Filters of OpenDocument spreadsheets, which LibreOffice stores as the conditions of a database range with
  * buttons, read into those of filter.ts and written from them. Own code.
  */
+import { table } from "@/lib/table";
 import { parseSqref } from "./conditional";
 import { AUTO_TEXT, colorFilter, topFilter, type FilterColumn, type FilterTest, type SheetFilter } from "./filter";
 import { fixedFilter } from "./filter-period";
@@ -17,7 +18,7 @@ type Group = { field: number; part: Part }[];
 
 /** Most ways to be shown one filter is written out as, or read. */
 const MAX_GROUPS = 16;
-const SIGNS: Record<string, FilterTest["operator"]> = { "=": "equal", "!=": "notEqual", ">": "greaterThan", ">=": "greaterThanOrEqual", "<": "lessThan", "<=": "lessThanOrEqual" };
+const SIGNS: Record<string, FilterTest["operator"]> = table({ "=": "equal", "!=": "notEqual", ">": "greaterThan", ">=": "greaterThanOrEqual", "<": "lessThan", "<=": "lessThanOrEqual" });
 /** Names of comparisons with part of a text, and where wildcards stand for them. */
 const PARTS: [string, "equal" | "notEqual", boolean, boolean][] = [
   ["contains", "equal", true, true],

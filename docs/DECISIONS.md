@@ -4821,3 +4821,6 @@ more than 100 million pixels and a TIFF with more than 1,000 channels are refuse
 - **glTF:** compressed models (meshopt) keep working when packed into a .glb: the compressed views' own buffer numbers are moved too, and stand-in buffers stay empty.
   The viewer draws each node once, without recursion, and limits the data read for a whole model, so a small damaged file can't freeze the page.
 - **Project timeline:** plans of more than five years are marked by quarters, years or decades instead of every month.
+- **Tables looked up by outside names** (colours, macros, constants, file kinds, control words …) are made with `lib/table.ts`: a plain object also answers to
+  "constructor" and the like, which stopped the page or put program text into results.
+- **Masking:** numbers joined by a slash, a dash or two spaces are masked one by one; a longer row of digits that can't be taken apart is masked as a whole.

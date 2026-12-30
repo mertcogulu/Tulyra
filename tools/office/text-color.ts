@@ -2,9 +2,10 @@
  * Text and highlight colours of document runs (unit-tested), kept as six uppercase hex digits
  * ("C00000"), as DOCX stores them.
  */
+import { table } from "@/lib/table";
 
 /** CSS colour names a pasted page or an older editor may use. */
-const NAMED: Record<string, string> = {
+const NAMED: Record<string, string> = table({
   black: "000000",
   white: "FFFFFF",
   red: "FF0000",
@@ -25,10 +26,10 @@ const NAMED: Record<string, string> = {
   purple: "800080",
   teal: "008080",
   orange: "FFA500",
-};
+});
 
 /** Word's highlight colours, by name. */
-export const WORD_HIGHLIGHT: Record<string, string> = {
+export const WORD_HIGHLIGHT: Record<string, string> = table({
   yellow: "FFFF00",
   green: "00FF00",
   cyan: "00FFFF",
@@ -45,7 +46,7 @@ export const WORD_HIGHLIGHT: Record<string, string> = {
   lightGray: "C0C0C0",
   black: "000000",
   white: "FFFFFF",
-};
+});
 
 /** The colours of Word's old palette by number (ico in DOC files, highlights in RTF): 1 to 16. */
 export const WORD_PALETTE = ["black", "blue", "cyan", "green", "magenta", "red", "yellow", "white", "darkBlue", "darkCyan", "darkGreen", "darkMagenta", "darkRed", "darkYellow", "darkGray", "lightGray"].map((n) => WORD_HIGHLIGHT[n]!);

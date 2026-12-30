@@ -4,6 +4,7 @@
  * wrapping, bullets, numbering, indents, spacing and alignment. Layout is separate from drawing
  * (it takes a measuring function), so it can be tested without a canvas.
  */
+import { table } from "@/lib/table";
 import { chartKey, keySvg } from "./chart-own";
 import type { Presentation } from "./pptx";
 import type { PptxLine, PptxParagraph, PptxPicture, PptxShape, PptxSlide, PptxTable, PptxTextBox } from "./pptx-writer";
@@ -14,7 +15,7 @@ const EMU_PER_PT = 12_700;
 /** A font family with stand-ins that look alike (metric-compatible ones first) and a generic family. */
 export function fontStack(name: string | undefined): string {
   const family = (name ?? "").trim();
-  const ALIKE: Record<string, string> = {
+  const ALIKE: Record<string, string> = table({
     calibri: "Carlito",
     "calibri light": "Carlito",
     cambria: "Caladea",
@@ -27,7 +28,7 @@ export function fontStack(name: string | undefined): string {
     "liberation sans": "Arial, Helvetica, Arimo",
     "liberation serif": '"Times New Roman", Times, Tinos',
     "dejavu sans": "Verdana",
-  };
+  });
   const generic = /mono|courier|consolas|menlo|lucida console|code/i.test(family) ? "monospace" : /serif|times|georgia|cambria|garamond|palatino|book|minion|caladea|baskerville|didot|bodoni|century schoolbook/i.test(family) && !/sans/i.test(family) ? "serif" : "sans-serif";
   const quoted = family ? `"${family.replace(/["\\]/g, "")}", ` : "";
   const alike = ALIKE[family.toLowerCase()];

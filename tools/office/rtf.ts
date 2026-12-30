@@ -8,6 +8,7 @@
  * so are footnotes and endnotes (notes.ts), and the text of text boxes follows the
  * paragraph they belong to. Comments come with their writer. Other destinations are skipped. Own code.
  */
+import { table } from "@/lib/table";
 import { tableRows, type FileCell } from "./table-grid";
 import { imageInfo } from "./docx-writer";
 import { pictureSize } from "./picture-size";
@@ -97,8 +98,8 @@ function asUtf8(bytes: Uint8Array): string | null {
 }
 
 /** The headers and footers read: those of all pages, or of right-hand pages where left ones have their own. */
-const RUNNING: Record<string, "header" | "footer"> = { header: "header", headerr: "header", footer: "footer", footerr: "footer" };
-const TAB_KINDS: Record<string, Part> = { tqc: "center", tqr: "right" };
+const RUNNING: Record<string, "header" | "footer"> = table({ header: "header", headerr: "header", footer: "footer", footerr: "footer" });
+const TAB_KINDS: Record<string, Part> = table({ tqc: "center", tqr: "right" });
 /** Destinations whose content is not document text. */
 const SKIP = new Set([
   "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "atnid", "atrfstart", "atrfend",
@@ -107,7 +108,7 @@ const SKIP = new Set([
   "creatim", "revtim", "printim", "buptim", "hlinkbase", "fchars", "lchars", "wgrffmtfilter", "passwordhash", "protusertbl", "aftnsep", "aftnsepc", "aftncn", "ftnsep", "ftnsepc", "ftncn",
   "template", "listpicture", "ud", "background", "sp", "sn", "sv", "blipuid", "panose", "falt", "fname", "listname", "leveltext", "levelnumbers", "stylesheetx",
 ]);
-const SYMBOLS: Record<string, string> = { bullet: "•", endash: "–", emdash: "—", lquote: "‘", rquote: "’", ldblquote: "“", rdblquote: "”", enspace: "\u2002", emspace: "\u2003", qmspace: "\u2005", zwj: "\u200d", zwnj: "\u200c", ltrmark: "\u200e", rtlmark: "\u200f" };
+const SYMBOLS: Record<string, string> = table({ bullet: "•", endash: "–", emdash: "—", lquote: "‘", rquote: "’", ldblquote: "“", rdblquote: "”", enspace: "\u2002", emspace: "\u2003", qmspace: "\u2005", zwj: "\u200d", zwnj: "\u200c", ltrmark: "\u200e", rtlmark: "\u200f" });
 
 export function readRtf(data: Uint8Array): DocxDocument {
   // "{\rtf" possibly after a byte order mark or white space.

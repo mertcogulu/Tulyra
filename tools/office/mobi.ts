@@ -6,6 +6,7 @@
  * - filepos links, recindex images and page breaks, which become chapters.
  * DRM-protected books are refused. KF8-only books (AZW3) are not read. Own code.
  */
+import { table } from "@/lib/table";
 import { ToolError } from "@/lib/validation/errors";
 import { packageEpub, uuidFrom, type EpubImageIn, type EpubTocEntry } from "./epub-package";
 import { escapeHtml, parseXml, textOf, type XNode } from "./xml";
@@ -253,7 +254,7 @@ function readRaw(data: Uint8Array): Raw {
 const LOCALES: Record<number, string> = { 1: "ar", 2: "bg", 3: "ca", 4: "zh", 5: "cs", 6: "da", 7: "de", 8: "el", 9: "en", 10: "es", 11: "fi", 12: "fr", 13: "he", 14: "hu", 15: "is", 16: "it", 17: "ja", 18: "ko", 19: "nl", 20: "nb", 21: "pl", 22: "pt", 24: "ro", 25: "ru", 26: "hr", 27: "sk", 29: "sv", 31: "tr", 34: "uk", 37: "et", 38: "lv", 39: "lt", 42: "vi" };
 
 const BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "li", "dl", "dt", "dd", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "pre", "hr", "center", "address"]);
-const INLINE: Record<string, string> = { b: "b", strong: "strong", i: "i", em: "em", u: "u", s: "s", strike: "s", del: "del", ins: "ins", sub: "sub", sup: "sup", small: "small", big: "span", font: "span", span: "span", code: "code", tt: "code", cite: "cite", q: "q", abbr: "abbr", kbd: "kbd", var: "var", samp: "samp" };
+const INLINE: Record<string, string> = table({ b: "b", strong: "strong", i: "i", em: "em", u: "u", s: "s", strike: "s", del: "del", ins: "ins", sub: "sub", sup: "sup", small: "small", big: "span", font: "span", span: "span", code: "code", tt: "code", cite: "cite", q: "q", abbr: "abbr", kbd: "kbd", var: "var", samp: "samp" });
 const KEEP_BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "li", "dl", "dt", "dd", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "pre", "address"]);
 const SKIP = new Set(["script", "style", "head", "guide", "title", "meta", "link", "object", "embed", "iframe", "form", "input", "button", "select", "textarea", "noscript"]);
 /** HTML font sizes 1–7. */

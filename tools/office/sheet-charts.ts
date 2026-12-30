@@ -2,6 +2,7 @@
  * Charts on sheets: column, bar, line, area, pie, doughnut and scatter charts whose series point at cells, read from and
  * written to the chart parts of XLSX files and the chart objects of ODS files. Own code.
  */
+import { table } from "@/lib/table";
 import { mapReferences, MAX_COLS, MAX_ROWS, type RefSpan } from "./sheet/formula";
 import { fromOdf, toOdf } from "./sheet/odf-formula";
 import { formatNumber, isDateCode } from "./num-format";
@@ -143,7 +144,7 @@ export interface ChartSource {
 }
 
 export const SCHEME = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
-const ALIAS: Record<string, string> = { tx1: "dk1", bg1: "lt1", tx2: "dk2", bg2: "lt2" };
+const ALIAS: Record<string, string> = table({ tx1: "dk1", bg1: "lt1", tx2: "dk2", bg2: "lt2" });
 
 /** A drawing's fill: a colour, "none", or undefined where it is automatic or of another kind. */
 function fillOf(parent: XNode | undefined, theme: string[]): string | undefined {
@@ -165,7 +166,7 @@ function fillOf(parent: XNode | undefined, theme: string[]): string | undefined 
     .toUpperCase();
 }
 
-const GROUPS: Record<string, ChartKind> = { barChart: "column", bar3DChart: "column", lineChart: "line", line3DChart: "line", areaChart: "area", area3DChart: "area", pieChart: "pie", pie3DChart: "pie", ofPieChart: "pie", doughnutChart: "doughnut", scatterChart: "scatter" };
+const GROUPS: Record<string, ChartKind> = table({ barChart: "column", bar3DChart: "column", lineChart: "line", line3DChart: "line", areaChart: "area", area3DChart: "area", pieChart: "pie", pie3DChart: "pie", ofPieChart: "pie", doughnutChart: "doughnut", scatterChart: "scatter" });
 
 /** A chart part's chart, or null for kinds that can't be shown (radar, stock, surface, bubble and mixed others). */
 export function readXlsxChart(doc: XNode, src: ChartSource): SheetChart | null {
@@ -351,7 +352,7 @@ export function xlsxChartXml(chart: SheetChart, esc: (s: string) => string, o: C
 
 /* ---------- ODS ---------- */
 
-const CLASSES: Record<string, ChartKind> = { bar: "column", line: "line", area: "area", circle: "pie", ring: "doughnut", scatter: "scatter" };
+const CLASSES: Record<string, ChartKind> = table({ bar: "column", line: "line", area: "area", circle: "pie", ring: "doughnut", scatter: "scatter" });
 const POSITIONS = { start: "l", end: "r", top: "t", bottom: "b" } as const;
 
 /** Cells as chart objects give them ("$Data.$B$2:.$B$9"), as a formula. */

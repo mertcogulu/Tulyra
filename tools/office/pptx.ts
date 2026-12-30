@@ -6,6 +6,7 @@
  * layout's own shapes (logos, bars) are drawn on each slide. Charts, media and embedded objects
  * are counted as left out; SmartArt is read from its saved drawing. Own code.
  */
+import { table } from "@/lib/table";
 import { chartShelf } from "./sheet-pictures";
 import { readXlsxChart, SCHEME, type SheetChart } from "./sheet-charts";
 import { ToolError } from "@/lib/validation/errors";
@@ -115,12 +116,12 @@ function resolve(base: string, target: string): string {
 
 // --- Colours ------------------------------------------------------------------------------------
 
-const PRESET: Record<string, string> = {
+const PRESET: Record<string, string> = table({
   black: "000000", white: "FFFFFF", red: "FF0000", green: "008000", lime: "00FF00", blue: "0000FF", yellow: "FFFF00", cyan: "00FFFF", magenta: "FF00FF",
   gray: "808080", grey: "808080", silver: "C0C0C0", maroon: "800000", navy: "000080", olive: "808000", purple: "800080", teal: "008080", orange: "FFA500",
   ltGray: "D3D3D3", dkGray: "A9A9A9", darkGray: "A9A9A9", lightGray: "D3D3D3", dkBlue: "00008B", dkRed: "8B0000", dkGreen: "006400",
-};
-const SYSTEM: Record<string, string> = { windowText: "000000", window: "FFFFFF", btnFace: "F0F0F0", btnText: "000000", highlight: "0078D7", highlightText: "FFFFFF", grayText: "6D6D6D" };
+});
+const SYSTEM: Record<string, string> = table({ windowText: "000000", window: "FFFFFF", btnFace: "F0F0F0", btnText: "000000", highlight: "0078D7", highlightText: "FFFFFF", grayText: "6D6D6D" });
 
 function hexToRgb(h: string): [number, number, number] {
   const v = parseInt(h, 16);
@@ -278,7 +279,7 @@ interface Transform {
 }
 const IDENTITY: Transform = { x: (v) => v, y: (v) => v, sx: 1, sy: 1 };
 
-const ALIGN: Record<string, PptxParagraph["align"]> = { l: "l", ctr: "ctr", r: "r", just: "just", dist: "just", justLow: "just" };
+const ALIGN: Record<string, PptxParagraph["align"]> = table({ l: "l", ctr: "ctr", r: "r", just: "just", dist: "just", justLow: "just" });
 
 export function readPptx(data: Uint8Array): Presentation {
   let entries: ZipEntry[];

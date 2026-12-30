@@ -2,6 +2,7 @@
  * Conditional formatting in OpenDocument spreadsheets, as LibreOffice stores it (calcext:conditional-formats,
  * an extension of the format): read into the rules of conditional.ts and written from them. Own code.
  */
+import { table } from "@/lib/table";
 import type { CellStyle } from "./cell-style";
 import { anchorOf, MAX_RANGES, MAX_RULES, parseSqref, type CondRule, type CondStep } from "./conditional";
 import type { MergedRange } from "./merges";
@@ -44,7 +45,7 @@ export const targetRanges = (address: string) =>
   );
 
 const COMPARE: [string, string][] = [["<=", "lessThanOrEqual"], [">=", "greaterThanOrEqual"], ["!=", "notEqual"], ["<", "lessThan"], [">", "greaterThan"], ["=", "equal"]];
-const STEP: Record<string, CondStep["type"]> = { minimum: "min", maximum: "max", "auto-minimum": "min", "auto-maximum": "max", number: "num", percent: "percent", percentile: "percentile", formula: "formula" };
+const STEP: Record<string, CondStep["type"]> = table({ minimum: "min", maximum: "max", "auto-minimum": "min", "auto-maximum": "max", number: "num", percent: "percent", percentile: "percentile", formula: "formula" });
 const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
 
 type Parts = Pick<CondRule, "type" | "attrs" | "formulas">;

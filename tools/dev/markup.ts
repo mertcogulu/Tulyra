@@ -2,6 +2,7 @@
  * HTML formatter and minifier, SQL formatter and a Markdown renderer (own code, unit-tested).
  * The HTML tools only change whitespace and comments; tags, attributes and text stay as written.
  */
+import { table } from "@/lib/table";
 import { minifyCss } from "./css";
 import { escHtml, renderInline, takeDefinitions, type LinkTarget, type MarkdownOptions } from "./markdown-inline";
 
@@ -37,7 +38,7 @@ const BLOCK = new Set("address article aside blockquote body caption center col 
 /** Elements that show nothing: the text before and after them meets. */
 const UNSEEN = new Set(["base", "link", "meta", "script", "style", "template"]);
 /** Opening the key closes an open element of one of these names first (implied end tags). */
-const IMPLIED: Record<string, string[]> = {
+const IMPLIED: Record<string, string[]> = table({
   li: ["li"],
   dt: ["dt", "dd"],
   dd: ["dt", "dd"],
@@ -48,7 +49,7 @@ const IMPLIED: Record<string, string[]> = {
   thead: ["tbody", "tfoot"],
   tbody: ["thead", "tbody", "tfoot"],
   tfoot: ["thead", "tbody"],
-};
+});
 const P_CLOSERS = new Set(["address", "article", "aside", "blockquote", "details", "div", "dl", "fieldset", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "nav", "ol", "p", "pre", "section", "table", "ul"]);
 
 const lineAt = (src: string, i: number) => src.slice(0, i).split("\n").length;

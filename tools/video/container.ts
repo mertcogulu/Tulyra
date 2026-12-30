@@ -8,6 +8,7 @@
  * costs a few small slices. Every length is checked against what was read;
  * a damaged part hides only itself. Pure and environment-agnostic.
  */
+import { table } from "@/lib/table";
 
 export type VideoContainer = "mp4" | "mov" | "webm" | "mkv" | "avi";
 
@@ -676,7 +677,7 @@ const MKV = {
   TagString: 0x4487,
 } as const;
 
-const MKV_CODECS: Record<string, [string, string?]> = {
+const MKV_CODECS: Record<string, [string, string?]> = table({
   V_VP8: ["VP8", "vp8"],
   V_VP9: ["VP9", "vp09.00.10.08"],
   V_AV1: ["AV1", "av01.0.04M.08"],
@@ -702,7 +703,7 @@ const MKV_CODECS: Record<string, [string, string?]> = {
   "S_TEXT/WEBVTT": ["WebVTT"],
   S_VOBSUB: ["VobSub (image subtitles)"],
   "S_HDMV/PGS": ["PGS (image subtitles)"],
-};
+});
 
 const MKV_EPOCH = Date.UTC(2001, 0, 1);
 

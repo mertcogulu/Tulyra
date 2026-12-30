@@ -10,6 +10,7 @@
  *   postfix:= atom ("!" | "%")*
  *   atom   := number | constant | function "(" args ")" | "(" expr ")" | "√" atom
  */
+import { table } from "@/lib/table";
 
 export type AngleMode = "deg" | "rad";
 export type CalcErrorCode = "empty" | "syntax" | "unknown_name" | "div_zero" | "domain" | "overflow" | "bad_args" | "parens";
@@ -87,7 +88,7 @@ function tokenize(src: string, decimalComma: boolean, group?: "." | " "): Tok[] 
   return out;
 }
 
-const CONSTANTS: Record<string, number> = { pi: Math.PI, π: Math.PI, e: Math.E, tau: 2 * Math.PI, τ: 2 * Math.PI, phi: (1 + Math.sqrt(5)) / 2, φ: (1 + Math.sqrt(5)) / 2 };
+const CONSTANTS: Record<string, number> = table({ pi: Math.PI, π: Math.PI, e: Math.E, tau: 2 * Math.PI, τ: 2 * Math.PI, phi: (1 + Math.sqrt(5)) / 2, φ: (1 + Math.sqrt(5)) / 2 });
 
 function factorial(n: number): number {
   if (!Number.isInteger(n) || n < 0) throw new CalcError("domain");

@@ -5,6 +5,7 @@
  * crontab.guru and most schedulers. Next run times are computed day by day,
  * so rare schedules (29 February) are found quickly.
  */
+import { table } from "@/lib/table";
 
 export type FieldKind = "minute" | "hour" | "dom" | "month" | "dow";
 export const FIELDS: FieldKind[] = ["minute", "hour", "dom", "month", "dow"];
@@ -13,7 +14,7 @@ export const RANGES: Record<FieldKind, [number, number]> = { minute: [0, 59], ho
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-export const MACROS: Record<string, string> = {
+export const MACROS: Record<string, string> = table({
   "@yearly": "0 0 1 1 *",
   "@annually": "0 0 1 1 *",
   "@monthly": "0 0 1 * *",
@@ -21,7 +22,7 @@ export const MACROS: Record<string, string> = {
   "@daily": "0 0 * * *",
   "@midnight": "0 0 * * *",
   "@hourly": "0 * * * *",
-};
+});
 
 /** One comma-separated item: a value, a range, or either with a step. */
 export interface CronItem {

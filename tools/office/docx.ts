@@ -7,6 +7,7 @@
  * and endnotes and comments (notes.ts); the text of text boxes follows its paragraph. Deleted tracked changes are dropped and
  * insertions kept, as Word shows them with "No markup".
  */
+import { table } from "@/lib/table";
 import { append } from "@/lib/lists";
 import { wordEquation } from "./equations";
 import { spanHtml, tableGrid, tableRows, tidySpan, type FileCell } from "./table-grid";
@@ -126,7 +127,7 @@ export interface DocxDocument {
   running?: RunningText;
 }
 
-const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", tif: "image/tiff", tiff: "image/tiff", svg: "image/svg+xml", webp: "image/webp", emf: "image/emf", wmf: "image/wmf", wdp: "image/vnd.ms-photo" };
+const MIME: Record<string, string> = table({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", tif: "image/tiff", tiff: "image/tiff", svg: "image/svg+xml", webp: "image/webp", emf: "image/emf", wmf: "image/wmf", wdp: "image/vnd.ms-photo" });
 export const mimeOf = (path: string) => MIME[path.split(".").pop()!.toLowerCase()] ?? "application/octet-stream";
 
 const utf8 = new TextDecoder();

@@ -2,6 +2,7 @@
  * Raw HTTP header blocks (as copied from browser developer tools, curl -i or a server log):
  * parsing, normalising and re-writing them as text, JSON or curl arguments.
  */
+import { table } from "@/lib/table";
 
 export interface Header {
   name: string;
@@ -103,7 +104,7 @@ export function parseHeaders(text: string): ParsedHeaders {
 
 /** "content-type" → "Content-Type"; well-known odd spellings kept. */
 export function canonicalName(name: string): string {
-  const special: Record<string, string> = { etag: "ETag", "www-authenticate": "WWW-Authenticate", te: "TE", dnt: "DNT", "content-md5": "Content-MD5", "x-xss-protection": "X-XSS-Protection", "x-ua-compatible": "X-UA-Compatible", nel: "NEL" };
+  const special: Record<string, string> = table({ etag: "ETag", "www-authenticate": "WWW-Authenticate", te: "TE", dnt: "DNT", "content-md5": "Content-MD5", "x-xss-protection": "X-XSS-Protection", "x-ua-compatible": "X-UA-Compatible", nel: "NEL" });
   const lower = name.toLowerCase();
   if (lower.startsWith(":")) return lower;
   return special[lower] ?? lower.replace(/(^|-)([a-z])/g, (_, d: string, c: string) => d + c.toUpperCase());

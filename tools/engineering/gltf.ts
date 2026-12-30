@@ -5,6 +5,7 @@
  * Conversion is container-level: meshes, materials, animations and extensions
  * are copied unchanged; only where buffers and images live changes.
  */
+import { table } from "@/lib/table";
 
 export type GltfJson = {
   asset?: { version?: string; generator?: string };
@@ -130,9 +131,9 @@ export function parseDataUri(uri: string): { bytes: Uint8Array; mime: string } |
   return { bytes, mime: m[1] || "application/octet-stream" };
 }
 
-const IMAGE_MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", ktx2: "image/ktx2", gif: "image/gif", bmp: "image/bmp" };
+const IMAGE_MIME: Record<string, string> = table({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", ktx2: "image/ktx2", gif: "image/gif", bmp: "image/bmp" });
 export const imageMime = (name: string) => IMAGE_MIME[name.toLowerCase().split(/[?#]/)[0]!.split(".").pop() ?? ""] ?? "application/octet-stream";
-const EXT_OF: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/ktx2": "ktx2", "image/gif": "gif", "image/bmp": "bmp" };
+const EXT_OF: Record<string, string> = table({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/ktx2": "ktx2", "image/gif": "gif", "image/bmp": "bmp" });
 
 /** A relative URI from a .gltf, normalised the way the resource files are keyed ("textures/a b.png"). */
 export function resourceKey(uri: string): string {
@@ -325,7 +326,7 @@ export function summarize(json: GltfJson): GltfSummary {
 
 /* ---------- triangles for the viewer ---------- */
 
-const COMPONENTS: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+const COMPONENTS: Record<string, number> = table({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 });
 const COMPONENT_SIZE: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
 
 /** Buffers' bytes, in buffer order, from the GLB chunk, data URIs or supplied files. */

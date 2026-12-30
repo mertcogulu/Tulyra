@@ -2,6 +2,7 @@
  * Explains the tracking parameters in a URL: what kind each one is and which
  * service usually sets it. Uses the same conservative list as the UTM remover.
  */
+import { table } from "@/lib/table";
 import { isTrackingParam, isUtmParam, parseUrl, stripTracking, type ParsedUrl, type QueryParam } from "./url";
 
 /**
@@ -17,7 +18,7 @@ export interface TrackerInfo {
   source: string | null;
 }
 
-const KNOWN: Record<string, TrackerInfo> = {
+const KNOWN: Record<string, TrackerInfo> = table({
   gclid: { kind: "click", source: "Google Ads" },
   gclsrc: { kind: "click", source: "Google Ads" },
   gbraid: { kind: "click", source: "Google Ads" },
@@ -46,7 +47,7 @@ const KNOWN: Record<string, TrackerInfo> = {
   oly_enc_id: { kind: "recipient", source: "Omeda" },
   _ga: { kind: "analytics", source: "Google Analytics" },
   _gl: { kind: "analytics", source: "Google Analytics" },
-};
+});
 
 export function trackerInfo(key: string): TrackerInfo | null {
   if (isUtmParam(key)) return { kind: "campaign", source: "UTM" };

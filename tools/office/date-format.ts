@@ -5,6 +5,7 @@
  * page's language or the code's [$-41F]-style locale. Serials are Excel's 1900 date system, with its
  * 29 February 1900.
  */
+import { table } from "@/lib/table";
 
 export type DateToken =
   | { t: "lit"; s: string }
@@ -20,7 +21,7 @@ export interface DateSection {
   unsupported: boolean;
 }
 
-const COLORS: Record<string, string> = {
+const COLORS: Record<string, string> = table({
   black: "000000",
   white: "FFFFFF",
   red: "FF0000",
@@ -29,7 +30,7 @@ const COLORS: Record<string, string> = {
   yellow: "FFFF00",
   magenta: "FF00FF",
   cyan: "00FFFF",
-};
+});
 
 /** Windows locale ids that format codes name ([$-41F]), for the languages most often met. */
 const LCIDS: Record<number, string> = {

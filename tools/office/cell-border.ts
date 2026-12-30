@@ -4,6 +4,7 @@
  * without one). Read and written as XLSX borders and as OpenDocument fo:border values, and drawn by
  * the spreadsheet editor.
  */
+import { table } from "@/lib/table";
 import { cssColor } from "./text-color";
 
 export const BORDER_STYLES = [
@@ -88,12 +89,12 @@ export function ooxmlBorderXml(side: string, v: string | undefined): string {
 
 const LENGTH_PT: Record<string, number> = { pt: 1, mm: 72 / 25.4, cm: 72 / 2.54, in: 72, px: 0.75 };
 /** OpenDocument's dashed lines, as Excel's thin and medium ones. */
-const ODF_DASHES: Record<string, [BorderStyle, BorderStyle]> = {
+const ODF_DASHES: Record<string, [BorderStyle, BorderStyle]> = table({
   dashed: ["dashed", "mediumDashed"],
   "fine-dashed": ["dashed", "mediumDashed"],
   "dash-dot": ["dashDot", "mediumDashDot"],
   "dash-dot-dot": ["dashDotDot", "mediumDashDotDot"],
-};
+});
 const ODF_KINDS = new Set(["solid", "dashed", "dotted", "double", "fine-dashed", "dash-dot", "dash-dot-dot", "double-thin", "groove", "ridge", "inset", "outset"]);
 
 /**

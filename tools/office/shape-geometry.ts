@@ -6,6 +6,7 @@
  * ellipse starting down, U a whole or part ellipse (centre, radii, start and end degrees),
  * Z close, F no fill for the subpath, S no line for it, N end of subpath.
  */
+import { table } from "@/lib/table";
 
 const S = 21600;
 const H = S / 2;
@@ -38,7 +39,7 @@ const CAN = "M 0 3600 Y 10800 0 X 21600 3600 L 21600 18000 Y 10800 21600 X 0 180
  * Each preset: the ODF shape type written for it (LibreOffice's own name where it has one, else
  * `ooxml-<preset>` as LibreOffice writes shapes it took from PowerPoint) and its outline.
  */
-export const PRESET_SHAPES: Record<string, [string, string]> = {
+export const PRESET_SHAPES: Record<string, [string, string]> = table({
   rect: ["rectangle", RECT],
   ellipse: ["ellipse", ELLIPSE],
   roundRect: ["round-rectangle", ROUND_RECT],
@@ -108,7 +109,7 @@ export const PRESET_SHAPES: Record<string, [string, string]> = {
   flowChartMagneticDisk: ["flowchart-magnetic-disk", CAN],
   flowChartOnlineStorage: ["flowchart-stored-data", "M 3600 0 L 21600 0 X 18000 10800 Y 21600 21600 L 3600 21600 X 0 10800 Y 3600 0 Z N"],
   flowChartOr: ["flowchart-or", `${ELLIPSE} M 10800 0 L 10800 21600 F N M 0 10800 L 21600 10800 F N`],
-};
+});
 
 /** Presets by ODF shape type, LibreOffice's other names for the same outlines included. */
 export const PRESET_OF_ODF_TYPE: Record<string, string> = {

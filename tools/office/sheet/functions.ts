@@ -4,6 +4,7 @@
  * with Excel's results and errors. Also the names Excel saves with a prefix because they are newer
  * than the file format. Own code.
  */
+import { table } from "@/lib/table";
 import { formatNumber } from "../num-format";
 import { arg, colName, compare, criterion, dateSerial, err, evaluate, isError, matrixArg, num, numbers, numberText, roundTo, serialDate, sheetPrefix, sizeOf, text, toBool, toNumber, wildTest, type EvalContext, type FormulaError, type Matrix, type Node, type Scalar } from "./formula";
 
@@ -582,7 +583,7 @@ const multiple =
 const first = (args: Node[], ctx: EvalContext): Scalar => area(args, 0, ctx).m[0]?.[0] ?? null;
 const ERROR_TYPES = ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"];
 
-export const MORE: Record<string, Fn> = {
+export const MORE: Record<string, Fn> = table({
   CORREL: correlation,
   PEARSON: correlation,
   RSQ: paired((p) => divided(p.xy ** 2, p.xx * p.yy)),
@@ -1029,7 +1030,7 @@ export const MORE: Record<string, Fn> = {
     if (!flows.some((x) => x > 0) || !flows.some((x) => x < 0)) return err("#NUM!");
     return solve((r) => npv(r, flows, 0), n(args, 1, ctx, 0.1));
   },
-};
+});
 
 /** The result of one of these functions, or undefined when it isn't one. */
 export function callMore(name: string, args: Node[], ctx: EvalContext): Value | undefined {

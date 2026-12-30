@@ -4,6 +4,7 @@
  * (Office, OpenDocument, EPUB, JAR, APK) by the names inside; text by decoding
  * it and looking at how it starts. Names live in the message files, by `id`.
  */
+import { table } from "@/lib/table";
 import { findPdfHeaderOffset } from "@/lib/validation/signatures";
 import { listZipBlob } from "./archive-inspect";
 
@@ -247,11 +248,11 @@ const CONTAINERS = new Set(["text", "text8", "script", "xml", "html", "json", "p
 /** Containers whose content is text; the others never belong in a text file. */
 const TEXT_CONTAINERS = new Set(["text", "text8", "script", "xml", "html", "json", "pem"]);
 /** A program under any other name may be disguised, so programs have a list of their own. */
-const PROGRAMS: Record<string, RegExp> = {
+const PROGRAMS: Record<string, RegExp> = table({
   exe: /^(com|ocx|cpl|drv|efi|mui|ax|acm|tsp|pyd|node|winmd|xll)$/,
   elf: /^(ko|axf|node|run|appimage|\d+)$/,
   macho: /^(o|a|so|node|kext|\d+)$/,
-};
+});
 /** Extensions of the formats told apart here that text and containers never have. */
 const KNOWN =
   /^(pdf|rtf|e?ps|docx?|docm|dotx?|xlsx?|xlsm|pptx?|pptm|od[tsp]|epub|png|jpe?g|jpe|jfif|gif|webp|bmp|dib|tiff?|dng|nef|cr[23]|arw|ico|icns|psd|jxl|avif|hei[cf]|svg|exr|icc|icm|mp[34]|m4[abv]|mov|3g[p2]|wav|avi|web[ma]|mk[va]|opus|og[gva]|flac|midi?|aiff?|aac|mpe?g|vob|m2ts|flv|zip|t?gz|t?bz2|t?xz|7z|rar|zst|cab|tar|iso|deb|sqlite3?|wasm|dylib|class|exe|dll|dex|woff2?|[ot]tf|ttc|eot|glb|xml|json|ics|vcf|vtt|apk|jar|war|ear)$/;

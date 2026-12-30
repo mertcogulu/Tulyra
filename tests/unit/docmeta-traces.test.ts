@@ -26,10 +26,14 @@ describe("traces outside the document properties", () => {
     const file = pack({
       ...TYPES,
       "word/settings.xml": '<w:settings><w:zoom w:percent="100"/><w:attachedTemplate r:id="rId1"/></w:settings>',
+      "word/glossary/settings.xml": '<w:settings><w:attachedTemplate r:id="rId1"/></w:settings>',
+      "word/glossary/_rels/settings.xml.rels": `<Relationships>${rel("attachedTemplate", "file:///C:\\Users\\ayse\\b.dotm")}</Relationships>`,
       "word/_rels/settings.xml.rels": `<Relationships>${rel("attachedTemplate", "file:///C:\\Users\\ayse\\a.dotm")}${rel("other", "b")}</Relationships>`,
     });
-    expect(readDocument(file).properties.map((p) => p.value)).toEqual(["file:///C:\\Users\\ayse\\a.dotm"]);
+    expect(readDocument(file).properties.map((p) => p.value)).toEqual(["file:///C:\\Users\\ayse\\b.dotm", "file:///C:\\Users\\ayse\\a.dotm"]);
     const { bytes } = cleanDocument(file, all);
+    expect(text(bytes, "word/glossary/settings.xml")).toBe("<w:settings></w:settings>");
+    expect(text(bytes, "word/glossary/_rels/settings.xml.rels")).toBe("<Relationships></Relationships>");
     expect(text(bytes, "word/settings.xml")).toBe('<w:settings><w:zoom w:percent="100"/></w:settings>');
     expect(text(bytes, "word/_rels/settings.xml.rels")).toBe(`<Relationships>${rel("other", "b")}</Relationships>`);
   });

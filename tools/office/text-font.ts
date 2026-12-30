@@ -4,6 +4,7 @@
  * font and is taken off those runs (see liftBody in text-size.ts), so only text in other fonts keeps
  * a font of its own.
  */
+import { table } from "@/lib/table";
 
 /** What the editor's font menu writes (<font face="inherit">) for "the document's font". */
 export const DOCUMENT_FONT = "inherit";
@@ -21,7 +22,7 @@ export function tidyFont(name: string | undefined): string | undefined {
   return first;
 }
 
-const POSTSCRIPT: Record<string, string> = { TimesNewRoman: "Times New Roman", CourierNew: "Courier New", HelveticaNeue: "Helvetica Neue", ComicSansMS: "Comic Sans MS", TrebuchetMS: "Trebuchet MS", ArialNarrow: "Arial Narrow", GillSans: "Gill Sans" };
+const POSTSCRIPT: Record<string, string> = table({ TimesNewRoman: "Times New Roman", CourierNew: "Courier New", HelveticaNeue: "Helvetica Neue", ComicSansMS: "Comic Sans MS", TrebuchetMS: "Trebuchet MS", ArialNarrow: "Arial Narrow", GillSans: "Gill Sans" });
 /** The family a PostScript font name belongs to, as macOS writes fonts in RTF files ("TimesNewRomanPS-BoldMT"); other names as they are. */
 export function familyOfPostScript(name: string): string {
   if (/\s/.test(name)) return name;
