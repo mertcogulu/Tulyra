@@ -122,7 +122,7 @@ export function tokenizeHtml(src: string): HtmlToken[] {
       const lower = name.toLowerCase();
       if (RAW.has(lower)) {
         // Raw content runs to the matching close tag.
-        const re = new RegExp(`</${lower}\\s*>`, "i");
+        const re = new RegExp(`</${lower}(?:[\\s/][^>]*)?>`, "i");
         const rest = src.slice(j + 1);
         const m = re.exec(rest);
         const content = m ? rest.slice(0, m.index) : rest;
@@ -316,7 +316,9 @@ export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
         if (n.lower === "style" && o.minifyStyles) {
           const css = n.children.map((c) => (c.type === "text" ? c.text : "")).join("");
           try {
-            s += minifyCss(css, { keepLicense: true, removeEmpty: true });
+            const small = minifyCss(css, { keepLicense: true, removeEmpty: true });
+            // Never let the style end earlier than it did.
+            s += /<\/style[\s/>]/i.test(small) ? css : small;
           } catch {
             s += css;
           }
@@ -406,6 +408,9 @@ export function tokenizeSql(src: string): SqlToken[] {
 function sqlTokens(src: string, escapes: string): { tokens: SqlToken[]; open: boolean } {
   let open = false;
   const out: SqlToken[] = [];
+  // Where each $tag$ stands last: many tags without a partner would otherwise each be looked for to the end of the text.
+  const lastTag = new Map<string, number>();
+  for (const t of src.matchAll(/\$(?:[\p{L}_][\p{L}\p{N}_]*)?(?=\$)/gu)) lastTag.set(`${t[0]}$`, t.index);
   let i = 0;
   while (i < src.length) {
     const c = src[i]!;
@@ -426,7 +431,7 @@ function sqlTokens(src: string, escapes: string): { tokens: SqlToken[]; open: bo
       const text = src.slice(i, e < 0 ? src.length : e + 2);
       out.push({ kind: "block_comment", text });
       i += text.length;
-    } else if ((m = /^\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$/u.exec(rest)) && src.indexOf(m[0], i + m[0].length) > 0) {
+    } else if ((m = /^\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$/u.exec(rest)) && lastTag.get(m[0])! >= i + m[0].length) {
       // PostgreSQL's $$ … $$ holds any text, often a function's body.
       const e = src.indexOf(m[0], i + m[0].length) + m[0].length;
       out.push({ kind: "string", text: src.slice(i, e) });

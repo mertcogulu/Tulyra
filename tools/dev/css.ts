@@ -118,12 +118,19 @@ function parse(tokens: Tok[]): CssNode[] {
 function joinTokens(tokens: Tok[], keepComments: boolean, selector = false): string {
   let s = "";
   let space = false;
+  let dropped = false;
   for (const t of tokens) {
     // In a selector a space means "inside", so "div/**/.a" must not get one.
-    if (t.t === "comment" && !keepComments && selector) continue;
+    if (t.t === "comment" && !keepComments && selector) {
+      dropped = true;
+      continue;
+    }
     if (t.t === "ws" || (t.t === "comment" && !keepComments)) space = true;
     else {
       if (space && s) s += " ";
+      // Without the comment its neighbours may become something new: "a/**/b", "</**//style>" or the start of a comment.
+      else if (dropped && s && (s.endsWith("/") || !/^[.#[:>+~,]/.test(t.v))) s += "/**/";
+      dropped = false;
       // Strings stay as they are, with all their spaces.
       s += t.v;
       space = false;
@@ -147,7 +154,10 @@ function outside(s: string, fn: (part: string) => string, skipParens = false): s
         // An escaped character, and the space that ends a hexadecimal one ("\\31 0").
         const hex = /^\\[0-9a-f]{1,6}\s?/i.exec(s.slice(i, i + 8));
         j = i + (hex ? hex[0].length : 2);
-      } else if (c === "/") j = s.indexOf("*/", i + 2) + 2;
+      } else if (c === "/") {
+        const end = s.indexOf("*/", i + 2);
+        j = end < 0 ? s.length : end + 2;
+      }
       else if (c === "u" || c === "U") j = s.indexOf(")", i) + 1;
       else {
         j = i + 1;

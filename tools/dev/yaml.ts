@@ -1159,6 +1159,8 @@ function literalLines(v: string): { lines: string[]; chomp: "clip" | "strip" | "
 
 class Writer {
   out: string[] = [];
+  /** Lines of "|" and ">" blocks: every space in them is text. */
+  readonly verbatim = new Set<number>();
   constructor(readonly o: YamlWriteOptions) {}
 
   props(n: YNode) {
@@ -1233,7 +1235,10 @@ class Writer {
         const indicator = needIndent ? String(contentInd - ind) : "";
         const chomp = lit.chomp === "strip" ? "-" : lit.chomp === "keep" ? "+" : "";
         this.out.push(join(p, style + indicator + chomp) + tail(n.trailing ?? headTrailing));
-        for (const l of lit.lines) this.out.push(l === "" ? "" : pad(contentInd) + l);
+        for (const l of lit.lines) {
+          this.verbatim.add(this.out.length);
+          this.out.push(l === "" ? "" : pad(contentInd) + l);
+        }
         return;
       }
       const text = scalarText(n, false);
@@ -1347,8 +1352,10 @@ export function formatYaml(src: string, o: YamlWriteOptions): string {
   yamlToJson(src);
   const w = new Writer(o);
   docs.forEach((d, i) => w.document(d, d.start || i > 0 || (docs.length > 1 && !!d.contents)));
-  const text = w.out.join("\n").replace(/[ \t]+$/gm, "");
-  return text ? `${text}\n` : "";
+  // Spaces at the end of a line belong to the text in a "|" or ">" block.
+  const text = w.out.map((l, i) => (w.verbatim.has(i) ? l : l.replace(/[ \t]+$/gm, ""))).join("\n");
+  // A block that ends the file without a line break has none in its text either.
+  return text ? text + (w.verbatim.has(w.out.length - 1) && !/[\r\n]$/.test(src) ? "" : "\n") : "";
 }
 
 function jsonToNode(j: JsonNode, line: { n: number }, warnings: YamlWarning[]): YNode {

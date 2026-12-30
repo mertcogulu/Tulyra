@@ -4733,3 +4733,14 @@ All other number fields of the site were checked and already did.
   standard SQL does when a string would otherwise never end ('C:\'). "#name" after FROM and the like is a temporary table, not a comment.
 - **YAML:** 119 real files and 6,000 random values were compared with Ruby's libyaml. An empty [] or {} at the top was written as nothing. Texts that
   look like dates, and "<<", are written in quotes from JSON, because PyYAML, js-yaml and others read them as something else.
+
+## D-291 — Broken input in the code tools (2026-12-30)
+- **CSS:** dropping a comment inside a selector could join its neighbours into something new: "a//**/* b" became an unclosed comment and hung the
+  tool, and "</**//style>" became an end tag that closed the style element in minified HTML (found by the security review of D-289). An empty
+  comment stays between such parts, and the HTML minifier keeps the original CSS if the result holds "</style".
+- **HTML:** a script or style also ends at "</style foo>" and "</script/>", as in browsers.
+- **YAML:** the formatter removed spaces at the end of lines inside "|" and ">" blocks, which changed the text (two spaces are a line break in
+  Markdown), and gave a block at the end of a file without a line break one more.
+- **SQL:** many different $tags$ without a partner took quadratic time.
+- **Checked** with more than a million random broken inputs for CSS, SQL, HTML, JavaScript, YAML, Markdown and XML: no crash, no hang. The XML
+  formatter was compared with libxml2 on 503 files that ship with macOS: no difference.
