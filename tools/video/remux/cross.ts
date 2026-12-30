@@ -4,6 +4,7 @@
  * CodecPrivate and MP4 sample entries, and the timing between Matroska's presentation timestamps
  * and MP4's decode times, composition offsets and edit lists.
  */
+import { smallest } from "@/lib/lists";
 import type { ReadAt } from "../container";
 import { u32, Writer, type Pieces } from "./bytes";
 import { aacCodec, av1Codec, avcCodec, hevcCodec, vp9Codec } from "./codec-string";
@@ -400,7 +401,7 @@ export async function readMkv(read: ReadAt, f: MkvFile): Promise<Source> {
   );
   const times = rows.flatMap((r) => ("reason" in r ? [] : r.frames.map((fr) => fr.time)));
   // One time origin for every track: the earliest timestamp in the file.
-  const origin = times.length ? Math.min(...times) * unit : 0;
+  const origin = times.length ? smallest(times) * unit : 0;
   let segmentEnd = 0;
   let created = 0;
   const head = vint(f.info, 0, true);

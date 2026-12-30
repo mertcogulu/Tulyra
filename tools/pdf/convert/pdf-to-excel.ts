@@ -1,4 +1,5 @@
 /** PDF to Excel output: found tables written as an XLSX workbook with our own writer. */
+import { append } from "@/lib/lists";
 import { sheetName, writeXlsx, type Sheet } from "@/tools/office/xlsx";
 import type { FoundTable } from "./tables";
 
@@ -15,8 +16,10 @@ export function tablesToXlsx(tables: FoundTable[], o: XlsxLayout): Uint8Array {
   for (const t of tables) {
     const key = o.sheets === "one" ? "" : String(t.page);
     const rows = groups.get(key);
-    if (rows) rows.push([], ...t.rows);
-    else groups.set(key, [...t.rows]);
+    if (rows) {
+      rows.push([]);
+      append(rows, t.rows);
+    } else groups.set(key, [...t.rows]);
   }
   const sheets: Sheet[] = [...groups.entries()].map(([key, rows]) => ({ name: sheetName(o.pageLabel.replace("{n}", key ? String(Number(key) + 1) : "1"), used), rows }));
   return writeXlsx(sheets.length ? sheets : [{ name: sheetName(o.pageLabel.replace("{n}", "1"), used), rows: [] }], { numbers: true, header: false });

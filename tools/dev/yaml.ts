@@ -7,6 +7,7 @@
  * `./json-format`, keeping big integers exact. `jsonToYaml` writes JSON as block-style YAML,
  * quoting every string that another YAML reader (1.1 or 1.2) could read as something else.
  */
+import { append } from "@/lib/lists";
 import type { JsonNode } from "./json-format";
 
 export type YamlErrorReason =
@@ -1171,8 +1172,8 @@ class Writer {
     const list: string[] = [];
     const walk = (x: YNode) => {
       if (x.kind === "seq" && x.flow) {
-        if (x.before) list.push(...x.before);
-      } else if (x.kind === "map" && x.flow && x.before) list.push(...x.before);
+        if (x.before) append(list, x.before);
+      } else if (x.kind === "map" && x.flow && x.before) append(list, x.before);
     };
     walk(n);
     return list;

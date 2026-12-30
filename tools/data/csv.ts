@@ -2,6 +2,7 @@
  * CSV and TSV reading and writing (RFC 4180, with the usual real-world
  * leniency) and conversion to and from JSON. Own code, no library.
  */
+import { widestRow } from "@/lib/lists";
 
 export type Delimiter = "," | ";" | "\t" | "|";
 export const DELIMITERS: Delimiter[] = [",", ";", "\t", "|"];
@@ -149,7 +150,7 @@ export function writeCsv(rows: string[][], o: WriteOptions): string {
 
 /** Pads short rows with empty cells so every row has the same number of columns. */
 export function rectangular(rows: string[][]): string[][] {
-  const width = Math.max(0, ...rows.map((r) => r.length));
+  const width = widestRow(rows);
   return rows.map((r) => (r.length < width ? [...r, ...Array(width - r.length).fill("")] : r));
 }
 

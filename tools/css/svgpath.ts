@@ -1,4 +1,5 @@
 /** SVG path data checking (unit-tested): commands, argument counts and simple stats. */
+import { append } from "@/lib/lists";
 
 const ARGS: Record<string, number> = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
 export const MAX_PATH_CHARS = 100_000;
@@ -51,7 +52,8 @@ export function checkPath(d: string): PathCheck {
         } else out.push(a);
         q++;
       }
-      args.splice(0, args.length, ...out);
+      args.length = 0;
+      append(args, out);
     }
     if (need === 0 ? args.length !== 0 : args.length === 0 || args.length % need !== 0) return { ok: false, error: "args", at: s.slice(t.at, t.at + 20) };
     const groups = need === 0 ? 1 : args.length / need;

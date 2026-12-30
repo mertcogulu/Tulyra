@@ -243,7 +243,15 @@ export type ExtensionMatch = "match" | "mismatch" | "none" | "unknown";
 const TEXT_EXTENSIONS =
   /^(txt|text|md|markdown|rst|adoc|csv|tsv|log|ini|cfg|conf|config|properties|yaml|yml|toml|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|css|scss|sass|less|html?|py|pyi|rb|rbi|pl|pm|lua|r|go|rs|java|kt|kts|swift|scala|dart|c|h|cc|cxx|cpp|hh|hpp|m|mm|cs|vb|php|sql|sh|bash|zsh|fish|bat|cmd|command|ps1|psm1|psd1|srt|sub|ass|tex|sty|bib|diff|patch|po|pot|env|gitignore|gitattributes|editorconfig|lock|cmake|mk|gradle|asm|s|eml|mbox|reg|strings|obj|mtl|stl|ply|gcode|nfo|asc)$/;
 /** Formats that many other kinds of files are built on. */
-const CONTAINERS = new Set(["text", "text8", "script", "xml", "html", "json", "pem", "zip", "gzip", "bzip2", "xz", "zstd", "tar", "ole", "sqlite", "exe", "elf", "macho", "bplist", "ar", "xar"]);
+const CONTAINERS = new Set(["text", "text8", "script", "xml", "html", "json", "pem", "zip", "gzip", "bzip2", "xz", "zstd", "tar", "ole", "sqlite", "bplist", "ar", "xar"]);
+/** Containers whose content is text; the others never belong in a text file. */
+const TEXT_CONTAINERS = new Set(["text", "text8", "script", "xml", "html", "json", "pem"]);
+/** A program under any other name may be disguised, so programs have a list of their own. */
+const PROGRAMS: Record<string, RegExp> = {
+  exe: /^(com|ocx|cpl|drv|efi|mui|ax|acm|tsp|pyd|node|winmd|xll)$/,
+  elf: /^(ko|axf|node|run|appimage|\d+)$/,
+  macho: /^(o|a|so|node|kext|\d+)$/,
+};
 /** Extensions of the formats told apart here that text and containers never have. */
 const KNOWN =
   /^(pdf|rtf|e?ps|docx?|docm|dotx?|xlsx?|xlsm|pptx?|pptm|od[tsp]|epub|png|jpe?g|jpe|jfif|gif|webp|bmp|dib|tiff?|dng|nef|cr[23]|arw|ico|icns|psd|jxl|avif|hei[cf]|svg|exr|icc|icm|mp[34]|m4[abv]|mov|3g[p2]|wav|avi|web[ma]|mk[va]|opus|og[gva]|flac|midi?|aiff?|aac|mpe?g|vob|m2ts|flv|zip|t?gz|t?bz2|t?xz|7z|rar|zst|cab|tar|iso|deb|sqlite3?|wasm|dylib|class|exe|dll|dex|woff2?|[ot]tf|ttc|eot|glb|xml|json|ics|vcf|vtt|apk|jar|war|ear)$/;
@@ -258,7 +266,8 @@ export function extensionMatch(fileName: string, detection: Detection | null): E
   if (["text", "text8", "script"].includes(id) && TEXT_EXTENSIONS.test(ext)) return "match";
   // A Java archive may come without its list, and programs go by many names.
   if (id === "zip" && /^(jar|war|ear)$/.test(ext)) return "match";
-  if (CONTAINERS.has(id) && !KNOWN.test(ext)) return "unknown";
+  if (PROGRAMS[id]?.test(ext)) return "match";
+  if (CONTAINERS.has(id) && !KNOWN.test(ext) && (TEXT_CONTAINERS.has(id) || !TEXT_EXTENSIONS.test(ext))) return "unknown";
   return "mismatch";
 }
 

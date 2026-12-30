@@ -1,6 +1,7 @@
 "use client";
 
 /** CSV merge, CSV split and CSV header editor. */
+import { widestRow } from "@/lib/lists";
 import { CircleAlert, Download, FilePlus, Plus, X } from "lucide-react";
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -331,7 +332,7 @@ export function CsvHeaderEditorTool({ slug, input, messages }: ToolUiProps<TextI
   const save = useDownloader();
   const delimiter = inDelim === "auto" ? detectDelimiter(text) : inDelim;
   const parsed = useMemo(() => parseCsv(text, delimiter), [text, delimiter]);
-  const width = Math.max(0, ...parsed.rows.map((r) => r.length));
+  const width = widestRow(parsed.rows);
   const original = hasHeader ? Array.from({ length: width }, (_, i) => parsed.rows[0]?.[i] ?? "") : Array.from({ length: width }, () => "");
   const opts = { case: style, ascii, unique };
   const header = editHeaders(original, renames, opts, locale);

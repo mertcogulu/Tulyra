@@ -42,9 +42,16 @@ export function splitLines(text: string): { lines: string[]; finalNewline: boole
   return { lines, finalNewline };
 }
 
+/** Without the spaces and tabs at the end, looking at each only once. */
+function trimLineEnd(s: string): string {
+  let end = s.length;
+  while (end > 0 && (s[end - 1] === " " || s[end - 1] === "\t")) end--;
+  return s.slice(0, end);
+}
+
 function normalize(line: string, o: DiffOptions): string {
   let s = o.ignoreCase ? line.toLowerCase() : line;
-  if (o.whitespace === "trailing") s = s.replace(/[ \t]+$/, "");
+  if (o.whitespace === "trailing") s = trimLineEnd(s);
   else if (o.whitespace === "all") s = s.replace(/[ \t]+/g, "");
   return s;
 }
@@ -158,7 +165,7 @@ export function unifiedPatch(d: LineDiff, aName: string, bName: string, context 
   const script: L[] = [];
   let pendingIns: L[] = [];
   const flush = () => {
-    script.push(...pendingIns);
+    for (const l of pendingIns) script.push(l);
     pendingIns = [];
   };
   for (const r of d.rows) {
@@ -188,8 +195,10 @@ export function unifiedPatch(d: LineDiff, aName: string, bName: string, context 
     }
     let e = k;
     while (e < script.length && script[e].tag !== " ") e++;
+    // Written back one by one: a run can be longer than a call may have arguments.
     const run = script.slice(k, e);
-    script.splice(k, e - k, ...run.filter((l) => l.tag === "-"), ...run.filter((l) => l.tag === "+"));
+    let at = k;
+    for (const tag of ["-", "+"]) for (const l of run) if (l.tag === tag) script[at++] = l;
     k = e;
   }
   const changed = script.map((l) => l.tag !== " ");

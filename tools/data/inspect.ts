@@ -1,6 +1,7 @@
 /**
  * CSV missing values and column profiles, CSV ↔ HTML tables and JSON flattening (unit-tested; no DOM).
  */
+import { largest, smallest, widestRow } from "@/lib/lists";
 import { decodeHtmlEntities, plainTags } from "@/tools/text/html-entities";
 import { uniqueHeaders, type JsonValue } from "./csv";
 import { toNumber } from "./csv-ops";
@@ -26,7 +27,7 @@ export interface MissingReport {
 }
 
 export function missingReport(header: string[], body: string[][], useMarkers: boolean): MissingReport {
-  const width = Math.max(header.length, ...body.map((r) => r.length), 0);
+  const width = widestRow(body, header.length);
   const names = uniqueHeaders(Array.from({ length: width }, (_, i) => header[i] ?? ""));
   const markers = new Set(MISSING_MARKERS);
   const cols = names.map((name) => ({ name, empty: 0, markers: 0, missing: 0, percent: 0 }));
@@ -94,8 +95,8 @@ export function profileColumn(name: string, values: string[]): ColumnProfile {
     empty: values.length - filled.length,
     distinct: counts.size,
     top,
-    minLength: lengths.length ? Math.min(...lengths) : 0,
-    maxLength: lengths.length ? Math.max(...lengths) : 0,
+    minLength: lengths.length ? smallest(lengths) : 0,
+    maxLength: lengths.length ? largest(lengths) : 0,
   };
   if (!filled.length) return { ...base, type: "empty" };
   const nums = filled.map(toNumber);
@@ -119,7 +120,7 @@ export function profileColumn(name: string, values: string[]): ColumnProfile {
 }
 
 export function profileTable(header: string[], body: string[][]): ColumnProfile[] {
-  const width = Math.max(header.length, ...body.map((r) => r.length), 0);
+  const width = widestRow(body, header.length);
   const names = uniqueHeaders(Array.from({ length: width }, (_, i) => header[i] ?? ""));
   return names.map((n, i) => profileColumn(n, body.map((r) => r[i] ?? "")));
 }
@@ -146,7 +147,7 @@ const STYLE = `<style>
 </style>`;
 
 export function csvToHtml(rows: string[][], o: HtmlTableOptions): string {
-  const width = Math.max(0, ...rows.map((r) => r.length));
+  const width = widestRow(rows);
   const cells = (r: string[], tag: string) => Array.from({ length: width }, (_, i) => `<${tag}>${escapeHtml(r[i] ?? "")}</${tag}>`).join("");
   const head = o.header && rows.length ? rows[0]! : null;
   const body = head ? rows.slice(1) : rows;
@@ -154,7 +155,9 @@ export function csvToHtml(rows: string[][], o: HtmlTableOptions): string {
   const lines = [`<table${cls ? ` class="${cls}"` : ""}>`];
   if (o.caption.trim()) lines.push(`  <caption>${escapeHtml(o.caption.trim())}</caption>`);
   if (head) lines.push("  <thead>", `    <tr>${cells(head, 'th scope="col"').replace(/<\/th scope="col">/g, "</th>")}</tr>`, "  </thead>");
-  lines.push("  <tbody>", ...body.map((r) => `    <tr>${cells(r, "td")}</tr>`), "  </tbody>", "</table>");
+  lines.push("  <tbody>");
+  for (const r of body) lines.push(`    <tr>${cells(r, "td")}</tr>`);
+  lines.push("  </tbody>", "</table>");
   const table = (o.styled ? STYLE + "\n" : "") + lines.join("\n");
   if (!o.document) return table;
   const title = escapeHtml(o.caption.trim() || "Table");

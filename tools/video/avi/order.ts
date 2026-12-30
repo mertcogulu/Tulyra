@@ -4,6 +4,7 @@
  * (B-VOPs show before the anchor decoded ahead of them), with DivX "packed" chunks (a P-VOP and a
  * B-VOP in one chunk, then a placeholder) split apart.
  */
+import { append } from "@/lib/lists";
 
 /** Reads bits of an RBSP (emulation-prevention bytes removed). */
 export class Bits {
@@ -147,7 +148,7 @@ export function h264DisplayOrder(slices: (Slice | null)[], sps: Sps | null): num
     let j = i + 1;
     while (j < n && !slices[j]?.idr) j++;
     const run = order.slice(i, j).sort((a, b) => poc[a] - poc[b] || a - b);
-    out.push(...run);
+    append(out, run);
     i = j;
   }
   return out;

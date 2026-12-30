@@ -6,6 +6,7 @@
  * The engine (tools/video/transcode) decodes and encodes with WebCodecs in a worker; sound the
  * target can hold is copied unchanged.
  */
+import { largest } from "@/lib/lists";
 import { ArrowDown, ArrowRightLeft, ArrowUp, Captions, Crop, Download, FastForward, FlipHorizontal2, Gauge, LoaderCircle, Merge, Minimize2, Proportions, Scaling, Square, Stamp, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -779,7 +780,7 @@ export function SubtitlesVideoTool({ slug, input, messages }: ToolUiProps<FileIn
         <SidePicker label={ui.chooseSubtitles} accept=".srt,.vtt,text/vtt,application/x-subrip" file={subs?.file ?? null} onPick={(f) => void pick(f)} disabled={!!tool.busy} testId="subs-file" />
         {subs && first ? (
           <p className="text-sm" data-testid="subs-summary">
-            {format(ui.loaded, { count: cues.length, first: clock(first.start), last: clock(Math.max(...cues.map((c) => c.end))) })}
+            {format(ui.loaded, { count: cues.length, first: clock(first.start), last: clock(largest(cues.map((c) => c.end))) })}
           </p>
         ) : (
           <p className="text-muted text-xs">{ui.subtitlesHint}</p>

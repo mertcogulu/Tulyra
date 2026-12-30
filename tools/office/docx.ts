@@ -7,6 +7,7 @@
  * and endnotes and comments (notes.ts); the text of text boxes follows its paragraph. Deleted tracked changes are dropped and
  * insertions kept, as Word shows them with "No markup".
  */
+import { append } from "@/lib/lists";
 import { wordEquation } from "./equations";
 import { spanHtml, tableGrid, tableRows, tidySpan, type FileCell } from "./table-grid";
 import { CHART_SIZE, chartUri } from "./chart-own";
@@ -740,7 +741,7 @@ export function docxToText(doc: DocxDocument, o: TextOptions = { listMarkers: tr
     }
   };
   walk(doc.blocks);
-  if (notes.length) lines.push("", ...notes.map((n) => `[${n.label}] ${n.text}`));
+  if (notes.length) append(lines, ["", ...notes.map((n) => `[${n.label}] ${n.text}`)]);
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
 }
 

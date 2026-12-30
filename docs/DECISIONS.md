@@ -4560,3 +4560,15 @@ ImageIO, and 19 icon files of installed programs.
 - **An extension is called wrong only when it is one of another known format.** `.geojson`, `.plist` or `.usdz` were reported as mismatches,
   with an offer to rename them to `.json`, `.xml` or `.zip`. The page now says that many kinds of files share the format.
 - 6,300 paths of real SVG files pass the path checker.
+
+## D-270 — Tables, texts and films of any length (2026-12-30)
+Browsers refuse a call with more than about 125,000 arguments, so `Math.max(...rows)` and `list.push(...items)` stop a tool with
+"Maximum call stack size exceeded" once the input is long enough.
+- `lib/lists.ts` has `largest`, `smallest`, `widestRow` and `append`, which go through the items one by one. They are used wherever the
+  list grows with the input: CSV tools beyond 125,000 rows, text comparison, sentences, MKV to MP4 (half an hour of film can have more frames
+  than that), AVI, FLAC, PDF tables, SVG, CSS and YAML.
+- Tested with 200,000 rows and lines and with a made-up film of three hours, from MKV to MP4 and back.
+- **Patches:** 1,044 pairs of versions from this repository and 700 random pairs were compared; every patch, applied with the system's
+  `patch`, gives the second text exactly.
+- **File types:** a program under any other name (`report.txt`, `clip.wmv`) is still called a mismatch; only `.ocx`, `.efi` and the like,
+  which are programs, are not. The same goes for an archive or database named as a text file (follow-up to D-269).

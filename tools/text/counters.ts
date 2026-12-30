@@ -4,6 +4,7 @@
  * sentences and paragraphs with their lengths, and reading time at a chosen
  * speed. The plain overview of all counts stays in the word counter (D-019).
  */
+import { append } from "@/lib/lists";
 
 const graphemes = new Map<string, Intl.Segmenter>();
 const wordSegs = new Map<string, Intl.Segmenter>();
@@ -150,7 +151,7 @@ export function sentences(text: string, locale = "en"): Piece[] {
     const lines = (carry + segment).split(/\n+/);
     carry = "";
     const last = lines.pop() ?? "";
-    parts.push(...lines);
+    append(parts, lines);
     if (ABBREVIATION.test(last.trimEnd())) carry = last;
     else parts.push(last);
   }

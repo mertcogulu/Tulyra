@@ -5,6 +5,7 @@
  * (left/side, right/side, mid/side) and the MD5 signature of the audio, so any
  * FLAC decoder can verify the result. Integer samples in, bytes out.
  */
+import { append } from "@/lib/lists";
 import { ToolError } from "@/lib/validation/errors";
 import { Md5 } from "@/tools/security/hash";
 
@@ -503,7 +504,7 @@ export async function encodeFlac(pcm: PcmAudio, options: FlacOptions = {}): Prom
   blocks.forEach(([type, data], i) => {
     parts.push(Uint8Array.of((i === blocks.length - 1 ? 0x80 : 0) | type, data.length >> 16, (data.length >> 8) & 255, data.length & 255), data);
   });
-  parts.push(...frames);
+  append(parts, frames);
   const total = parts.reduce((s, p) => s + p.length, 0);
   const out = new Uint8Array(total);
   let o = 0;

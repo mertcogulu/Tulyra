@@ -9,6 +9,7 @@
  * the row above. Numbers written with thousands separators, a decimal comma, parentheses or a
  * trailing minus are turned into plain numbers.
  */
+import { append, largest, smallest } from "@/lib/lists";
 import { linesOf, median, repeatedLines, seg, type LayoutPage, type Line, type Seg } from "./layout";
 
 export interface TableOptions {
@@ -105,8 +106,8 @@ function columnsOf(rows: Row[]): { x0: number; x1: number }[] {
   const multi = rows.filter((r) => r.cells.length >= 2);
   const tabular = multi.filter((r) => !isProse(r));
   const source = tabular.length ? tabular : multi.length ? multi : rows;
-  const lo = Math.floor(Math.min(...source.flatMap((r) => r.cells.map((c) => c.x0))));
-  const hi = Math.ceil(Math.max(...source.flatMap((r) => r.cells.map((c) => c.x1))));
+  const lo = Math.floor(smallest(source.flatMap((r) => r.cells.map((c) => c.x0))));
+  const hi = Math.ceil(largest(source.flatMap((r) => r.cells.map((c) => c.x1))));
   const cover = new Uint16Array(Math.max(1, hi - lo + 1));
   for (const r of source) {
     for (const c of r.cells) for (let x = Math.max(lo, Math.floor(c.x0)); x <= Math.min(hi, Math.ceil(c.x1)); x++) cover[x - lo]!++;
@@ -272,7 +273,7 @@ export function extractTables(pages: LayoutPage[], o: TableOptions): TableResult
     const out: string[][] = [];
     for (const r of rows) {
       const g = starts.get(r);
-      if (g) out.push(...tableRows(g));
+      if (g) append(out, tableRows(g));
       else if (!inTable.has(r)) out.push(r.cells.map((c) => c.text));
     }
     tables.push({ page, rows: out });

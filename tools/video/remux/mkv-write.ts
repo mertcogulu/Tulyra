@@ -3,6 +3,7 @@
  * source file (copied as they are): clusters starting on video keyframes, Cues, a real Duration,
  * and a BlockGroup with BlockDuration for each track's last frame.
  */
+import { smallest } from "@/lib/lists";
 import { concat, el, floatEl, ID, sizeBytes, strEl, uintEl, writeSegment, type SegmentCluster } from "../remux/mkv";
 
 export interface OutFrame {
@@ -77,7 +78,7 @@ export function muxMatroska(source: Blob | null, tracks: OutTrack[], opts: { doc
   let duration = 0;
   let prevVideo: number | null = null;
   const clusters: SegmentCluster[] = groups.map((g) => {
-    const time = Math.min(...g.map((r) => r.f.time));
+    const time = smallest(g.map((r) => r.f.time));
     const body: (Blob | Uint8Array)[] = [];
     let total = 0;
     for (const r of g) {

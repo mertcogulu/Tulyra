@@ -1,6 +1,7 @@
 "use client";
 
 /** CSV ↔ JSON, TSV ↔ CSV and delimiter conversion, live, with a preview and a download. */
+import { widestRow } from "@/lib/lists";
 import { CircleAlert, Download, FileText, X } from "lucide-react";
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -177,7 +178,7 @@ function CsvTool({ mode, slug, input, ui }: { mode: Mode; slug: string; input: T
   }
 
   const isCsvIn = mode !== "json-to-csv";
-  const columns = result?.ok ? Math.max(0, ...result.rows.map((r) => r.length)) : 0;
+  const columns = result?.ok ? widestRow(result.rows) : 0;
   const records = result?.ok ? (mode === "csv-to-json" && header ? Math.max(0, result.rows.length - 1) : result.rows.length) : 0;
 
   return (

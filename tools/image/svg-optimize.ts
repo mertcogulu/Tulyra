@@ -4,6 +4,7 @@
  * text content exactly, so the drawing is unchanged except for the chosen number precision.
  */
 
+import { append } from "@/lib/lists";
 import { fmtNum, joinNums, minifyPath, minifyTransform, transformScale } from "./svg-numbers";
 
 export { fmtNum, minifyPath };
@@ -299,7 +300,7 @@ export function optimizeSvg(src: string, o: SvgoOptions): SvgoResult {
       } else if (c.k === "text") {
         if (keepText) kids.push(c);
         else if (c.v.trim()) kids.push({ k: "text", v: c.v.trim() });
-      } else if (c.k === "el") kids.push(...clean(c, el.name, inner, boxed));
+      } else if (c.k === "el") append(kids, clean(c, el.name, inner, boxed));
       else kids.push(c);
     }
     const out: El = { k: "el", name: el.name, attrs, children: kids };
@@ -322,7 +323,7 @@ export function optimizeSvg(src: string, o: SvgoOptions): SvgoResult {
 
   const top: Node[] = [];
   for (const n of nodes) {
-    if (n.k === "el") top.push(...clean(n, "#root", 1, false));
+    if (n.k === "el") append(top, clean(n, "#root", 1, false));
     else if (n.k === "comment") {
       if (o.removeComments && !n.v.startsWith("!")) removed.comments++;
       else top.push(n);

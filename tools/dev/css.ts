@@ -5,6 +5,7 @@
  * printed either indented or as compactly as is safe. Values are never
  * rewritten beyond whitespace, so the result means exactly what the input did.
  */
+import { append } from "@/lib/lists";
 
 type Tok = { t: "ws" | "comment" | "string" | "url" | "{" | "}" | ";" | "text"; v: string; line: number };
 
@@ -209,7 +210,7 @@ export function formatCss(src: string, o: CssFormatOptions): string {
     list.forEach((n, idx) => {
       if (n.type === "comment") {
         if (depth === 0 && idx > 0 && lines[lines.length - 1] !== "") lines.push("");
-        lines.push(...n.text.split("\n").map((l, k) => (k === 0 ? pad + l : l)));
+        append(lines, n.text.split("\n").map((l, k) => (k === 0 ? pad + l : l)));
       } else if (n.type === "decl") {
         const text = joinTokens(n.tokens, true);
         const d = splitDecl(text);

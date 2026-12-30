@@ -171,6 +171,11 @@ describe("extensionMatch", () => {
     expect(extensionMatch("a.jar", zip)).toBe("match");
     expect(extensionMatch("a.docx", zip)).toBe("mismatch");
     expect(extensionMatch("a.geojson", detectText(strToU8('{"a":1}')))).toBe("unknown");
+    // Programs and archives under a harmless name are still pointed out.
+    for (const program of [bytes("MZ", [0x90, 0]), bytes([0x7f], "ELF"), bytes([0xcf, 0xfa, 0xed, 0xfe])])
+      for (const name of ["a.txt", "a.csv", "a.wmv", "a.scan", "a.pdf"]) expect(extensionMatch(name, detectHead(program))).toBe("mismatch");
+    expect(extensionMatch("a.ocx", detectHead(bytes("MZ", [0x90, 0])))).toBe("match");
+    expect(extensionMatch("a.txt", zip)).toBe("mismatch");
     expect(extensionMatch("run.js", detectText(strToU8("#!/usr/bin/env node")))).toBe("match");
   });
 
