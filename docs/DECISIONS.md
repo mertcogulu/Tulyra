@@ -4338,3 +4338,18 @@ paragraph they belong to, as ordinary paragraphs, in the document editor and in 
 - **An older mistake corrected:** a DOCX paragraph without settings of its own took the alignment and style of a text box in it.
 - **Left out:** the boxes' places, sizes, borders and fills; boxes in headers, footers and notes; and RTF drawings of Word 6 and 95.
 - Checked with files built by hand after the published formats; not with files saved by Word.
+
+## D-249 — Merged cells of document tables (2026-12-30)
+Cells merged over several rows came apart in opened documents, and those of pasted or converted HTML pushed the cells below them into
+other columns. They are now read from DOCX, ODT, RTF, DOC and HTML, shown in the document editor, and saved in DOCX, ODT and HTML.
+
+- One form for all formats (`tools/office/table-grid.ts`): a cell knows how many rows it takes up, and the rows below leave it out, as in
+  HTML. A row with nothing but cells merged from above is left out, as it can't be told apart from a taller one.
+- Newer versions of Word write cells merged across in RTF and DOC files as one wide cell, so columns came out shifted; now they
+  are worked out from the sides of the cells, when every cell of the table has them.
+- Adding and removing rows and columns in the editor (`table-edit.ts`) makes merged cells larger or smaller in place of breaking them.
+- Table rows inside content controls of DOCX files, which were lost, are read.
+- **Two faults in D-248 corrected:** a damaged DOCX file with drawings nested in one another could hold the page, and the text of a box
+  tied to hidden or deleted text of a DOC file was shown at the end.
+- **Left out:** merging and splitting cells in the editor, column widths, and borders and fills of cells.
+- Checked by reading written files back and with files built by hand; not opened in Word or LibreOffice.

@@ -7,6 +7,7 @@
  * and endnotes (notes.ts); comments and text boxes are left out. Deleted tracked changes are dropped and
  * insertions kept, as Word shows them with "No markup".
  */
+import { spanHtml, tableGrid, tableRows, tidySpan, type FileCell } from "./table-grid";
 import { CHART_SIZE, chartUri } from "./chart-own";
 import { readXlsxChart, SCHEME, type SheetChart } from "./sheet-charts";
 import { chartShelf } from "./sheet-pictures";
@@ -60,7 +61,8 @@ export interface Paragraph {
 }
 export interface Table {
   type: "table";
-  rows: { cells: { blocks: Block[]; span: number }[] }[];
+  /** Cells with the columns they take up, and the rows when more than one (`down`); the rows below leave such a cell out, as in HTML. */
+  rows: { cells: { blocks: Block[]; span: number; down?: number }[] }[];
   /** Starts on a new page, as a paragraph's pageBreak. */
   pageBreak?: boolean;
 }
@@ -129,6 +131,10 @@ const utf8 = new TextDecoder();
 /** A page break inside a paragraph while it is read (form feed: XML text can't hold it). */
 const PAGE_MARK = "\f";
 const on = (n: XNode | undefined) => !!n && !["0", "false", "off", "none"].includes(n.attrs["w:val"] ?? "");
+
+/** The rows of a table, or the cells of a row, those in content controls included. */
+const partsOf = (n: XNode, name: string): XNode[] =>
+  elements(n).flatMap((c) => (c.name === name ? [c] : c.name === "w:sdt" || c.name === "w:sdtContent" || c.name === "w:customXml" || c.name === "w:ins" ? partsOf(c, name) : []));
 
 /** The contents of the text boxes in a drawing, in order. Word saves a box twice, for newer and older programs: the first is taken. */
 function textBoxes(drawing: XNode, out: XNode[] = []): XNode[] {
@@ -508,18 +514,15 @@ export function readDocx(data: Uint8Array): DocxDocument {
     for (const c of elements(node)) {
       if (c.name === "w:p") placeParagraph(c, out, cell);
       else if (c.name === "w:tbl") {
-        const rows: Table["rows"] = [];
-        for (const tr of elements(c)) {
-          if (tr.name !== "w:tr") continue;
-          const cells: Table["rows"][number]["cells"] = [];
-          for (const tc of elements(tr)) {
-            if (tc.name !== "w:tc") continue;
-            const span = Number(find(tc, "w:gridSpan")?.attrs["w:val"] ?? 1) || 1;
-            cells.push({ blocks: blocksOf(tc, [], true), span });
-          }
-          rows.push({ cells });
-        }
-        place(out, { type: "table", rows }, cell);
+        const rows = partsOf(c, "w:tr").map((tr) =>
+          partsOf(tr, "w:tc").map((tc): FileCell => {
+            const pr = elements(tc).find((x) => x.name === "w:tcPr");
+            const of = (name: string) => (pr ? elements(pr).find((x) => x.name === name) : undefined);
+            const merge = of("w:vMerge");
+            return { blocks: blocksOf(tc, [], true), span: tidySpan(of("w:gridSpan")?.attrs["w:val"]), below: !!merge && merge.attrs["w:val"] !== "restart" };
+          }),
+        );
+        place(out, { type: "table", rows: tableRows(rows) }, cell);
       } else if (c.name === "w:sdt") blocksOf(find(c, "w:sdtContent") ?? c, out, cell);
       else if (c.name === "w:customXml" || c.name === "w:ins") blocksOf(c, out, cell);
     }
@@ -672,7 +675,7 @@ export function docxToText(doc: DocxDocument, o: TextOptions = { listMarkers: tr
         }
         lines.push(prefix + runText(b.runs));
       } else {
-        for (const row of b.rows) lines.push(row.cells.map((cell) => cell.blocks.map((x) => (x.type === "p" ? runText(x.runs) : "")).join(" ").replace(/[\t\n]+/g, " ").trim()).join("\t"));
+        for (const row of tableGrid(b.rows).rows) lines.push(row.filter((s) => s.cell).map(({ cell, below }) => (below ? [] : cell!.blocks).map((x) => (x.type === "p" ? runText(x.runs) : "")).join(" ").replace(/[\t\n]+/g, " ").trim()).join("\t"));
         if (!inTable) lines.push("");
       }
     }
@@ -779,7 +782,7 @@ export function docxToHtml(doc: DocxDocument, o: HtmlOptions): string {
         for (const row of b.rows) {
           out.push("<tr>");
           for (const cell of row.cells) {
-            out.push(`<td${cell.span > 1 ? ` colspan="${cell.span}"` : ""}>`);
+            out.push(`<td${spanHtml(cell)}>`);
             render(cell.blocks);
             out.push("</td>");
           }

@@ -6,6 +6,7 @@
  * (running-text.ts), footnotes and endnotes (notes.ts) are read as text, and so are text boxes, after the paragraph they belong to; comments are left out; hidden text and deleted tracked
  * changes are dropped, as Word shows them with "No markup". Own code.
  */
+import { tableRows, type FileCell } from "./table-grid";
 import { imageInfo } from "./docx-writer";
 import { pictureSize } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
@@ -826,8 +827,8 @@ export function readDoc(data: Uint8Array): DocDocument {
     pending = false;
   };
   interface Level {
-    rows: Table["rows"];
-    cells: Table["rows"][number]["cells"];
+    rows: FileCell[][];
+    cells: FileCell[];
     blocks: Block[];
   }
   const stack: Level[] = [];
@@ -835,9 +836,10 @@ export function readDoc(data: Uint8Array): DocDocument {
   const closeTable = () => {
     const level = stack.pop()!;
     if (level.blocks.length) level.cells.push({ blocks: level.blocks, span: 1 });
-    if (level.cells.length) level.rows.push({ cells: level.cells });
-    if (level.rows.length) {
-      const t: Table = { type: "table", rows: level.rows };
+    if (level.cells.length) level.rows.push(level.cells);
+    const rows = tableRows(level.rows);
+    if (rows.length) {
+      const t: Table = { type: "table", rows };
       place(t);
       container().push(t);
     }
@@ -845,23 +847,30 @@ export function readDoc(data: Uint8Array): DocDocument {
   const endRow = (level: Level, props: ParaProps) => {
     let cells = level.cells;
     if (props.tdef) {
-      // Horizontally merged cells (older files): later cells of a merge join the first one.
+      // Horizontally merged cells (older files): later cells of a merge join the first one. The sides of cells come first in
+      // the definition; bits 5 and 6 of a cell's flags tell that it continues the one above (1) or starts such a merge (3).
       const { g, at } = props.tdef;
       const count = g[at + 2];
       const tcAt = at + 3 + (count + 1) * 2;
       const merged: typeof cells = [];
       cells.forEach((cell, k) => {
         const tc = tcAt + k * 20;
-        const horz = tc + 2 <= at + u16(g, at) + 1 && tc + 2 <= g.length ? u16(g, tc) & 3 : 0;
+        const flags = tc + 2 <= at + u16(g, at) + 1 && tc + 2 <= g.length ? u16(g, tc) : 0;
+        const horz = flags & 3;
+        const side = at + 3 + k * 2;
+        if (k < count && side + 4 <= g.length) cell.sides = [i16(g, side), i16(g, side + 2)];
+        cell.below = ((flags >> 5) & 3) === 1;
         const last = merged[merged.length - 1];
         if (horz >= 2 && last) {
           last.span++;
+          if (last.sides && cell.sides) last.sides = [last.sides[0], cell.sides[1]];
+          else last.sides = undefined;
           last.blocks.push(...cell.blocks.filter((b) => b.type === "table" || b.runs.length));
         } else merged.push(cell);
       });
       cells = merged;
     }
-    if (cells.length) level.rows.push({ cells });
+    if (cells.length) level.rows.push(cells);
     level.cells = [];
     level.blocks = [];
   };

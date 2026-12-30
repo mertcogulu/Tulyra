@@ -4,6 +4,7 @@
  * and whatever the page holds (typed, formatted or pasted) is read back through the HTML-to-DOCX
  * converter, so the editor only ever shows what the saved file will contain.
  */
+import { spanHtml } from "./table-grid";
 import { CHART_SIZE, chartUri } from "./chart-own";
 import { sizeHtml } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
@@ -125,7 +126,7 @@ export function blocksToEditorHtml(blocks: Block[], read: (path: string) => Uint
           for (const cell of row.cells) {
             const inner: string[] = [];
             render(cell.blocks, inner);
-            t += `<td${cell.span > 1 ? ` colspan="${cell.span}"` : ""}>${inner.join("") || "<br>"}</td>`;
+            t += `<td${spanHtml(cell)}>${inner.join("") || "<br>"}</td>`;
           }
           t += "</tr>";
         }

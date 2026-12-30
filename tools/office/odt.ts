@@ -5,6 +5,7 @@
  * tables with column spans and embedded images. Own code; fflate and the
  * project's ZIP reader handle the package.
  */
+import { tableGrid, tidyRows, tidySpan } from "./table-grid";
 import { CHART_SIZE, chartTable, odfOwnCharts } from "./chart-own";
 import { odfChartXml } from "./sheet-charts";
 import { lengthPx, ownSizes, pictureSize, savedSize } from "./picture-size";
@@ -348,16 +349,18 @@ export function readOdt(data: Uint8Array): DocxDocument {
             for (const c of elements(r)) {
               if (c.name !== "table:table-cell") continue;
               const rep = Math.min(100, Math.max(1, Number(c.attrs["table:number-columns-repeated"] ?? "1") || 1));
-              const span = Math.max(1, Math.min(63, Number(c.attrs["table:number-columns-spanned"] ?? "1") || 1));
+              const span = tidySpan(c.attrs["table:number-columns-spanned"]);
+              const down = Math.min(rows.length, Math.floor(Number(c.attrs["table:number-rows-spanned"])) || 1);
               cellDepth++;
-              for (let i = 0; i < rep; i++) cells.push({ blocks: convert(c), span });
+              for (let i = 0; i < rep; i++) cells.push({ blocks: convert(c), span, ...(down > 1 ? { down } : {}) });
               cellDepth--;
             }
             // Drop trailing empty repeated cells that only fill the sheet width.
-            while (cells.length > 1 && cells[cells.length - 1]!.blocks.length === 0) cells.pop();
-            if (cells.length) table.rows.push({ cells });
+            while (cells.length > 1 && cells[cells.length - 1]!.blocks.length === 0 && !cells[cells.length - 1]!.down) cells.pop();
+            table.rows.push({ cells });
           }
           while (table.rows.length && table.rows[table.rows.length - 1]!.cells.every((c) => c.blocks.length === 0)) table.rows.pop();
+          table.rows = tidyRows(table.rows);
           if (table.rows.length) {
             placed(table, style(n.attrs["table:style-name"]));
             blocks.push(table);
@@ -698,22 +701,22 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
       }
       if (b.type === "p") out += paragraph(b, inTable);
       else {
-        const cols = b.rows.reduce((w, r) => Math.max(w, r.cells.reduce((s, c) => s + Math.max(1, c.span), 0)), 0);
+        const { cols, rows } = tableGrid(b.rows);
         if (cols) {
           tableN++;
           out += `<table:table table:name="Table${tableN}" table:style-name="${b.pageBreak && !inTable ? "TblBreak" : "Tbl"}"><table:table-column table:style-name="TblCol" table:number-columns-repeated="${cols}"/>`;
-          for (const r of b.rows) {
+          for (const slots of rows) {
             out += "<table:table-row>";
-            let used = 0;
-            for (const c of r.cells) {
-              const span = Math.max(1, Math.min(c.span, cols - used));
-              if (span <= 0) break;
-              const inner = blocksXml(c.blocks, true);
-              out += `<table:table-cell table:style-name="TblCell" office:value-type="string"${span > 1 ? ` table:number-columns-spanned="${span}"` : ""}>${inner || '<text:p text:style-name="Table_20_Contents"/>'}</table:table-cell>`;
+            for (const { cell, below, span } of slots) {
+              if (below) {
+                out += "<table:covered-table-cell/>".repeat(span);
+                continue;
+              }
+              const inner = cell ? blocksXml(cell.blocks, true) : "";
+              const down = cell?.down ?? 1;
+              out += `<table:table-cell table:style-name="TblCell" office:value-type="string"${span > 1 || down > 1 ? ` table:number-columns-spanned="${span}" table:number-rows-spanned="${down}"` : ""}>${inner || '<text:p text:style-name="Table_20_Contents"/>'}</table:table-cell>`;
               out += "<table:covered-table-cell/>".repeat(span - 1);
-              used += span;
             }
-            for (; used < cols; used++) out += '<table:table-cell table:style-name="TblCell" office:value-type="string"><text:p text:style-name="Table_20_Contents"/></table:table-cell>';
             out += "</table:table-row>";
           }
           out += "</table:table>";

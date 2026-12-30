@@ -8,10 +8,11 @@
  * so are footnotes and endnotes (notes.ts), and the text of text boxes follows the
  * paragraph they belong to. Comments and other destinations are skipped. Own code.
  */
+import { tableRows, type FileCell } from "./table-grid";
 import { imageInfo } from "./docx-writer";
 import { pictureSize } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
-import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
+import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run } from "./docx";
 import { tidyPage, twips } from "./page-setup";
 import { tidyFont } from "./text-font";
 import { noteRun } from "./notes";
@@ -111,11 +112,14 @@ export function readRtf(data: Uint8Array): DocxDocument {
   let skippedImages = 0;
 
   let blocks: Block[] = [];
-  let table: Table | null = null;
-  let row: Table["rows"][number]["cells"] = [];
+  let table: { type: "table"; rows: FileCell[][] } | null = null;
+  let row: FileCell[] = [];
   let cell: Block[] = [];
-  let cellDefs: ("first" | "cont" | null)[] = [];
-  let pendingMerge: "first" | "cont" | null = null;
+  // The row's cells as \cellx and the words before it give them: whether each joins the one before it (\clmrg) or above it
+  // (\clvmrg), and its right side.
+  let cellDefs: { join: boolean; below: boolean; right: number | null }[] = [];
+  let pendingMerge = { join: false, below: false };
+  let rowLeft = 0;
   let runs: Run[] = [];
 
   let st: State = { dest: "text", b: false, i: false, ul: false, strike: false, sup: false, sub: false, font: 0, uc: 1, style: 0, outline: -1, intbl: false, ls: 0, ilvl: 0 };
@@ -315,8 +319,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
   };
   const closeTable = () => {
     if (table) {
-      if (row.length) table.rows.push({ cells: row });
-      if (table.rows.length) place(table);
+      if (row.length) table.rows.push(row);
+      const rows = tableRows(table.rows);
+      if (rows.length) place({ type: "table", rows });
     }
     table = null;
     row = [];
@@ -341,16 +346,23 @@ export function readRtf(data: Uint8Array): DocxDocument {
     cell.push(...boxed);
     boxed = [];
     table ??= { type: "table", rows: [] };
-    const def = cellDefs[row.length + row.reduce((s, c) => s + c.span - 1, 0)];
-    if (def === "cont" && row.length) row[row.length - 1]!.span++;
-    else row.push({ blocks: cell, span: 1 });
+    const n = row.reduce((s, c) => s + c.span, 0);
+    const def = cellDefs[n];
+    const last = row[row.length - 1];
+    if (def?.join && last) {
+      last.span++;
+      if (last.sides && def.right !== null) last.sides = [last.sides[0], def.right];
+    } else {
+      const left = n ? cellDefs[n - 1]?.right : rowLeft;
+      row.push({ blocks: cell, span: 1, below: def?.below, ...(def && def.right !== null && typeof left === "number" ? { sides: [left, def.right] as [number, number] } : {}) });
+    }
     cell = [];
   };
   const endRow = () => {
     flushBytes();
     if (boxed.length || runs.some((r) => r.text || r.image || r.note)) endCell();
     table ??= { type: "table", rows: [] };
-    if (row.length) table.rows.push({ cells: row });
+    if (row.length) table.rows.push(row);
     row = [];
   };
 
@@ -373,14 +385,14 @@ export function readRtf(data: Uint8Array): DocxDocument {
   /** A text box in a shape: its text is read as a small document of its own. */
   const openBox = () => {
     flushBytes();
-    const saved = { blocks, table, row, cell, cellDefs, pendingMerge, runs, boxed, breakPending, sectionBreak };
+    const saved = { blocks, table, row, cell, cellDefs, pendingMerge, rowLeft, runs, boxed, breakPending, sectionBreak };
     around.push({
       depth: stack.length,
       resume: () => {
         if (boxed.length || runs.some((r) => r.text.trim() || r.image || r.note)) endPar();
         closeTable();
         const read = blocks;
-        ({ blocks, table, row, cell, cellDefs, pendingMerge, runs, boxed, breakPending, sectionBreak } = saved);
+        ({ blocks, table, row, cell, cellDefs, pendingMerge, rowLeft, runs, boxed, breakPending, sectionBreak } = saved);
         for (const b of read) {
           delete b.pageBreak;
           boxed.push(b);
@@ -392,7 +404,8 @@ export function readRtf(data: Uint8Array): DocxDocument {
     row = [];
     cell = [];
     cellDefs = [];
-    pendingMerge = null;
+    pendingMerge = { join: false, below: false };
+    rowLeft = 0;
     runs = [];
     boxed = [];
     breakPending = sectionBreak = false;
@@ -521,17 +534,24 @@ export function readRtf(data: Uint8Array): DocxDocument {
     switch (word) {
       case "trowd":
         cellDefs = [];
-        pendingMerge = null;
+        pendingMerge = { join: false, below: false };
+        rowLeft = 0;
         return;
       case "clmgf":
-        pendingMerge = "first";
+        pendingMerge.join = false;
         return;
       case "clmrg":
-        pendingMerge = "cont";
+        pendingMerge.join = true;
+        return;
+      case "clvmrg":
+        pendingMerge.below = true;
+        return;
+      case "trleft":
+        rowLeft = param ?? 0;
         return;
       case "cellx":
-        cellDefs.push(pendingMerge);
-        pendingMerge = null;
+        cellDefs.push({ ...pendingMerge, right: param });
+        pendingMerge = { join: false, below: false };
         return;
       default:
     }

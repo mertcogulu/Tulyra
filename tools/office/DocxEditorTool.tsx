@@ -5,6 +5,7 @@
  * tables and pictures; opens DOCX, ODT, RTF, DOC, Markdown, HTML and text, and saves DOCX, ODT,
  * HTML or text. What the page shows is exactly what the saved file holds.
  */
+import { changeTable, type TableChange } from "./table-edit";
 import {
   AlignCenter,
   AlignJustify,
@@ -616,7 +617,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     setPanel(null);
   };
   /** Changes the table around the caret: a row or column added after the caret's, or the caret's removed. */
-  const editTable = (change: "addRow" | "addCol" | "delRow" | "delCol") => {
+  const editTable = (change: TableChange) => {
     const sel = document.getSelection();
     let n: Node | null = sel?.anchorNode ?? null;
     let cell: HTMLTableCellElement | null = null;
@@ -627,18 +628,8 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     }
     if (!(n instanceof HTMLTableElement) || !cell) return;
     const table = n;
-    const rowIndex = (cell.parentElement as HTMLTableRowElement).rowIndex;
-    const colIndex = cell.cellIndex;
     const copy = table.cloneNode(true) as HTMLTableElement;
-    const rows = [...copy.rows];
-    if (change === "addRow") {
-      const width = Math.max(...rows.map((r) => r.cells.length));
-      const tr = document.createElement("tr");
-      tr.innerHTML = "<td><br></td>".repeat(width);
-      rows[rowIndex]!.after(tr);
-    } else if (change === "addCol") for (const r of rows) (r.cells[Math.min(colIndex, r.cells.length - 1)] ?? r).insertAdjacentHTML(r.cells.length ? "afterend" : "beforeend", "<td><br></td>");
-    else if (change === "delRow") rows[rowIndex]!.remove();
-    else for (const r of rows) r.cells[colIndex]?.remove();
+    changeTable(copy, copy.rows[(cell.parentElement as HTMLTableRowElement).rowIndex]!.cells[cell.cellIndex]!, change);
     const empty = !copy.rows.length || [...copy.rows].every((r) => !r.cells.length);
     const range = document.createRange();
     range.selectNode(table);

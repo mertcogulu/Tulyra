@@ -27,6 +27,32 @@ const runs = (p: Paragraph) => p.runs.map((r) => Object.fromEntries(Object.entri
 const paragraphs = (blocks: (Paragraph | Table)[]) => blocks.filter((b): b is Paragraph => b.type === "p" && b.runs.length > 0);
 
 test.describe("Document editor", () => {
+  test("keeps merged cells whole when rows and columns change, and saves them", async ({ page }) => {
+    await page.goto("/en/tools/docx-visual-editor/");
+    const editor = page.getByTestId("doc-editor");
+    const cell = (text: string, span = 1, down = 1) => ({ blocks: [{ type: "p" as const, heading: 0, runs: [{ text }] }], span, ...(down > 1 ? { down } : {}) });
+    const file = writeDocx([{ type: "table", rows: [{ cells: [cell("A", 1, 2), cell("B", 2)] }, { cells: [cell("C"), cell("D")] }] }], new Map(), { font: "Arial", size: 11 });
+    const open = () => page.getByTestId("file-input").setInputFiles({ name: "merged.docx", mimeType: DOCX_MIME, buffer: Buffer.from(file) });
+    const shape = () => editor.locator("table").evaluate((t: HTMLTableElement) => [...t.rows].map((r) => [...r.cells].map((c) => `${c.innerText.trim() || "-"}${c.colSpan > 1 ? `>${c.colSpan}` : ""}${c.rowSpan > 1 ? `v${c.rowSpan}` : ""}`).join(" ")));
+    const change = async (text: string, button: string) => {
+      await editor.locator("td", { hasText: text }).click();
+      await page.getByTestId(`doc-${button}`).click();
+    };
+    await open();
+    await expect.poll(shape).toEqual(["Av2 B>2", "C D"]);
+    await change("B", "addRow");
+    await expect.poll(shape).toEqual(["Av3 B>2", "- -", "C D"]);
+    await change("C", "addCol");
+    await expect.poll(shape).toEqual(["Av3 B>3", "- - -", "C - D"]);
+    await change("B", "delRow");
+    await expect.poll(shape).toEqual(["Av2 - - -", "C - D"]);
+    await change("D", "delCol");
+    await expect.poll(shape).toEqual(["Av2 - -", "C -"]);
+    const saved = readDocx(new Uint8Array(readFileSync((await downloadResult(page, "merged.docx")).path)));
+    const table = saved.blocks.find((b): b is Table => b.type === "table")!;
+    expect(table.rows.map((r) => r.cells.map((c) => c.down ?? 1))).toEqual([[2, 1, 1], [1, 1]]);
+  });
+
   test("shows the text of text boxes after their paragraph", async ({ page }) => {
     await page.goto("/en/tools/docx-visual-editor/");
     const rtf = String.raw`{\rtf1\ansi\pard Before{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 202}}{\shptxt\pard\qc In {\b the box}\par}}{\shprslt{\*\do\dptxbx{\dptxbxtext\pard In the box\par}}}} it\par After\par}`;

@@ -4,6 +4,7 @@
  * code and images given as data: URIs. Nothing is fetched: images from other
  * addresses are counted and left out. Own code on the forgiving XHTML parser.
  */
+import { tidyRows, tidySpan } from "./table-grid";
 import { CHART_SIZE, chartOfText } from "./chart-own";
 import { imageInfo } from "./docx-writer";
 import { sizeOfAttrs } from "./picture-size";
@@ -236,10 +237,13 @@ export function htmlToDocxModel(html: string): HtmlConversion {
               const inner = convert(td);
               cellDepth--;
               if (td.name === "th") for (const b of inner) if (b.type === "p") b.runs.forEach((r) => (r.bold = true));
-              cells.push({ blocks: inner, span: Math.max(1, Math.min(63, Number(td.attrs.colspan) || 1)) });
+              // 0 stands for all the rows left; the rest is cut at the last row.
+              const down = td.attrs.rowspan?.trim() === "0" ? rows.length : Math.min(rows.length, Math.floor(Number(td.attrs.rowspan)) || 1);
+              cells.push({ blocks: inner, span: tidySpan(td.attrs.colspan), ...(down > 1 ? { down } : {}) });
             }
-            if (cells.length) table.rows.push({ cells });
+            table.rows.push({ cells });
           }
+          table.rows = tidyRows(table.rows);
           if (table.rows.length) place(table);
           return;
         }

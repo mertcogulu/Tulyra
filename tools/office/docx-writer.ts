@@ -6,6 +6,7 @@
  * numbered list restarting at 1), tables with column spans and inline PNG,
  * JPEG and GIF images. Own code; fflate builds the ZIP package.
  */
+import { tableGrid } from "./table-grid";
 import { CHART_SIZE } from "./chart-own";
 import { chartGraphic, chartParts, chartTypes } from "./chart-parts";
 import { savedSize } from "./picture-size";
@@ -200,19 +201,18 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
       if (b.pageBreak && !inCell) out += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       if (b.type === "p") out += paragraphXml(b);
       else {
-        const cols = b.rows.reduce((w, r) => Math.max(w, r.cells.reduce((s, c) => s + Math.max(1, c.span), 0)), 0);
+        // Short rows are filled up, so that every row has the table's columns.
+        const { cols, rows: slots } = tableGrid(b.rows);
         if (!cols) return;
         const grid = `<w:tblGrid>${`<w:gridCol w:w="${Math.floor(tableTwips / cols)}"/>`.repeat(cols)}</w:tblGrid>`;
         const border = (side: string) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="A6A6A6"/>`;
-        const rows = b.rows
-          .map((r) => {
-            const used = r.cells.reduce((s, c) => s + Math.max(1, c.span), 0);
-            const cells = r.cells.map((c) => {
-              const content = blocksXml(c.blocks, true);
-              return `<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/>${c.span > 1 ? `<w:gridSpan w:val="${c.span}"/>` : ""}</w:tcPr>${content.endsWith("</w:p>") ? content : `${content}<w:p/>`}</w:tc>`;
+        const rows = slots
+          .map((row) => {
+            const cells = row.map(({ cell, below, span }) => {
+              const content = cell && !below ? blocksXml(cell.blocks, true) : "";
+              const merge = below ? "<w:vMerge/>" : (cell?.down ?? 1) > 1 ? '<w:vMerge w:val="restart"/>' : "";
+              return `<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}${merge}</w:tcPr>${content.endsWith("</w:p>") ? content : `${content}<w:p/>`}</w:tc>`;
             });
-            // Pad short rows so every row fills the grid.
-            for (let k = used; k < cols; k++) cells.push('<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p/></w:tc>');
             return `<w:tr>${cells.join("")}</w:tr>`;
           })
           .join("");
