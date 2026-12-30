@@ -398,7 +398,8 @@ function frame(pcm: PcmAudio, start: number, frameNumber: number, maxLpc: number
     [assignment, subs] = options[0]!;
   } else subs = chans.map((c) => subframe(c, bits, maxLpc));
 
-  const rateCode = RATE_CODES[sampleRate] ?? (sampleRate % 1000 === 0 && sampleRate <= 255000 ? 12 : sampleRate <= 65535 ? 13 : 14);
+  // 0 sends readers to the header of the file, for rates a frame has no way to tell.
+  const rateCode = RATE_CODES[sampleRate] ?? (sampleRate % 1000 === 0 && sampleRate <= 255000 ? 12 : sampleRate <= 65535 ? 13 : sampleRate % 10 === 0 ? 14 : 0);
   const head = new BitWriter();
   head.put(0xfff8, 16);
   head.put(n === FLAC_BLOCK ? 12 : 7, 4);

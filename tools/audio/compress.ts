@@ -7,7 +7,10 @@ import { writeMp4, type Track } from "@/tools/video/remux/tracks";
 import { aacPriming } from "@/tools/video/transcode/priming";
 import { Resampler } from "@/tools/video/transcode/resample";
 import type { Audio } from "./audio";
+import { mixDown } from "./mix";
 import { writeOggOpus } from "./ogg-opus";
+
+export { mixDown };
 
 export type SoundCodec = "opus" | "aac";
 
@@ -39,29 +42,6 @@ export async function supports(codec: SoundCodec, channels: number, rate = 48000
   } catch {
     return false;
   }
-}
-
-/** Mixes to `channels`: the average for mono; 5.1 folded down with the usual -3 dB for stereo. */
-export function mixDown(planes: Float32Array[], channels: 1 | 2): Float32Array[] {
-  const n = planes[0]?.length ?? 0;
-  if (planes.length === channels) return planes;
-  if (channels === 2 && planes.length === 1) return [planes[0], planes[0]];
-  if (channels === 1) {
-    const out = new Float32Array(n);
-    for (const p of planes) for (let i = 0; i < n; i++) out[i] += p[i] / planes.length;
-    return [out];
-  }
-  if (planes.length < 6) return planes.slice(0, 2);
-  const w = 0.7071;
-  const norm = 1 / (1 + 2 * w);
-  const [L, R, Cn, , Ls, Rs] = planes;
-  const l = new Float32Array(n);
-  const r = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    l[i] = (L[i] + w * Cn[i] + w * Ls[i]) * norm;
-    r[i] = (R[i] + w * Cn[i] + w * Rs[i]) * norm;
-  }
-  return [l, r];
 }
 
 const bytesOf = (b: AllowSharedBufferSource) => (ArrayBuffer.isView(b) ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : new Uint8Array(b)).slice();

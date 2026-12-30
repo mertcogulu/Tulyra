@@ -32,14 +32,16 @@ export function encodeWav(audio: Audio, format: WavFormat = "pcm16"): Uint8Array
   const dataBytes = n * blockAlign;
   const float = format === "float32";
   const header = float ? 58 : 44;
-  if (header + dataBytes > 0xffffffff) throw new RangeError("WAV over 4 GB");
-  const out = new Uint8Array(header + dataBytes);
+  // Chunks start at even places: an odd one is followed by a byte its own size leaves out.
+  const pad = dataBytes % 2;
+  if (header + dataBytes + pad > 0xffffffff) throw new RangeError("WAV over 4 GB");
+  const out = new Uint8Array(header + dataBytes + pad);
   const v = new DataView(out.buffer);
   const tag = (i: number, s: string) => {
     for (let k = 0; k < 4; k++) out[i + k] = s.charCodeAt(k);
   };
   tag(0, "RIFF");
-  v.setUint32(4, header - 8 + dataBytes, true);
+  v.setUint32(4, header - 8 + dataBytes + pad, true);
   tag(8, "WAVE");
   tag(12, "fmt ");
   v.setUint32(16, float ? 18 : 16, true);
@@ -376,8 +378,8 @@ export function removeSilence(audio: Audio, spans: [number, number][], keep: num
 /* ---------- Merge (T162) ---------- */
 
 /**
- * Join clips end to end (all at one sample rate). Mono clips are copied to
- * every channel when others have more; `gap` seconds of silence go between
+ * Join clips end to end (all at one sample rate). When others have more
+ * channels, mono clips play left and right, and the channels a clip lacks stay silent; `gap` seconds of silence go between
  * clips, or a `crossfade` of that many seconds overlaps them (equal-power).
  */
 export function concat(clips: Audio[], gap = 0, crossfade = 0): Audio {
@@ -392,7 +394,8 @@ export function concat(clips: Audio[], gap = 0, crossfade = 0): Audio {
   clips.forEach((clip, k) => {
     const n = lens[k]!;
     for (let c = 0; c < ch; c++) {
-      const src = clip.channels[Math.min(c, clip.channels.length - 1)]!;
+      const src = clip.channels.length === 1 && c < 2 ? clip.channels[0] : clip.channels[c];
+      if (!src) continue;
       const dst = out[c]!;
       for (let i = 0; i < n; i++) {
         let s = src[i]!;

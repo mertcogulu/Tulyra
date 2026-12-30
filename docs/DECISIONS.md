@@ -4788,3 +4788,12 @@ more than 100 million pixels and a TIFF with more than 1,000 channels are refuse
   10 billion pixels in all, pictures to 300 million; TIFF tiles to the size of everything that would be unpacked.
 - **TIFF:** Deflate strips are unpacked only as far as the page needs, sizes that are no whole numbers make a damaged file, and the predictor tag is
   ignored where it has no meaning (it changed the colours of uncompressed pages).
+
+## D-296 — Sound: channels keep their place (2026-12-30)
+- **Folding to stereo:** one function for the audio and video tools. Only 5.1 was folded; sound with 3, 4, 5, 7 or 8 channels lost its centre, side or back
+  channels, and 5.1 became mono from two channels only. The bass channel is left out of stereo, as is usual.
+- **Joining clips:** a stereo clip next to a 5.1 one had its right channel copied to centre, bass and back; missing channels are silent now.
+- **WAV:** an odd number of data bytes (24-bit mono) is followed by the padding byte the format asks for.
+- **FLAC:** a sampling rate that a frame can't hold (88,201 Hz) is left to the file's header instead of being cut. FLAC files of 16 and 24 bits, eight usual
+  rates and 1, 2 and 6 channels were decoded with macOS's own decoder: every sample is the same. It doesn't read 8-bit FLAC or odd rates like 88,201 Hz.
+- **Recipe scaler:** 0.1 kg became "⅛ kg", a quarter too much, and 0.02 became 0. A fraction is used only within 6% of the amount.

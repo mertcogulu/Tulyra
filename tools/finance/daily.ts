@@ -154,15 +154,17 @@ const NICE: [number, string][] = [
   [0.75, "¾"],
 ];
 
-/** A kitchen-friendly amount: common fractions when close (1¼, ⅓), otherwise up to 2 decimals. */
+/** A kitchen-friendly amount: common fractions when close (1¼, ⅓), otherwise up to 2 decimals (more for tiny amounts). Close means within 6%, too. */
 export function niceAmount(x: number, decimalSep = "."): string {
   if (!(x > 0)) return "0";
   const whole = Math.floor(x + 1e-9);
   const frac = x - whole;
-  if (frac < 0.03) return String(whole);
-  for (const [v, sym] of NICE) if (Math.abs(frac - v) < 0.03) return whole ? `${whole}${sym}` : sym;
+  const near = Math.min(0.03, x * 0.06);
+  if (whole && frac < 0.03) return String(whole);
+  for (const [v, sym] of NICE) if (Math.abs(frac - v) < near) return whole ? `${whole}${sym}` : sym;
   if (frac > 0.97) return String(whole + 1);
-  return String(Number(x.toFixed(x < 10 ? 2 : 1))).replace(".", decimalSep);
+  if (x < 1e-6) return "0";
+  return String(Number(x < 0.1 ? x.toPrecision(2) : x.toFixed(x < 10 ? 2 : 1))).replace(".", decimalSep);
 }
 
 /** Scale each line of a recipe from `from` servings to `to` servings. */

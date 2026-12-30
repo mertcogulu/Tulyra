@@ -318,3 +318,17 @@ describe("signal processing", () => {
     expect(semitoneRatio(-12)).toBe(0.5);
   });
 });
+
+describe("odd sizes and mixed channel counts", () => {
+  it("a WAV with an odd number of bytes gets its padding byte", () => {
+    const w = encodeWav({ sampleRate: 8000, channels: [Float32Array.of(0.5, 0, 0.25)] }, "pcm24");
+    const v = new DataView(w.buffer);
+    expect([w.length, v.getUint32(4, true), v.getUint32(40, true)]).toEqual([54, 46, 9]);
+  });
+
+  it("joining keeps every channel in its place", () => {
+    const clip = (n: number): Audio => ({ sampleRate: 10, channels: Array.from({ length: n }, (_, c) => Float32Array.of((c + 1) / 8)) });
+    const out = concat([clip(6), clip(2), clip(1)]);
+    expect(out.channels.map((c) => Array.from(c))).toEqual([[0.125, 0.125, 0.125], [0.25, 0.25, 0.125], [0.375, 0, 0], [0.5, 0, 0], [0.625, 0, 0], [0.75, 0, 0]]);
+  });
+});

@@ -4,6 +4,7 @@
  * written with the remuxer's MP4 and Matroska writers. Sound is copied when the target can hold
  * it, else decoded and encoded again (AAC or Opus). Nothing leaves the browser.
  */
+import { mixDown } from "@/tools/audio/mix";
 import { blobReader, detectVideoContainer, type ReadAt } from "../container";
 import { isSoftCodec, makeAudioDecoder, makeVideoDecoder } from "../avi/soft-decode";
 import * as C from "../remux/codecs";
@@ -392,31 +393,6 @@ export interface AudioPart {
   endUs: number;
 }
 
-/** Mixes planes to `outCh` channels: 5.1 (L R C LFE Ls Rs) with the usual -3 dB, mono doubled. */
-function mixTo(planes: Float32Array[], outCh: number): Float32Array[] {
-  const inCh = planes.length;
-  if (inCh === outCh) return planes;
-  if (outCh === 2 && inCh === 1) return [planes[0], planes[0]];
-  if (outCh === 1) {
-    const m = planes[0].length;
-    const out = new Float32Array(m);
-    for (let i = 0; i < m; i++) out[i] = (planes[0][i] + planes[1][i]) / 2;
-    return [out];
-  }
-  if (inCh < 6) return planes.slice(0, 2);
-  const m = planes[0].length;
-  const l = new Float32Array(m);
-  const r = new Float32Array(m);
-  const w = 0.7071;
-  const norm = 1 / (1 + 2 * w);
-  const [L, R, C, , Ls, Rs] = planes;
-  for (let i = 0; i < m; i++) {
-    l[i] = (L[i] + w * C[i] + w * Ls[i]) * norm;
-    r[i] = (R[i] + w * C[i] + w * Rs[i]) * norm;
-  }
-  return [l, r];
-}
-
 function planesOf(a: AudioData, from: number, to: number): Float32Array[] {
   const planes: Float32Array[] = [];
   for (let ch = 0; ch < a.numberOfChannels; ch++) {
@@ -590,7 +566,7 @@ export async function encodeAudio(parts: AudioPart[], want: "aac" | "opus", spee
       if (!encoder) await open(rate, outCh);
       const cfg = config!;
       if (merging) {
-        const planes = mixTo(planesOf(a, from, to), outCh);
+        const planes = mixDown(planesOf(a, from, to), outCh);
         const startUs = part.offsetUs + a.timestamp + Math.round((from * 1e6) / rate);
         a.close();
         if (item.k !== current) {
@@ -607,7 +583,7 @@ export async function encodeAudio(parts: AudioPart[], want: "aac" | "opus", spee
       }
       let input = a;
       if (from > 0 || to < n || inCh !== outCh) {
-        const planes = mixTo(planesOf(a, from, to), outCh);
+        const planes = mixDown(planesOf(a, from, to), outCh);
         input = new AudioData({ format: "f32-planar", sampleRate: rate, numberOfFrames: to - from, numberOfChannels: outCh, timestamp: a.timestamp + Math.round((from * 1e6) / rate), data: planarData(planes) });
         a.close();
       }

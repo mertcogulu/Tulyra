@@ -91,5 +91,13 @@ describe("Ogg Opus writer", () => {
     const [l, r] = mixDown(six, 2);
     expect(l[0]).toBeCloseTo(0.7071 / (1 + 2 * 0.7071), 4);
     expect(r[0]).toBeCloseTo(l[0], 6);
+    // No channel but the bass one is lost, and full scale everywhere stays full scale.
+    for (let n = 3; n <= 8; n++) {
+      for (let ch = 0; ch < n; ch++) {
+        const [a, b] = mixDown(Array.from({ length: n }, (_, k) => Float32Array.of(k === ch ? 1 : 0)), 2);
+        expect(a[0] + b[0] > 0).toBe(!(ch === 3 && n > 5));
+      }
+      expect(mixDown(Array.from({ length: n }, () => Float32Array.of(1)), 2)[0][0]).toBeCloseTo(1, 5);
+    }
   });
 });
