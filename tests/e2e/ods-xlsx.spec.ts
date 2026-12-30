@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { readOds } from "../../tools/office/ods";
+import { readXlsx, writeXlsx } from "../../tools/office/xlsx";
 import { assertNoFileUpload, downloadResult, recordRequests } from "./helpers";
 
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
@@ -62,7 +64,7 @@ test.describe("XLSX and ODS conversion", () => {
     expect(Object.keys(files)[0]).toBe("mimetype");
     let content = strFromU8(files["content.xml"]!);
     expect(content).toContain('table:name="Q1"');
-    expect(content).toContain('<table:table-cell table:style-name="ceH" office:value-type="string"><text:p>Day</text:p></table:table-cell>');
+    expect(readOds(new Uint8Array(await readFile(saved.path)), { styles: true }).sheets[0]!.styles![0]).toEqual([{ bold: true }, { bold: true }]);
     expect(content).toContain('office:value-type="date" office:date-value="2025-01-01"');
     expect(content).toContain('office:value-type="float" office:value="99.95"');
     await page.getByTestId("ss-types").uncheck();
@@ -71,6 +73,37 @@ test.describe("XLSX and ODS conversion", () => {
     content = strFromU8(files["content.xml"]!);
     expect(content).toContain('office:value-type="string"><text:p>99.95</text:p>');
     expect(content).not.toContain('office:value-type="float"');
+  });
+
+  test("keeps formulas and formatting both ways, unless told not to", async ({ page }) => {
+    const all = { formulas: true, styles: true, merges: true, freeze: true, widths: true };
+    const source = writeXlsx(
+      [{ name: "Sum", rows: [["2", "3", "5"], ["Total", "", ""]], styles: [[undefined, undefined, { bold: true, fill: "FFFF00" }]], merges: [{ top: 1, left: 0, bottom: 1, right: 2 }], freeze: { rows: 1, cols: 0 } }],
+      { numbers: true, header: false, cell: (_, r, c) => (r === 0 && c === 2 ? { formula: "SUM(A1:B1)", value: 5 } : null) },
+    );
+    await page.goto("/en/tools/xlsx-to-ods/");
+    await page.getByTestId("file-input").setInputFiles({ name: "sum.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(source) });
+    await expect(page.getByTestId("ss-notes")).toHaveText("Formulas kept, with the results saved in the file: 1.");
+    const ods = await downloadResult(page, "sum.ods");
+    const bytes = await readFile(ods.path);
+    const made = readOds(new Uint8Array(bytes), all).sheets[0]!;
+    expect(made.formulas![0]![2]).toContain("SUM(A1:B1)");
+    expect(made.styles![0]![2]).toEqual({ bold: true, fill: "FFFF00" });
+    expect([made.merges, made.freeze]).toEqual([[{ top: 1, left: 0, bottom: 1, right: 2 }], { rows: 1, cols: 0 }]);
+
+    await page.goto("/en/tools/ods-to-xlsx/");
+    await page.getByTestId("file-input").setInputFiles({ name: "sum.ods", mimeType: "application/vnd.oasis.opendocument.spreadsheet", buffer: bytes });
+    const back = readXlsx(new Uint8Array(await readFile((await downloadResult(page, "sum.xlsx")).path)), all).sheets[0]!;
+    expect(back.formulas![0]![2]).toContain("SUM(A1:B1)");
+    expect(back.rows[0]).toEqual(["2", "3", "5"]);
+    expect(back.styles![0]![2]).toEqual({ bold: true, fill: "FFFF00" });
+
+    await page.getByTestId("ss-formulas").uncheck();
+    await page.getByTestId("ss-formatting").uncheck();
+    await expect(page.getByTestId("ss-notes")).toHaveText("Formula cells written as their last calculated values: 1.");
+    const plain = readXlsx(new Uint8Array(await readFile((await downloadResult(page, "sum.xlsx")).path)), all).sheets[0]!;
+    expect(plain.rows[0]).toEqual(["2", "3", "5"]);
+    expect([plain.formulas?.flat().filter(Boolean) ?? [], plain.styles, plain.merges]).toEqual([[], undefined, undefined]);
   });
 
   test("explains files it can't read", async ({ page }) => {

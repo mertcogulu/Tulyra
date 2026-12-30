@@ -3862,3 +3862,14 @@ The spreadsheet editor's XLS files (Excel 97–2003) keep the formatting that D-
 - **Not written:** formulas (their results are) and notes. Both need records that Excel is strict about, and there is no
   Excel here to try files in. The converters to XLS write values as before.
 - Checked by reading written files back; not opened in Excel or LibreOffice.
+
+## D-203 — Converters keep formulas and formatting (2026-12-29)
+XLSX to ODS, ODS to XLSX and XLS to XLSX used to carry over values only. They now use what the spreadsheet editor reads
+and writes (D-198 to D-202): formulas, and formatting. XLSX to XLS keeps the formatting.
+
+- **Nothing is calculated again:** a formula is written with the result saved in the file (`tools/office/sheet/convert.ts`).
+- **Formulas written as their results,** and counted on the page: ones this site can't read, with names it can't replace
+  by cells, with functions only the other format's programs have, and all of them in XLS files or without typed values.
+- Sheet names Excel doesn't take are changed as before, and formulas follow the new name.
+- Both are on by default and can be turned off. The bold first row is now added to the cells' own formatting.
+- Checked by reading converted files back; not opened in Excel or LibreOffice.
