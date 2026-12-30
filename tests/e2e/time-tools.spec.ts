@@ -66,10 +66,13 @@ test.describe("Time tools", () => {
   });
 
   test("countdown to a date shows days left", async ({ page }) => {
-    await page.clock.install({ time: new Date("2026-06-01T09:00:00Z") });
+    await page.clock.install({ time: new Date("2026-06-01T08:00:00Z") });
     await page.goto("/tr/tools/countdown-timer/");
     await page.getByTestId("cd-mode-date").check();
     await page.getByTestId("cd-date").fill("2026-06-04T13:30");
+    await expect(page.getByTestId("cd-days")).toHaveText("+ 3 gün");
+    // Stopped at nine once it counts, so that the time left doesn't depend on how long the steps take.
+    await page.clock.pauseAt(new Date("2026-06-01T09:00:00Z"));
     await expect(page.getByTestId("cd-days")).toHaveText("+ 3 gün");
     await expect(page.getByTestId("cd-display")).toHaveText("1:30:00");
     await page.getByTestId("cd-date").fill("2026-05-01T10:00");

@@ -50,6 +50,8 @@ test.describe("Dedicated QR generators", () => {
   });
 
   test("E-mail, SMS and phone codes", async ({ page }) => {
+    // Three pages, each with a code to draw and read back.
+    test.slow();
     await page.goto("/en/tools/email-qr-generator/");
     await page.getByLabel("To", { exact: true }).fill("hello@example.com");
     await page.getByLabel("Subject (optional)").fill("Order 42");
