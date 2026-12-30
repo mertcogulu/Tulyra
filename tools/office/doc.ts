@@ -9,6 +9,9 @@
 import { tableRows, type FileCell } from "./table-grid";
 import { imageInfo } from "./docx-writer";
 import { pictureSize } from "./picture-size";
+import { ownColor, ownHighlight, WORD_PALETTE } from "./text-color";
+import { tidyFont } from "./text-font";
+import { halfPoints, liftBody, liftBodySize } from "./text-size";
 import { ToolError } from "@/lib/validation/errors";
 import { readCfb } from "./cfb";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
@@ -99,14 +102,26 @@ interface CharProps {
   sup: boolean;
   sub: boolean;
   vanish: boolean;
+  /** Size in half points, font number, and colours ("" for the automatic one or none); unset where nothing gives them. */
+  hps?: number;
+  ftc?: number;
+  color?: string;
+  highlight?: string;
+  shade?: string;
 }
+const FLAGS = ["bold", "italic", "underline", "strike", "sup", "sub", "vanish"] as const;
 const PLAIN: CharProps = { bold: false, italic: false, underline: false, strike: false, sup: false, sub: false, vanish: false };
 /** A toggle: off, on, as the style, or the opposite of the style. */
 const toggle = (op: number, base: boolean) => (op === 0 ? false : op === 1 ? true : op === 0x81 ? !base : base);
 
+/** A COLORREF (red, green, blue, automatic) as hex; "" for the automatic colour. */
+const colorRef = (g: Uint8Array, at: number) => (g[at + 3] === 0xff ? "" : [...g.subarray(at, at + 3)].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase());
+/** The colour behind text with a shading pattern: its fill, or its front colour when the pattern is solid. */
+const shading = (front: string, back: string, pattern: number) => (pattern === 1 ? front || "000000" : pattern === 0xffff ? "" : back);
+
 /** Applies character modifiers to `p`, resolving toggles against `base` (the style's values). */
 function applyChar(p: CharProps, g: Uint8Array, base: CharProps) {
-  eachSprm(g, (sprm, at) => {
+  eachSprm(g, (sprm, at, len) => {
     const op = g[at];
     if (sprm === 0x0835) p.bold = toggle(op, base.bold);
     else if (sprm === 0x0836) p.italic = toggle(op, base.italic);
@@ -117,7 +132,15 @@ function applyChar(p: CharProps, g: Uint8Array, base: CharProps) {
     else if (sprm === 0x2a48) {
       p.sup = op === 1;
       p.sub = op === 2;
-    }
+    } else if (sprm === 0x4a43) p.hps = u16(g, at);
+    else if (sprm === 0x4a4f) p.ftc = u16(g, at);
+    else if (sprm === 0x2a42) p.color = WORD_PALETTE[op - 1] ?? "";
+    else if (sprm === 0x6870) p.color = colorRef(g, at);
+    else if (sprm === 0x2a0c) p.highlight = WORD_PALETTE[op - 1] ?? "";
+    else if (sprm === 0x4866) {
+      const shd = u16(g, at);
+      p.shade = shading(WORD_PALETTE[(shd & 31) - 1] ?? "", WORD_PALETTE[((shd >> 5) & 31) - 1] ?? "", shd >> 10);
+    } else if (sprm === 0xca71 && len >= 11) p.shade = shading(colorRef(g, at + 1), colorRef(g, at + 5), u16(g, at + 9));
   });
 }
 
@@ -238,6 +261,22 @@ function readStyles(t: Uint8Array, fc: number, lcb: number): Style[] {
     p += cb;
   }
   return styles;
+}
+
+/** The document's font names by number (SttbfFfn): each entry a length, 39 bytes about the font, and its name. */
+function readFonts(t: Uint8Array, fc: number, lcb: number): string[] {
+  const names: string[] = [];
+  const end = fc + lcb;
+  if (lcb < 4 || end > t.length) return names;
+  let p = fc + 4;
+  for (let k = u16(t, fc); k > 0 && p < end; k--) {
+    const next = Math.min(end, p + 1 + t[p]!);
+    let name = "";
+    for (let q = p + 40; q + 2 <= next && u16(t, q); q += 2) name += String.fromCharCode(u16(t, q));
+    names.push(name);
+    p = next;
+  }
+  return names;
 }
 
 /* ---------- lists ---------- */
@@ -554,6 +593,10 @@ export function readDoc(data: Uint8Array): DocDocument {
 
   // Styles, resolved along their base styles.
   const styles = readStyles(table, ...pair(1));
+  // Fonts by number; the one for text that names none is in the style sheet's header, and its size is 10 points.
+  const fonts = readFonts(table, ...pair(15)).map(tidyFont);
+  const [fcStsh, lcbStsh] = pair(1);
+  const defaultFtc = lcbStsh >= 16 && fcStsh + lcbStsh <= table.length ? u16(table, fcStsh + 14) : 0;
   const charCache = new Map<number, CharProps>();
   const styleChar = (istd: number, depth = 0): CharProps => {
     const cached = charCache.get(istd);
@@ -997,9 +1040,20 @@ export function readDoc(data: Uint8Array): DocDocument {
       if (plain.strike) fmt.strike = true;
       if (plain.sup) fmt.sup = true;
       if (plain.sub) fmt.sub = true;
+      const inHeading = headingOf(paraIstd) > 0;
+      /** What the text has; in a heading, only what its style doesn't give. */
+      const given = <K extends "hps" | "ftc" | "color">(key: K) => (inHeading && props[key] === base[key] ? undefined : props[key]);
+      const size = halfPoints(given("hps") ?? (inHeading ? undefined : 20));
+      if (size) fmt.size = size;
+      const font = fonts[given("ftc") ?? (inHeading ? -1 : defaultFtc)];
+      if (font) fmt.font = font;
+      const behind = ownHighlight(props.highlight || props.shade);
+      if (behind) fmt.highlight = behind;
+      const color = given("color");
       let text = "";
       const flush = () => {
-        if (text) addText(text, href ? { ...fmt, href } : fmt);
+        const own = ownColor(color, behind, !!href);
+        if (text) addText(text, { ...fmt, ...(own ? { color: own } : {}), ...(href ? { href } : {}) });
         text = "";
       };
       for (let c = k; c < end; c++) {
@@ -1138,6 +1192,8 @@ export function readDoc(data: Uint8Array): DocDocument {
     return joinLines(lines);
   };
   const running: RunningText | undefined = tidyRunning({ header: story(7), footer: story(9), skipFirst });
+  const size = liftBodySize(body);
+  const font = liftBody(body, "font");
 
   return {
     title: summaryTitle(cfb.read("\u0005SummaryInformation")),
@@ -1146,6 +1202,8 @@ export function readDoc(data: Uint8Array): DocDocument {
     read: (path) => files.get(path) ?? null,
     skippedImages,
     info: { skippedImages, nFib },
+    ...(size ? { size } : {}),
+    ...(font ? { font } : {}),
     ...(page ? { page } : {}),
     ...(running ? { running } : {}),
   };
@@ -1154,6 +1212,6 @@ export function readDoc(data: Uint8Array): DocDocument {
 /** The character properties that differ from the style's (direct formatting only). */
 function diff(props: CharProps, base: CharProps): CharProps {
   const out = { ...PLAIN };
-  for (const key of Object.keys(PLAIN) as (keyof CharProps)[]) out[key] = props[key] && !base[key];
+  for (const key of FLAGS) out[key] = props[key] && !base[key];
   return out;
 }

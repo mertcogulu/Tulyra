@@ -60,6 +60,9 @@ export interface TDoc {
   comments?: { cp: number; author: string; paras: TP[] }[];
   /** Text boxes: the shape each is in, and its paragraphs. */
   textBoxes?: { spid: number; paras: TP[] }[];
+  /** Font names (SttbfFfn), and the number of the one for text that names none. */
+  fonts?: string[];
+  defaultFont?: number;
   /** Where the footnotes' texts start and end, for damaged files (else worked out). */
   noteStarts?: number[];
 }
@@ -81,8 +84,8 @@ const DEFAULT_STYLES: (TS | null)[] = [
   { sti: 0xffe, stk: 1, base: 1, name: "Chapter" },
 ];
 
-function styleSheet(styles: (TS | null)[]): Bytes {
-  const out = [...le16(18), ...le16(styles.length), ...le16(10), ...le16(1), ...le16(0x5b), ...le16(15), ...le16(0), 0, 0, 0, 0, 0, 0];
+function styleSheet(styles: (TS | null)[], font = 0): Bytes {
+  const out = [...le16(18), ...le16(styles.length), ...le16(10), ...le16(1), ...le16(0x5b), ...le16(15), ...le16(0), ...le16(font), 0, 0, 0, 0];
   for (const s of styles) {
     if (!s) {
       out.push(...le16(0));
@@ -205,7 +208,16 @@ export function buildDoc(d: TDoc): Uint8Array {
     pairs.set(k, [table.length, bytes.length]);
     table.push(...bytes);
   };
-  put(1, styleSheet(d.styles ?? DEFAULT_STYLES));
+  put(1, styleSheet(d.styles ?? DEFAULT_STYLES, d.defaultFont));
+  if (d.fonts)
+    put(15, [
+      ...le16(d.fonts.length),
+      ...le16(0),
+      ...d.fonts.flatMap((f) => {
+        const entry = [...new Array(39).fill(0), ...utf16le(f), 0, 0];
+        return [entry.length, ...entry];
+      }),
+    ]);
   const bte = (fcs: number[], first: number, count: number) => [...fcs.flatMap(le32), ...Array.from({ length: count }, (_, k) => le32(first + k)).flat()];
   put(12, bte(ch.fcs, pageStart / 512, ch.pages.length));
   put(13, bte(pa.fcs, pageStart / 512 + ch.pages.length, pa.pages.length));

@@ -47,6 +47,20 @@ export const WORD_HIGHLIGHT: Record<string, string> = {
   white: "FFFFFF",
 };
 
+/** The colours of Word's old palette by number (ico in DOC files, highlights in RTF): 1 to 16. */
+export const WORD_PALETTE = ["black", "blue", "cyan", "green", "magenta", "red", "yellow", "white", "darkBlue", "darkCyan", "darkGreen", "darkMagenta", "darkRed", "darkYellow", "darkGray", "lightGray"].map((n) => WORD_HIGHLIGHT[n]!);
+
+const LINK_COLORS = new Set(["0000FF", "0563C1", "0000EE", "0000E9", "800080", "954F72"]);
+/**
+ * A text colour of a DOC or RTF file, where writers give plain text and links their usual colours too: black without a
+ * highlight, and the usual colours of links, count as the automatic colour.
+ */
+export const ownColor = (color: string | undefined, highlight: string | undefined, link: boolean) =>
+  !color || (color === "000000" && !highlight) || (link && LINK_COLORS.has(color)) ? undefined : color;
+
+/** The colour behind text of a DOC or RTF file: white, the paper's own, which some writers give to all text, counts as none. */
+export const ownHighlight = (color: string | undefined) => (color === "FFFFFF" ? undefined : color || undefined);
+
 const hex2 = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0");
 
 /** Six hex digits ("c00000", "#C00000") in upper case; null for anything else, "auto" included. */

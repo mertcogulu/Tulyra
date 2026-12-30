@@ -1,7 +1,7 @@
 /**
  * Read Rich Text Format (RTF 1.x) into the document model the DOCX writer uses:
  * paragraphs with heading styles and alignment, bold/italic/underline/strike,
- * super/subscript, text sizes, monospace fonts, HYPERLINK fields, Word list tables and old
+ * super/subscript, text sizes, text colours and highlights, monospace fonts, HYPERLINK fields, Word list tables and old
  * \pn bullets, tables (with horizontal merges) and PNG/JPEG pictures. Text is
  * decoded with the document code page or the font's charset; \u escapes give
  * Unicode. The first section's header and footer are read as text (running-text.ts);
@@ -14,7 +14,8 @@ import { pictureSize } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run } from "./docx";
 import { tidyPage, twips } from "./page-setup";
-import { tidyFont } from "./text-font";
+import { ownColor, ownHighlight } from "./text-color";
+import { familyOfPostScript, tidyFont } from "./text-font";
 import { commentRun, noteRun } from "./notes";
 import { joinLines, lineOf, pageField, rowLine, tidyRunning, type Part, type TabStop, type RunningLine } from "./running-text";
 import { halfPoints, liftBody, liftBodySize } from "./text-size";
@@ -22,7 +23,7 @@ import { halfPoints, liftBody, liftBodySize } from "./text-size";
 type Format = Omit<Run, "text" | "image">;
 
 interface State {
-  dest: "text" | "skip" | "fonttbl" | "stylesheet" | "info" | "title" | "pict" | "fldinst" | "list" | "listlevel" | "listoverride" | "pn" | "running" | "note" | "shape" | "author";
+  dest: "text" | "skip" | "fonttbl" | "colortbl" | "stylesheet" | "info" | "title" | "pict" | "fldinst" | "list" | "listlevel" | "listoverride" | "pn" | "running" | "note" | "shape" | "author";
   b: boolean;
   i: boolean;
   ul: boolean;
@@ -35,6 +36,11 @@ interface State {
   deleted?: boolean;
   /** Text size in half points (\fs), when the file sets one; text without one is 12 points. */
   fs?: number;
+  /** Colours by their numbers in the colour table: the text's, and those behind it (\highlight, \chcbpat, \cb). */
+  cf?: number;
+  hl?: number;
+  shade?: number;
+  cb?: number;
   uc: number;
   href?: string;
   field?: { inst: string };
@@ -86,7 +92,7 @@ const RUNNING: Record<string, "header" | "footer"> = { header: "header", headerr
 const TAB_KINDS: Record<string, Part> = { tqc: "center", tqr: "right" };
 /** Destinations whose content is not document text. */
 const SKIP = new Set([
-  "colortbl", "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "atnid", "atrfstart", "atrfend",
+  "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "atnid", "atrfstart", "atrfend",
   "object", "objdata", "nonshppict", "themedata", "colorschememapping", "datastore", "latentstyles", "rsidtbl", "generator", "xmlnstbl", "mmathPr", "pgdsctbl", "revtbl", "filetbl",
   "userprops", "docvar", "bkmkstart", "bkmkend", "xe", "tc", "listtext", "pntext", "pntxta", "pntxtb", "author", "operator", "company", "subject", "keywords", "comment", "doccomm",
   "creatim", "revtim", "printim", "buptim", "hlinkbase", "fchars", "lchars", "wgrffmtfilter", "passwordhash", "protusertbl", "aftnsep", "aftnsepc", "aftncn", "ftnsep", "ftnsepc", "ftncn",
@@ -105,6 +111,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
   const fontCharset = new Map<number, TextDecoder>();
   const fontMono = new Set<number>();
   const fontNames = new Map<number, string>();
+  // The colour table; an entry without values is the automatic colour.
+  const colors: (string | undefined)[] = [];
+  let colorEntry: number[] | null = null;
   let defaultFont = 0;
   const styleHeading = new Map<number, number>();
   const listKinds = new Map<number, boolean[]>(); // listid → ordered per level
@@ -162,6 +171,12 @@ export function readRtf(data: Uint8Array): DocxDocument {
     else if (st.font !== defaultFont && fontNames.has(st.font)) f.font = fontNames.get(st.font);
     const size = st.fs === undefined ? undefined : halfPoints(st.fs);
     if (size) f.size = size;
+    // Number 0 behind text is none.
+    const behind = (n: number | undefined) => (n ? colors[n] : undefined);
+    const highlight = ownHighlight(behind(st.hl) ?? behind(st.shade) ?? behind(st.cb));
+    if (highlight) f.highlight = highlight;
+    const color = ownColor(st.cf === undefined ? undefined : colors[st.cf], highlight, !!st.href);
+    if (color) f.color = color;
     if (st.href) f.href = st.href;
     return f;
   };
@@ -183,6 +198,13 @@ export function readRtf(data: Uint8Array): DocxDocument {
         if (parts.length > 1) completeFont();
         return;
       }
+      case "colortbl":
+        for (const c of text)
+          if (c === ";" && colors.length < 4096) {
+            colors.push(colorEntry?.map((v) => Math.min(255, Math.max(0, v)).toString(16).padStart(2, "0")).join("").toUpperCase());
+            colorEntry = null;
+          }
+        return;
       case "stylesheet": {
         const parts = text.split(";");
         styleEntry.name += parts[0];
@@ -213,7 +235,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
     const name = fontEntry.name.trim();
     if (fontEntry.charset >= 0 && CHARSETS[fontEntry.charset]) fontCharset.set(fontEntry.id, decoderFor(CHARSETS[fontEntry.charset]!));
     if (/courier|consolas|mono|menlo|lucida console/i.test(name)) fontMono.add(fontEntry.id);
-    const family = tidyFont(name);
+    const family = tidyFont(familyOfPostScript(name));
     if (family) fontNames.set(fontEntry.id, family);
     fontEntry = { id: -1, charset: -1, name: "" };
   }
@@ -379,6 +401,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
     st.b = st.i = st.ul = st.strike = st.sup = st.sub = false;
     st.font = defaultFont;
     st.fs = undefined;
+    st.cf = st.hl = st.shade = st.cb = undefined;
   };
   const resetPara = () => {
     st.align = undefined;
@@ -432,6 +455,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
     switch (word) {
       case "fonttbl":
         st.dest = "fonttbl";
+        return;
+      case "colortbl":
+        st.dest = "colortbl";
         return;
       case "stylesheet":
         st.dest = "stylesheet";
@@ -583,6 +609,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
       case "fonttbl":
         if (word === "f") fontEntry = { id: param ?? 0, charset: -1, name: "" };
         else if (word === "fcharset") fontEntry.charset = param === 1 || param === 2 ? -1 : (param ?? 0);
+        return;
+      case "colortbl":
+        if (word === "red" || word === "green" || word === "blue") (colorEntry ??= [0, 0, 0])[["red", "green", "blue"].indexOf(word)] = param ?? 0;
         return;
       case "stylesheet":
         if (word === "s") styleEntry = { id: param ?? 0, outline: -1, name: "", para: true };
@@ -775,6 +804,18 @@ export function readRtf(data: Uint8Array): DocxDocument {
         return;
       case "fs":
         st.fs = param ?? 24;
+        return;
+      case "cf":
+        st.cf = param ?? 0;
+        return;
+      case "highlight":
+        st.hl = param ?? 0;
+        return;
+      case "chcbpat":
+        st.shade = param ?? 0;
+        return;
+      case "cb":
+        st.cb = param ?? 0;
         return;
       default:
     }

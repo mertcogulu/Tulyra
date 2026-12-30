@@ -222,9 +222,9 @@ describe("Word 97–2003 reader", () => {
     expect(lines(doc.blocks)).toEqual(["Heading One", "Heading Two", "See the site now. H2O and x2, struck.", "\t1\tAlpha", "\t2\tBeta", "\t1\tBeta one", "\t\u2022\tDot", "[1] Outer A", "[1] In 1 / In 2", "[2] Wide", "\ufffc after image", "Right"]);
     const p = paras(doc.blocks);
     expect(runsOf(p[2]).filter(([, f]) => f)).toEqual([
-      ["the site", "underline"],
-      ["2", "sub"],
-      ["2", "sup"],
+      ["the site", "color,underline"],
+      ["2", "size,sub"],
+      ["2", "size,sup"],
       ["struck", "strike"],
     ]);
     expect(p[p.length - 1].align).toBe("right");

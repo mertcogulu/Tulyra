@@ -4384,3 +4384,16 @@ by the converters to those formats too.
 - **Left out:** the stretch of text a comment was about (it stands at one place, as a note does), answers as answers (they become comments
   of their own), whether a comment was resolved, and a writer's name for new comments, which would have to be asked for.
 - Checked by reading written files back and with files built by hand; not opened in Word or LibreOffice.
+
+## D-253 — Fonts, sizes and colours of DOC files, and colours of RTF files (2026-12-30)
+Word 97–2003 files lost their fonts, text sizes, colours and highlights when opened or converted, and RTF files lost their colours. Both are
+now read into the same fields DOCX and ODT files use.
+
+- DOC: the font table (SttbfFfn), sizes, 16-colour and 24-bit text colours, highlights and shading, from the paragraph's and the text's style
+  and the text's own properties. Text that gives none is 10 points in the style sheet's font, as in Word. As with DOCX, the font and size most of the
+  text has become the document's, and headings keep only what their style doesn't give.
+- RTF: the colour table with `\cf`, `\highlight`, `\chcbpat` and `\cb`.
+- Black text and the usual blue and purple of links count as the automatic colour, as writers of these formats give them to all text.
+- **Left out:** fonts of text boxes, headers, footers and notes; patterns other than a plain fill.
+- White behind text counts as none, and the PostScript names macOS writes in RTF files (ArialMT) become their families' (Arial).
+- Checked with files built by hand after MS-DOC, and with DOC and RTF files written by macOS textutil; not with files saved by Word.

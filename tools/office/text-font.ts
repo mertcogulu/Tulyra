@@ -21,6 +21,14 @@ export function tidyFont(name: string | undefined): string | undefined {
   return first;
 }
 
+const POSTSCRIPT: Record<string, string> = { TimesNewRoman: "Times New Roman", CourierNew: "Courier New", HelveticaNeue: "Helvetica Neue", ComicSansMS: "Comic Sans MS", TrebuchetMS: "Trebuchet MS", ArialNarrow: "Arial Narrow", GillSans: "Gill Sans" };
+/** The family a PostScript font name belongs to, as macOS writes fonts in RTF files ("TimesNewRomanPS-BoldMT"); other names as they are. */
+export function familyOfPostScript(name: string): string {
+  if (/\s/.test(name)) return name;
+  const family = name.replace(/-(?:Bold|Italic|Oblique|Regular|Roman|Light|Medium|Semibold|Black)+(?:MT)?$/, "").replace(/(?:PS)?(?:MT)?$/, "");
+  return POSTSCRIPT[family] ?? (family || name);
+}
+
 /** A DOCX run's font from its w:rFonts: the Latin font, or the theme's major or minor font it names. */
 export function rFontsFamily(attrs: Record<string, string> | undefined, theme: { major?: string; minor?: string }): string | undefined {
   if (!attrs) return undefined;
