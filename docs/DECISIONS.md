@@ -4458,3 +4458,14 @@ These were the methods 7-Zip offers that we refused (D-258). Extract ZIP, Extrac
   copies, which all ended with an error or the right data, the slowest in 13 ms.
 - **Still not read, and marked in the list:** PPMd, XZ and Zstandard inside ZIP files, and archives in several volumes. Tulyra writes none of
   the new methods, as not every program opens them.
+
+## D-260 — Files that come with macOS as test samples (2026-12-30)
+Files that macOS and its programs bring along were read and compared with macOS itself: 260 PDFs (read, saved, protected, unlocked), 400 RTF
+files with textutil, 400 TIFF pictures with sips and 209 ZIP files with Python. They were only read; none is in the repository.
+
+- **TIFF to PNG:** the colour profile was dropped, so an Adobe RGB, Apple RGB or Display P3 picture changed its colours. RGB and grey profiles
+  are now written into the PNG (iCCP), except sRGB, which is what a PNG without one is taken for. CMYK profiles are not applied.
+- **RTF:** a few files hold UTF-8 bytes directly, although RTF is a 7-bit format. Such runs are now read as UTF-8 when they are valid UTF-8;
+  text written the usual way (\'hh and \u) is read as before.
+- **Fine already:** all 255 files that are PDFs (the other five are gzip files with that name) and all ZIP files. The other RTF differences
+  are only invisible direction marks, which we keep and textutil drops.

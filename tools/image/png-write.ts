@@ -1,7 +1,7 @@
 /**
  * Lossless PNG writer for RGBA pixels (own code). Picks the smallest colour type that keeps
  * every pixel exactly (1-bit or 8-bit grey, grey with alpha, RGB, RGBA), filters each row
- * adaptively and records the resolution (pHYs) when it is known. A canvas would premultiply
+ * adaptively and records the resolution (pHYs) and the colour profile (iCCP) when they are known. A canvas would premultiply
  * alpha and round half-transparent colours; this doesn't.
  */
 import { zlibSync } from "fflate";
@@ -47,8 +47,8 @@ const paeth = (a: number, b: number, c: number) => {
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 };
 
-/** Encodes RGBA pixels as a PNG. `dpi` (pixels per inch) is written as pHYs when given. */
-export function encodePng(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number, options: { dpi?: number | null; colour?: PngColour } = {}): Uint8Array {
+/** Encodes RGBA pixels as a PNG. `dpi` (pixels per inch) is written as pHYs when given; `icc` must suit the colour type (RGB or grey). */
+export function encodePng(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number, options: { dpi?: number | null; colour?: PngColour; icc?: Uint8Array | null } = {}): Uint8Array {
   const colour = options.colour ?? pngColourFor(rgba);
   const [type, depth, channels] = { bilevel: [0, 1, 1], grey: [0, 8, 1], "grey-alpha": [4, 8, 2], rgb: [2, 8, 3], rgba: [6, 8, 4] }[colour] as [number, number, number];
   const stride = depth === 1 ? Math.ceil(width / 8) : width * channels;
@@ -104,6 +104,14 @@ export function encodePng(rgba: Uint8Array | Uint8ClampedArray, width: number, h
   ihdr[8] = depth;
   ihdr[9] = type;
   const parts = [Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr)];
+  if (options.icc) {
+    const packed = zlibSync(options.icc, { level: 9 });
+    const name = "ICC profile";
+    const iccp = new Uint8Array(name.length + 2 + packed.length);
+    for (let i = 0; i < name.length; i++) iccp[i] = name.charCodeAt(i);
+    iccp.set(packed, name.length + 2);
+    parts.push(chunk("iCCP", iccp));
+  }
   if (options.dpi && options.dpi > 0) {
     const ppm = Math.round(options.dpi / 0.0254);
     const phys = new Uint8Array(9);

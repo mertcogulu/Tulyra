@@ -87,6 +87,15 @@ function decoderFor(label: string): TextDecoder {
   }
 }
 
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
+function asUtf8(bytes: Uint8Array): string | null {
+  try {
+    return strictUtf8.decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 /** The headers and footers read: those of all pages, or of right-hand pages where left ones have their own. */
 const RUNNING: Record<string, "header" | "footer"> = { header: "header", headerr: "header", footer: "footer", footerr: "footer" };
 const TAB_KINDS: Record<string, Part> = { tqc: "center", tqr: "right" };
@@ -152,9 +161,13 @@ export function readRtf(data: Uint8Array): DocxDocument {
 
   const decoder = () => fontCharset.get(st.font) ?? docDecoder;
   let pending: number[] = [];
+  /** The pending bytes stand in the file as they are, not as \'hh. */
+  let plainBytes = false;
   const flushBytes = () => {
     if (!pending.length) return;
-    const text = decoder().decode(new Uint8Array(pending));
+    const bytes = new Uint8Array(pending);
+    // RTF is 7-bit, but some programs write UTF-8 straight into it: such bytes hardly ever make sense in a code page as well.
+    const text = (plainBytes && /^(windows|macintosh|ibm)/.test(decoder().encoding) ? asUtf8(bytes) : null) ?? decoder().decode(bytes);
     pending = [];
     addText(text);
   };
@@ -930,7 +943,11 @@ export function readRtf(data: Uint8Array): DocxDocument {
           continue;
         }
         const v = parseInt(hex, 16);
-        if (!Number.isNaN(v) && (st.dest === "text" || st.dest === "fonttbl" || st.dest === "stylesheet" || st.dest === "title" || st.dest === "running" || st.dest === "note" || st.dest === "author" || st.dest === "fldinst")) pending.push(v);
+        if (!Number.isNaN(v) && (st.dest === "text" || st.dest === "fonttbl" || st.dest === "stylesheet" || st.dest === "title" || st.dest === "running" || st.dest === "note" || st.dest === "author" || st.dest === "fldinst")) {
+          if (plainBytes) flushBytes();
+          plainBytes = false;
+          pending.push(v);
+        }
         continue;
       }
       if (skipChars > 0) {
@@ -976,8 +993,11 @@ export function readRtf(data: Uint8Array): DocxDocument {
     if (c === 0x09) {
       flushBytes();
       addText("\t");
-    } else if (c >= 0x80) pending.push(c);
-    else {
+    } else if (c >= 0x80) {
+      if (!plainBytes) flushBytes();
+      plainBytes = true;
+      pending.push(c);
+    } else {
       flushBytes();
       addText(String.fromCharCode(c));
     }

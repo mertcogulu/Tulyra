@@ -26098,7 +26098,7 @@
         },
         {
           "q": "Is quality lost?",
-          "a": "No. PNG is lossless: every pixel is kept exactly. 16-bit and floating-point pictures are reduced to 8 bits per channel, the depth PNGs are normally viewed at."
+          "a": "No. PNG is lossless: every pixel is kept exactly. 16-bit and floating-point pictures are reduced to 8 bits per channel, the depth PNGs are normally viewed at. A colour profile such as Adobe RGB or Display P3 is kept as well, so colours look the same."
         },
         {
           "q": "What about multi-page TIFFs?",

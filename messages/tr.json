@@ -26098,7 +26098,7 @@
         },
         {
           "q": "Kalite kaybı olur mu?",
-          "a": "Hayır. PNG kayıpsızdır: her piksel aynen korunur. 16 bit ve kayan noktalı resimler, PNG'lerin normalde görüntülendiği kanal başına 8 bite indirilir."
+          "a": "Hayır. PNG kayıpsızdır: her piksel aynen korunur. 16 bit ve kayan noktalı resimler, PNG'lerin normalde görüntülendiği kanal başına 8 bite indirilir. Adobe RGB veya Display P3 gibi bir renk profili de korunur; renkler aynı görünür."
         },
         {
           "q": "Çok sayfalı TIFF'ler ne olur?",
