@@ -17731,7 +17731,7 @@
         },
         {
           "q": "Which time zone is used?",
-          "a": "The times you enter are in your device's time zone and are stored in UTC, so they show correctly everywhere."
+          "a": "The times you enter are in your device's time zone. A single event is stored in UTC, so it shows correctly everywhere. A repeating event keeps your time zone, so it stays at the same hour and on the same day when the clocks change."
         },
         {
           "q": "Is the event added to my calendar automatically?",

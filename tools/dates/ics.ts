@@ -1,4 +1,6 @@
 /** iCalendar (.ics, RFC 5545) event files: escaping, line folding, all-day and timed events, recurrence and reminders (unit-tested). */
+import { isValidZone, offsetMinutes, wallToUtc } from "./timezone";
+import { vtimezone, wallStamp } from "./vtimezone";
 
 export type Repeat = "none" | "daily" | "weekly" | "monthly" | "yearly";
 
@@ -23,6 +25,8 @@ export interface IcsEvent {
   until: string;
   /** Reminder this many minutes before (-1 = none). */
   alarmMinutes: number;
+  /** Where a repeating event keeps its time of day, "Europe/Istanbul"; without it the event is written in UTC. */
+  zone?: string;
   /** When the file is made. */
   stamp: Date;
 }
@@ -79,10 +83,22 @@ export function validateEvent(e: IcsEvent): IcsError | null {
   return null;
 }
 
+/** The end of a day in a zone, in UTC. */
+function lastMoment(iso: string, zone: string | null): string {
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  if (!zone) return `${dateValue(iso)}T235959Z`;
+  const at = wallToUtc(zone, { y, m, d, h: 23, min: 59 });
+  return utcStamp(new Date((at.kind === "ambiguous" ? at.later : at.utc) + 59_000));
+}
+
 export function buildIcs(e: IcsEvent): string {
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tulyra//Calendar event generator//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "BEGIN:VEVENT", `UID:${e.uid}`, `DTSTAMP:${utcStamp(e.stamp)}`];
+  const zone = !e.allDay && e.repeat !== "none" && e.zone && e.zone !== "UTC" && isValidZone(e.zone) ? e.zone : null;
+  const wall = (d: Date) => new Date(d.getTime() + offsetMinutes(zone!, d.getTime()) * 60_000);
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tulyra//Calendar event generator//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", ...(zone ? vtimezone(zone, wall(e.start).getUTCFullYear()) : []), "BEGIN:VEVENT", `UID:${e.uid}`, `DTSTAMP:${utcStamp(e.stamp)}`];
   if (e.allDay) {
     lines.push(`DTSTART;VALUE=DATE:${dateValue(e.startDate)}`, `DTEND;VALUE=DATE:${dateValue(nextDay(e.endDate))}`);
+  } else if (zone) {
+    lines.push(`DTSTART;TZID=${zone}:${wallStamp(wall(e.start))}`, `DTEND;TZID=${zone}:${wallStamp(wall(e.end))}`);
   } else {
     lines.push(`DTSTART:${utcStamp(e.start)}`, `DTEND:${utcStamp(e.end)}`);
   }
@@ -93,8 +109,8 @@ export function buildIcs(e: IcsEvent): string {
   if (e.repeat !== "none") {
     const parts = [`FREQ=${e.repeat.toUpperCase()}`];
     if (e.interval > 1) parts.push(`INTERVAL=${Math.floor(e.interval)}`);
-    // UNTIL must have the same value type as DTSTART: a date for all-day events, else end of that day in UTC.
-    if (e.until) parts.push(`UNTIL=${e.allDay ? dateValue(e.until) : `${dateValue(e.until)}T235959Z`}`);
+    // UNTIL must have the same value type as DTSTART: a date for all-day events, else the end of that day, always in UTC.
+    if (e.until) parts.push(`UNTIL=${e.allDay ? dateValue(e.until) : lastMoment(e.until, zone)}`);
     else if (e.count > 0) parts.push(`COUNT=${Math.floor(e.count)}`);
     lines.push(`RRULE:${parts.join(";")}`);
   }

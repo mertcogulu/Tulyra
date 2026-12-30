@@ -30,6 +30,22 @@ test.describe("Paper, calendar, matrix and sample data generators", () => {
     assertNoFileUpload(requests, new URL(baseURL!).origin);
   });
 
+  test.describe("in Turkey", () => {
+    test.use({ timezoneId: "Europe/Istanbul" });
+    test("a monthly event just after midnight stays on its day", async ({ page }) => {
+      await page.goto("/tr/tools/calendar-event-generator/");
+      await page.getByTestId("ev-start-date").fill("2027-03-01");
+      await page.getByTestId("ev-end-date").fill("2027-03-01");
+      await page.getByTestId("ev-start-time").fill("01:00");
+      await page.getByTestId("ev-end-time").fill("02:00");
+      const ics = page.getByTestId("ev-ics");
+      await expect(ics).toContainText("DTSTART:20270228T220000Z");
+      await page.getByTestId("ev-repeat").selectOption("monthly");
+      await expect(ics).toContainText("DTSTART;TZID=Europe/Istanbul:20270301T010000");
+      await expect(ics).toContainText("TZOFFSETTO:+0300");
+    });
+  });
+
   test("calendar event generator writes a valid .ics", async ({ page }) => {
     await page.goto("/en/tools/calendar-event-generator/");
     await page.getByTestId("ev-title").fill("Dentist, check-up");
@@ -50,7 +66,8 @@ test.describe("Paper, calendar, matrix and sample data generators", () => {
     expect(file.name).toBe("Dentist, check-up.ics");
     const text = readFileSync(file.path, "utf8");
     expect(text.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
-    expect(text).toMatch(/DTSTART:20270315T\d{6}Z\r\n/);
+    // Repeating, so in the zone of the device; a device in UTC needs none.
+    expect(text).toMatch(/DTSTART(;TZID=[\w/+-]+:20270315T093000|:20270315T093000Z)\r\n/);
     expect(text).toContain("LOCATION:Main St 5\r\n");
 
     await page.getByTestId("ev-allday").check();

@@ -4667,3 +4667,11 @@ All other number fields of the site were checked and already did.
   is made only when its places run from 0 without a gap; otherwise the numbers are keys. An empty object or null gives way to keys below it.
 - **Very deep JSON** (thousands of levels) is refused with a message instead of an error of the page.
 - The spreadsheet editor was checked: it already keeps numbers of more than 15 digits as text.
+
+## D-283 — Repeating events, saved invoices and "0.125" (2026-12-30)
+- **Calendar files:** repeating events are written in the user's time zone with a VTIMEZONE part. In UTC, a monthly event at 01:00 on the 1st in
+  Turkey repeated on the 28th, times moved by an hour with summer time, and "until" ended at midnight UTC. Clock changes come from the
+  browser's data: by rule when 12 years agree on one, else listed for 12 years. Single events stay in UTC.
+- **Invoices:** the saved JSON names the language its numbers were typed in, and they are rewritten when it is opened on a page in another one:
+  "1.500" was 1500 on the Turkish page and 1.5 on the English. Older files have no such mark and are read as before.
+- **Number fields:** a number starting with 0 has no thousands separator; "0.125" was read as 125 on Turkish pages, "0,125" on English ones.

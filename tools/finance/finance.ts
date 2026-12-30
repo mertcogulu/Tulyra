@@ -38,7 +38,7 @@ export function tip(bill: number, percent: number, people: number, roundUp: bool
  * pays the same, and the leftover cents go one each to the first people.
  */
 export function splitBill(total: number, people: number): number[] {
-  const cents = Math.round(total * 100);
+  const cents = Math.round(roundCents(total) * 100);
   const base = Math.trunc(cents / people);
   const extra = cents - base * people;
   return Array.from({ length: people }, (_, i) => (base + (i < Math.abs(extra) ? Math.sign(extra) : 0)) / 100);

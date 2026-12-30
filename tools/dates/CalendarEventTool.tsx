@@ -86,6 +86,7 @@ export function CalendarEventTool({ slug, messages }: ToolUiProps) {
     count: ends === "count" ? Math.max(1, Math.min(9999, parseInt(count, 10) || 1)) : 0,
     until: ends === "until" ? until : "",
     alarmMinutes: Number(alarm),
+    zone: tz,
     stamp: init.stamp,
   };
   const error = validateEvent(ev) ?? (ends === "until" && repeat !== "none" && !until ? "bad_date" : null);

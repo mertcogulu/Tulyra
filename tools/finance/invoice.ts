@@ -138,12 +138,21 @@ export function emptyInvoice(): Invoice {
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
-/** Reads an invoice saved by this tool. Unknown fields are ignored; returns null if it isn't one. */
-export function parseInvoiceJson(text: string): Invoice | null {
+/**
+ * Reads an invoice saved by this tool. Unknown fields are ignored; returns null if it isn't one. `numbers` in the
+ * file is the language its numbers were typed in: "1.500" is fifteen hundred on the Turkish page and one and a half on the English.
+ */
+export function parseInvoiceJson(text: string, locale?: string): Invoice | null {
   try {
     const d = JSON.parse(text) as Record<string, unknown>;
     if (!d || typeof d !== "object" || !Array.isArray(d.items)) return null;
     const base = emptyInvoice();
+    const from = typeof d.numbers === "string" && /^(en|tr|ru)$/.test(d.numbers) ? d.numbers : null;
+    const num = (v: unknown, max: number) => {
+      const s = str(v, max);
+      const n = from && locale && from !== locale ? parseNumber(s, from) : NaN;
+      return Number.isFinite(n) ? String(n).replace(".", locale === "en" ? "." : ",") : s;
+    };
     const inv: Invoice = {
       number: str(d.number, 60),
       issueDate: str(d.issueDate, 10),
@@ -153,9 +162,9 @@ export function parseInvoiceJson(text: string): Invoice | null {
       client: str(d.client, 1000),
       items: (d.items as unknown[]).slice(0, 200).map((x) => {
         const r = (x ?? {}) as Record<string, unknown>;
-        return { description: str(r.description, 500), quantity: str(r.quantity, 20), unitPrice: str(r.unitPrice, 20), taxRate: str(r.taxRate, 10) };
+        return { description: str(r.description, 500), quantity: num(r.quantity, 20), unitPrice: num(r.unitPrice, 20), taxRate: num(r.taxRate, 10) };
       }),
-      discount: str(d.discount, 10),
+      discount: num(d.discount, 10),
       taxLabel: str(d.taxLabel, 20),
       notes: str(d.notes, 2000),
       payment: str(d.payment, 1000),

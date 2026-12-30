@@ -17731,7 +17731,7 @@
         },
         {
           "q": "Hangi saat dilimi kullanılıyor?",
-          "a": "Girdiğiniz saatler cihazınızın saat dilimindedir ve UTC olarak saklanır; her yerde doğru görünür."
+          "a": "Girdiğiniz saatler cihazınızın saat dilimindedir. Tek seferlik etkinlik UTC olarak saklanır ve her yerde doğru görünür. Tekrarlayan etkinlik ise saat diliminizi korur; saatler ileri veya geri alınsa da aynı gün ve saatte kalır."
         },
         {
           "q": "Etkinlik takvimime otomatik ekleniyor mu?",

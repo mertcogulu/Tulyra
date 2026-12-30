@@ -179,7 +179,7 @@ export function InvoiceBuilderTool({ slug, messages }: ToolUiProps) {
   async function openDraft(f: File | undefined) {
     if (!f) return;
     setError(null);
-    const parsed = f.size < 1_000_000 ? parseInvoiceJson(await f.text()) : null;
+    const parsed = f.size < 1_000_000 ? parseInvoiceJson(await f.text(), locale) : null;
     if (!parsed) return setError(ui.openError!);
     touch();
     setInv(parsed);
@@ -197,7 +197,7 @@ export function InvoiceBuilderTool({ slug, messages }: ToolUiProps) {
         <button type="button" className="btn btn-ghost min-h-10 px-3 text-sm" onClick={() => (touch(), setInv({ ...emptyInvoice(), currency: inv.currency, taxLabel: inv.taxLabel }), setLogo(null))} data-testid="iv-clear">
           <X size={16} aria-hidden="true" /> {ui.clear}
         </button>
-        <button type="button" className="btn btn-ghost min-h-10 px-3 text-sm" onClick={() => save(JSON.stringify(inv, null, 2) + "\n", `${fileBase}.json`, "application/json")} data-testid="download-link">
+        <button type="button" className="btn btn-ghost min-h-10 px-3 text-sm" onClick={() => save(JSON.stringify({ ...inv, numbers: locale }, null, 2) + "\n", `${fileBase}.json`, "application/json")} data-testid="download-link">
           <Download size={16} aria-hidden="true" /> {ui.saveDraft}
         </button>
         <input ref={openRef} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void openDraft(e.target.files?.[0])} data-testid="iv-open" />
