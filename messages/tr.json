@@ -22734,7 +22734,7 @@
         },
         {
           "q": "Biçimlendirme ne olacak?",
-          "a": "Yazı tipleri ve boyutları (büyük yazı için satırlar uzar), kalın, italik, altı çizili, üstü çizili, yazı ve dolgu renkleri, hizalama (sola, ortaya ve sağa; üste, ortaya ve alta), kaydırılan metin (satırlar ona göre uzar), kenarlıklar (renkli ince, orta, kalın, kesik, noktalı ya da çift çizgiler) ve sayı biçimleri (ondalık basamaklar, binlik ayırıcılar, yüzde, para birimi, bilimsel gösterim, tarihler ve saatler) gösterilir ve ızgaranın üstündeki düğmelerle (Ctrl+B, Ctrl+I ve Ctrl+U ile de) değiştirilebilir. Birleştir ve ortala, seçili hücreleri sol üstteki hücrenin içeriğini koruyarak tek hücrede birleştirir (Ctrl+Z gerisini geri getirir) ve birleştirilmiş hücreleri yeniden ayırır. Bunların hepsi XLSX ve ODS dosyalarından okunur ve onlara kaydedilir; sıraladığınızda ya da satır ve sütun eklediğinizde hücreleriyle birlikte taşınır; Excel'de olduğu gibi birleştirilmiş hücre içeren satırlar sıralanamaz. Biçimi olmayan bir tarih ya da saat yıl-ay-gün ve saat:dakika:saniye olarak gösterilir. Hücresinden geniş metin, Excel'de olduğu gibi yanındaki boş hücrelerin üzerine taşar; sayılar hücrelerinde kalır. Grafikler, resimler ve açıklamalar gösterilmez ve kaydedilmez: bunlara ihtiyacınız varsa özgün dosyayı saklayın."
+          "a": "Yazı tipleri ve boyutları (büyük yazı için satırlar uzar), kalın, italik, altı çizili, üstü çizili, yazı ve dolgu renkleri, hizalama (sola, ortaya ve sağa; üste, ortaya ve alta), kaydırılan metin (satırlar ona göre uzar), kenarlıklar (renkli ince, orta, kalın, kesik, noktalı ya da çift çizgiler) ve sayı biçimleri (ondalık basamaklar, binlik ayırıcılar, yüzde, para birimi, bilimsel gösterim, tarihler ve saatler) gösterilir ve ızgaranın üstündeki düğmelerle (Ctrl+B, Ctrl+I ve Ctrl+U ile de) değiştirilebilir. Birleştir ve ortala, seçili hücreleri sol üstteki hücrenin içeriğini koruyarak tek hücrede birleştirir (Ctrl+Z gerisini geri getirir) ve birleştirilmiş hücreleri yeniden ayırır. Bunların hepsi XLSX ve ODS dosyalarından okunur ve onlara kaydedilir; sıraladığınızda ya da satır ve sütun eklediğinizde hücreleriyle birlikte taşınır; Excel'de olduğu gibi birleştirilmiş hücre içeren satırlar sıralanamaz. Biçimi olmayan bir tarih ya da saat yıl-ay-gün ve saat:dakika:saniye olarak gösterilir. Hücresinden geniş metin, Excel'de olduğu gibi yanındaki boş hücrelerin üzerine taşar; sayılar hücrelerinde kalır. Grafikler ve resimler gösterilmez ve kaydedilmez: bunlara ihtiyacınız varsa özgün dosyayı saklayın."
         },
         {
           "q": "Dosya düzenleyicinin bilmediği bir işlev kullanıyorsa?",
@@ -22759,6 +22759,10 @@
         {
           "q": "Tabloyu yazdırabilir veya PDF olarak kaydedebilir miyim?",
           "a": "Evet. Bu sayfayı, seçili hücreleri veya tüm sayfaları, kağıdı ve yönünü seçip Yazdır veya PDF kaydet'e basın (ya da düzenleyicide Ctrl+P'ye basın); PDF için yazıcı olarak “PDF olarak kaydet”i seçin. Geniş tablolar kağıda sığacak kadar küçültülür, dondurulmuş satırlar her sayfada yinelenir, gizli satır ve sütunlar dışarıda kalır. Hiçbir şey yüklenmez."
+        },
+        {
+          "q": "Hücrelerdeki notlar ve açıklamalar korunur mu?",
+          "a": "Evet. XLSX dosyalarındaki notlar ve açıklamalar ile ODS dosyalarındaki açıklamalar, yazarları ve tarihleri olmadan metin olarak korunur ve iki biçime de kaydedilir. Notu olan hücrenin köşesinde kırmızı bir işaret durur; okumak için hücreyi seçin, yazmak, değiştirmek ya da kaldırmak için Not'u veya Shift+F2'yi kullanın. Sıraladığınızda ya da satır ve sütun eklediğinizde notlar hücreleriyle taşınır. Eski XLS dosyalarındaki notlar okunmaz."
         }
       ],
       "ui": {
@@ -22925,7 +22929,7 @@
         "noteSyntax": "Bu formülde bir hata var, bu yüzden #ERROR! gösteriyor. Parantezleri, virgülleri ve tırnakları kontrol edin.",
         "noteCircular": "Bu formül kendi sonucuna bağlı (döngüsel başvuru), bu yüzden #CIRC! gösteriyor.",
         "noteUnknown": "Dosyadaki değer: bu formül, düzenleyicinin hesaplamadığı {names} işlevini kullanıyor. Formül değiştirilmeden kaydedilir.",
-        "keys": "Bir hücreyi değiştirmek için yazın; düzenlemek için F2'ye basın veya çift tıklayın. Enter ve Tab ilerletir, Shift seçer, Ctrl+Z geri alır, Ctrl+B, Ctrl+I ve Ctrl+U biçimlendirir, Ctrl+K bağlantı ekler, Ctrl+P yazdırır; Ctrl+C, Ctrl+X ve Ctrl+V kopyalar, keser ve yapıştırır (başka tablolara ve onlardan da).",
+        "keys": "Bir hücreyi değiştirmek için yazın; düzenlemek için F2'ye basın veya çift tıklayın. Enter ve Tab ilerletir, Shift seçer, Ctrl+Z geri alır, Ctrl+B, Ctrl+I ve Ctrl+U biçimlendirir, Ctrl+K bağlantı, Shift+F2 not ekler, Ctrl+P yazdırır; Ctrl+C, Ctrl+X ve Ctrl+V kopyalar, keser ve yapıştırır (başka tablolara ve onlardan da).",
         "saveAs": "Farklı kaydet",
         "fmtXlsx": "Excel çalışma kitabı (.xlsx) — değerler ve formüller",
         "fmtOds": "OpenDocument hesap tablosu (.ods) — değerler",
@@ -22946,10 +22950,15 @@
         "printTooLarge": "Bu, tek seferde yazdırmak için çok fazla: en çok {max} hücre seçip seçimi yazdırın.",
         "printHelp": "Kağıttan geniş bir tablo yarı boyuta kadar küçültülür; daha genişse sütunları birkaç sayfaya bölünür. Dondurulmuş satırlar her sayfanın üstünde yinelenir. PDF için yazıcı olarak “PDF olarak kaydet”i seçin.",
         "limitXls": ".xls biçimi sayfa başına en fazla 65.536 satır, 256 sütun ve hücre başına 32.767 karakter tutar: fazlası dışarıda kalır. Her şeyi korumak için .xlsx seçin.",
-        "note": "Açılan dosyalardaki grafikler ve açıklamalar korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, gizli satır ve sütunları, dondurulmuş bölmeleri, bağlantıları, birleştirilmiş hücreleri ve yazı tipleri ile boyutları dahil değiştirebildiği biçimlendirmeyi korur.",
+        "note": "Açılan dosyalardaki grafikler korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, gizli satır ve sütunları, dondurulmuş bölmeleri, bağlantıları, notları, birleştirilmiş hücreleri ve yazı tipleri ile boyutları dahil değiştirebildiği biçimlendirmeyi korur.",
         "functionsTitle": "Kullanabileceğiniz işlevler ({count})",
         "functionsHelp": "Formüller = ile başlar, örneğin =SUM({example}). Bağımsız değişkenler arasında virgül veya noktalı virgül kullanın.",
-        "defaultName": "hesap-tablosu"
+        "defaultName": "hesap-tablosu",
+        "cellNote": "Not",
+        "noteTitle": "{cell} hücresinin notu",
+        "noteApply": "Notu kaydet",
+        "noteRemove": "Notu kaldır",
+        "noteClose": "Notu kapat"
       }
     },
     "presentation-editor": {

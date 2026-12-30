@@ -1103,6 +1103,55 @@ test.describe("Spreadsheet editor", () => {
     await page.getByTestId("file-input").setInputFiles({ name: "image.png", mimeType: "image/png", buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0]) });
     await expect(page.getByTestId("sheet-error")).toHaveText(/image\.png isn't a spreadsheet this editor can open/);
   });
+  test("writes, shows and removes notes on cells, keeping them in XLSX and ODS files and when one is opened", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await clickCell(page, "A1");
+    await page.keyboard.type("Total");
+    await page.keyboard.press("Enter");
+    await clickCell(page, "A1");
+    await page.getByTestId("sheet-note-open").click();
+    await expect(page.getByTestId("sheet-note-draft")).toBeFocused();
+    await page.keyboard.type("Check this");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("before Friday");
+    await page.getByTestId("sheet-note-apply").click();
+    await expect(page.getByTestId("sheet-active-note")).toHaveText("Note on A1: Check this\nbefore Friday");
+    await expect(page.locator('[data-note="A1"]')).toHaveAttribute("title", "Check this\nbefore Friday");
+    // An empty cell can have one too, from the keyboard.
+    await clickCell(page, "B3");
+    await expect(page.getByTestId("sheet-active-note")).toHaveCount(0);
+    await page.keyboard.press("Shift+F2");
+    await page.keyboard.type("Empty");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(page.getByTestId("sheet-note")).toHaveCount(0);
+    await expect(page.locator('[data-note="B3"]')).toHaveCount(1);
+    // Clearing the formatting keeps it.
+    await page.getByTestId("sheet-clear-format").click();
+    await expect(page.locator('[data-note="B3"]')).toHaveCount(1);
+    // From the top of the page, so that no button is half under the site's sticky header.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(results.violations).toEqual([]);
+
+    const xlsx = readFileSync((await downloadResult(page, "notes.xlsx")).path);
+    const note = (s: { styles?: ({ note?: string } | undefined)[][] }, r: number, c: number) => s.styles?.[r]?.[c]?.note;
+    const saved = readXlsx(new Uint8Array(xlsx), { styles: true }).sheets[0]!;
+    expect([note(saved, 0, 0), note(saved, 2, 1)]).toEqual(["Check this\nbefore Friday", "Empty"]);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    const ods = readOds(new Uint8Array(readFileSync((await downloadResult(page, "notes.ods")).path)), { styles: true }).sheets[0]!;
+    expect([note(ods, 0, 0), note(ods, 2, 1)]).toEqual(["Check this\nbefore Friday", "Empty"]);
+
+    await clickCell(page, "B3");
+    await page.getByTestId("sheet-note-open").click();
+    await page.getByTestId("sheet-note-remove").click();
+    await expect(page.locator("[data-note]")).toHaveCount(1);
+    page.on("dialog", (d) => void d.accept());
+    await page.getByTestId("file-input").setInputFiles({ name: "notes.xlsx", mimeType: XLSX_MIME, buffer: xlsx });
+    await expect(page.locator("[data-note]")).toHaveCount(2);
+    await clickCell(page, "B3");
+    await expect(page.getByTestId("sheet-active-note")).toHaveText("Note on B3: Empty");
+  });
+
   test("prints the sheet, the selection or every sheet on the paper chosen, from the button and Ctrl+P", async ({ page }) => {
     await page.addInitScript(() => {
       (window as unknown as { prints: number }).prints = 0;

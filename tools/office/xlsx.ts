@@ -9,7 +9,7 @@
 import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
-import { linkLook, ooxmlColor, styleKey, tidyLink, tidyStyle, tidyStyles, withLink, type CellStyle, type StyleGrid } from "./cell-style";
+import { linkLook, ooxmlColor, styleKey, tidyLink, tidyStyle, tidyStyles, withLink, withNotes, tidyNote, type CellStyle, type StyleGrid } from "./cell-style";
 import { EDGES, ooxmlBorder, ooxmlBorderXml } from "./cell-border";
 import { roundWidth, tidyWidths } from "./col-width";
 import { fileRowHeight, roundHeight } from "./row-height";
@@ -82,6 +82,10 @@ export interface XlsxBook {
 const utf8 = new TextDecoder();
 /** Largest number of cells read from one workbook (memory guard). */
 export const MAX_CELLS = 5_000_000;
+
+/** How far past the data notes on empty cells are kept. */
+export const NOTE_ROWS = 1000;
+export const NOTE_COLS = 100;
 
 function resolve(base: string, target: string) {
   if (target.startsWith("/")) return target.slice(1);
@@ -514,6 +518,28 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
         if (tidy) sheet.styles = tidy;
         else delete sheet.styles;
       }
+      // Notes: the comments part, or a threaded comment's own text (its note only says that Excel is too old for it).
+      const notes = new Map<string, string>();
+      const partOf = (kind: RegExp) => (relDoc ? children(first(relDoc, "Relationships") ?? relDoc, "Relationship") : []).filter((r) => kind.test(r.attrs.Type ?? "") && r.attrs.Target).map((r) => xml(resolve(path!, r.attrs.Target!)));
+      for (const part of partOf(/\/comments$/i)) {
+        const list = part && find(part, "commentList");
+        for (const c of children(list ?? undefined, "comment")) if (c.attrs.ref) notes.set(c.attrs.ref, richText(first(c, "text") ?? c));
+      }
+      for (const part of partOf(/\/threadedComment$/i)) {
+        const threads = new Map<string, string[]>();
+        for (const c of part ? children(first(part, "ThreadedComments"), "threadedComment") : []) {
+          const text = first(c, "text")?.children.filter((x) => typeof x === "string").join("");
+          if (c.attrs.ref && text) threads.set(c.attrs.ref, [...(threads.get(c.attrs.ref) ?? []), text]);
+        }
+        for (const [ref, texts] of threads) notes.set(ref, texts.join("\n"));
+      }
+      // Notes are kept on empty cells too, a little past the data.
+      const placed = [...notes].flatMap(([ref, note]) => {
+        const at = corner(ref);
+        return at && at.r < rows.length + NOTE_ROWS && at.c < width + NOTE_COLS ? [{ row: at.r, col: at.c, note }] : [];
+      });
+      const noted = withNotes(sheet.styles, placed);
+      if (noted) sheet.styles = noted;
     }
     if (o.merges) {
       const list = children(find(doc, "mergeCells") ?? find(doc, "x:mergeCells"), "mergeCell").flatMap((m) => parseRangeRef(m.attrs.ref ?? "") ?? []);
@@ -527,6 +553,20 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
 }
 
 /* ---------- writing ---------- */
+
+/** A sheet's notes: their text, and a hidden box beside each cell, as tall as its text needs (Excel shows none without one). */
+function notesXml(notes: { r: number; c: number; note: string }[], sheet: number): { comments: string; drawing: string } {
+  const list = notes.map(({ r, c, note }) => `<comment ref="${columnName(c)}${r + 1}" authorId="0"><text><r><t xml:space="preserve">${esc(note)}</t></r></text></comment>`);
+  const shapes = notes.map(({ r, c, note }, i) => {
+    const lines = note.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 24)), 0);
+    const tall = Math.min(20, Math.max(4, lines + 1));
+    return `<v:shape id="_x0000_s${sheet * 1024 + i + 1}" type="#_x0000_t202" style="position:absolute;visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto"><v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${c + 1}, 15, ${Math.max(0, r - 1)}, 10, ${c + 3}, 15, ${Math.max(0, r - 1) + tall}, 4</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${r}</x:Row><x:Column>${c}</x:Column></x:ClientData></v:shape>`;
+  });
+  return {
+    comments: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author></author></authors><commentList>${list.join("")}</commentList></comments>`,
+    drawing: `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="${sheet}"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>${shapes.join("")}</xml>`,
+  };
+}
 
 export interface WriteXlsxOptions {
   /** Store number-looking cells as numbers (leading zeros and very long digit strings stay text). */
@@ -677,6 +717,8 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
 
   // Each sheet's relationships to the web and mail addresses its links open; none for a sheet without them.
   const sheetRels: (string | null)[] = [];
+  // Each sheet's notes and the boxes Excel draws them in; none for a sheet without them.
+  const sheetNotes: ({ comments: string; drawing: string } | null)[] = [];
   const sheetXml = sheets.map((sheet, sheetIndex) => {
     const widths: number[] = [];
     const rowsXml: string[] = [];
@@ -761,15 +803,31 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
         }
       }),
     );
+    const notes: { r: number; c: number; note: string }[] = [];
+    (sheet.styles ?? []).forEach((line, r) =>
+      line?.forEach((st, c) => {
+        const note = tidyNote(st?.note);
+        if (note) notes.push({ r, c, note });
+      }),
+    );
+    let legacyDrawing = "";
+    if (notes.length) {
+      const n = sheetIndex + 1;
+      const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+      relXml.push(`<Relationship Id="rId${relXml.length + 1}" Type="${REL}/vmlDrawing" Target="../drawings/vmlDrawing${n}.vml"/>`);
+      legacyDrawing = `<legacyDrawing r:id="rId${relXml.length}"/>`;
+      relXml.push(`<Relationship Id="rId${relXml.length + 1}" Type="${REL}/comments" Target="../comments${n}.xml"/>`);
+      sheetNotes.push(notesXml(notes, n));
+    } else sheetNotes.push(null);
     sheetRels.push(relXml.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml.join("")}</Relationships>` : null);
     const hyperlinks = linkXml.length ? `<hyperlinks>${linkXml.join("")}</hyperlinks>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${mergeXml}${hyperlinks}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${mergeXml}${hyperlinks}${legacyDrawing}</worksheet>`;
   });
   const enc = new TextEncoder();
   const files: Record<string, string> = {
     "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`,
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${sheetNotes.some(Boolean) ? '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>' : ""}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}${sheetNotes.map((x, i) => (x ? `<Override PartName="/xl/comments${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>` : "")).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`,
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -785,6 +843,11 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
   sheetXml.forEach((x, i) => (files[`xl/worksheets/sheet${i + 1}.xml`] = x));
   sheetRels.forEach((x, i) => {
     if (x) files[`xl/worksheets/_rels/sheet${i + 1}.xml.rels`] = x;
+  });
+  sheetNotes.forEach((x, i) => {
+    if (!x) return;
+    files[`xl/comments${i + 1}.xml`] = x.comments;
+    files[`xl/drawings/vmlDrawing${i + 1}.vml`] = x.drawing;
   });
   const mtime = new Date(2020, 0, 1);
   return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, [enc.encode(v), { mtime }]])), { level: 6 });

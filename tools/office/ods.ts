@@ -9,7 +9,7 @@ import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
 import { EDGES, odfBorder, odfBorderValue, type Edge } from "./cell-border";
-import { dropLink, styleKey, tidyLink, tidyStyle, tidyStyles, withLink, type CellStyle, type StyleGrid } from "./cell-style";
+import { dropLink, styleKey, tidyLink, tidyStyle, tidyStyles, withLink, withNotes, tidyNote, type CellStyle, type StyleGrid } from "./cell-style";
 import { lengthToWidth, tidyWidths, widthToLength } from "./col-width";
 import { fileRowHeight, heightToLength, lengthToHeight } from "./row-height";
 import { ordered, rowMerges, tidyMerges, type MergedRange } from "./merges";
@@ -19,7 +19,7 @@ import { isDateCode, isPlainDateCode } from "./num-format";
 import { odfText } from "./odt";
 import { tidyFont } from "./text-font";
 import { lengthPt } from "./text-size";
-import { asNumber, MAX_CELLS, numberText, sheetName, type Sheet, type XlsxBook, type Freeze, tidyFreeze, tidyHidden } from "./xlsx";
+import { asNumber, MAX_CELLS, NOTE_COLS, NOTE_ROWS, numberText, sheetName, type Sheet, type XlsxBook, type Freeze, tidyFreeze, tidyHidden } from "./xlsx";
 import { elements, find, parseXml, textOf, type XNode } from "./xml";
 
 const utf8 = new TextDecoder();
@@ -282,6 +282,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     const mergeList: MergedRange[] = [];
     // With o.styles: cells whose text links somewhere, as [row, column, rows, columns, link].
     const linkRuns: [number, number, number, number, string][] = [];
+    const notes: { row: number; col: number; note: string }[] = [];
     const addRow = (row: XNode) => {
       const repeatRows = Math.max(1, Number(row.attrs["table:number-rows-repeated"] ?? "1") || 1);
       const at = rows.length + emptyRows;
@@ -301,6 +302,8 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
           const href = firstLink(c);
           const link = href ? tidyLink(linkFromOdf(href)) : undefined;
           if (link) linkRuns.push([at, col, repeatRows, repeat, link]);
+          const annotation = elements(c).find((x) => x.name === "office:annotation");
+          if (annotation) notes.push({ row: at, col, note: cellText(annotation) });
         }
         if (o.merges && c.name === "table:table-cell") {
           const across = Number(c.attrs["table:number-columns-spanned"] ?? "1") || 1;
@@ -431,6 +434,9 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       const tidy = tidyStyles(grid);
       if (tidy) sheet.styles = tidy;
     }
+    // Notes are kept on empty cells too, a little past the data.
+    const noted = withNotes(sheet.styles, notes.filter((n) => n.row < rows.length + NOTE_ROWS && n.col < width + NOTE_COLS));
+    if (noted) sheet.styles = noted;
     sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format");
@@ -531,7 +537,15 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     );
   };
 
-  const cellXml = (value: string, header: boolean, linked?: CellStyle) => {
+  /** A cell with its note, which goes before its text. */
+  const cellXml = (value: string, header: boolean, st?: CellStyle) => {
+    const xml = plainCellXml(value, header, st);
+    const note = tidyNote(st?.note);
+    if (!note) return xml;
+    const annotation = `<office:annotation>${note.split("\n").map((line) => `<text:p>${odfText(line)}</text:p>`).join("")}</office:annotation>`;
+    return xml.endsWith("/>") && xml.indexOf(">") === xml.length - 1 ? `${xml.slice(0, -2)}>${annotation}</table:table-cell>` : xml.replace(">", () => `>${annotation}`);
+  };
+  const plainCellXml = (value: string, header: boolean, linked?: CellStyle) => {
     // A link wraps the cell's text; it isn't part of the cell's style.
     const link = tidyLink(linked?.link);
     const look = dropLink(linked);
