@@ -48,6 +48,7 @@ import {
   RemoveFormatting,
   Search,
   StickyNote,
+  Tag,
   Square,
   SquareDashed,
   Strikethrough,
@@ -93,6 +94,8 @@ import { clearLook, pasteLook, type CopiedLook } from "./copy";
 import { filteredRows, type SheetFilter } from "../filter";
 import { filterItems, filterRange, refilter, setFilter, shownRuns, withColumn, withoutFiltered } from "./filter";
 import { FilterPanel } from "./FilterPanel";
+import { goodName, nameFormula, removeName, setName, type DefinedName } from "./names";
+import { NamesPanel } from "./NamesPanel";
 import { continueSeries } from "./series";
 import { ICON_SETS } from "./icons";
 import { ConditionalPanel } from "./ConditionalPanel";
@@ -102,7 +105,7 @@ import { allows, entryDraft, listItems, MAX_OFFERED, setValidation, takesTwo, va
 import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
-import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, ruledSheets, valueSheets, xlsxSheets } from "./model";
+import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, ruledSheets, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -314,6 +317,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [entryOpen, setEntryOpen] = useState(false);
   /** The column whose filter the panel shows; -1 when there is no table to filter. */
   const [filterCol, setFilterCol] = useState<number | null>(null);
+  const [namesOpen, setNamesOpen] = useState(false);
   const [filterNote, setFilterNote] = useState<string | null>(null);
   /** What a cell's rule refused, or kept with a warning. */
   const [refused, setRefused] = useState<{ cell: string; value: string; rule: Validation; kept: boolean } | null>(null);
@@ -345,6 +349,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const pointerType = useRef("mouse");
 
   const calc = useMemo(() => new Calculator(book), [book]);
+  const knownNames = useMemo(() => nameSet(book.names), [book.names]);
   const cond = useMemo(() => new Conditional(book, calc, sheet), [book, calc, sheet]);
   const sortOpen = sorting !== null;
   useEffect(() => {
@@ -729,6 +734,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setCondOpen(false);
     setEntryOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
     setColorPanel(colorPanel === kind ? null : kind);
   };
   const closeColor = () => {
@@ -837,6 +843,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setCondOpen(false);
     setEntryOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
     const range: Range = b.top === b.bottom && b.left === b.right ? currentRegion(cells, sel.row, sel.col) : { ...b };
     setSel({ row: range.top, col: range.left, row2: range.bottom, col2: range.right });
     setSorting({ range, header: looksLikeHeader(cells, range, (r, c) => calc.value(sheet, r, c)), key: clamp(sel.col, range.left, range.right) });
@@ -872,6 +879,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setNotePanel(null);
     setCondOpen(false);
     setEntryOpen(false);
+    setNamesOpen(false);
     if (filterCol !== null) return closeFilter();
     if (filter) return setFilterCol(clamp(sel.col, filter.range.left, filter.range.right));
     const range = filterRange(cells, b);
@@ -881,8 +889,23 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     }
     setFilterCol(range ? clamp(sel.col, range.left, range.right) : -1);
   };
+  /** Opens the panel for names, closing the others. */
+  const openNames = () => {
+    commit();
+    setFinding(null);
+    setSorting(null);
+    setWidthPanel(null);
+    setColorPanel(null);
+    setLinkPanel(null);
+    setNotePanel(null);
+    setCondOpen(false);
+    setEntryOpen(false);
+    setFilterCol(null);
+    setNamesOpen(!namesOpen);
+  };
   const closeFilter = () => {
     setFilterCol(null);
+    setNamesOpen(false);
     focusGrid();
   };
   const changeFilter = (next: SheetFilter | null) => {
@@ -1009,6 +1032,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setCondOpen(false);
     setEntryOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
     // The panel changes every selected row.
     const current = heights?.[sel.row] || DEFAULT_ROW_HEIGHT;
     setWidthPanel({ axis: "row", from: b.top, to: b.bottom, draft: String(current), invalid: false });
@@ -1023,6 +1047,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setCondOpen(false);
     setEntryOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
     // The panel changes every selected column.
     const current = widths?.[sel.col] || pxToWidth(COL_W);
     setWidthPanel({ from: b.left, to: b.right, draft: String(Math.round(current * 100) / 100), invalid: false });
@@ -1069,6 +1094,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setCondOpen(false);
     setEntryOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
     setFinding((f) => (f ? { ...f, replacing: f.replacing || replacing } : { query: "", replacement: "", matchCase: false, wholeCell: false, replacing }));
     findRef.current?.focus();
     findRef.current?.select();
@@ -1089,6 +1115,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setCondOpen(false);
     setEntryOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
     setLinkPanel({ draft: book.sheets[sheet]!.styles?.[b.top]?.[b.left]?.link ?? "", invalid: false });
   };
   const closeLink = () => {
@@ -1123,6 +1150,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setCondOpen(false);
     setEntryOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
     setNotePanel({ draft: activeNote ?? "" });
   };
   const closeNote = () => {
@@ -1130,6 +1158,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setCondOpen(false);
     setEntryOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
     focusGrid();
   };
   /** Opens the conditional formatting panel, closing the others. */
@@ -1144,6 +1173,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setCondOpen(!condOpen);
     setEntryOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
   };
   /** Opens the panel for what may be entered, closing the others. */
   const openEntry = () => {
@@ -1156,6 +1186,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setNotePanel(null);
     setCondOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
     setEntryOpen(!entryOpen);
   };
   /** Gives the active cell a note; none takes its note away. */
@@ -1502,13 +1533,14 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         let next: EditBook;
         if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
           let sheets: Sheet[];
+          let names: DefinedName[] | undefined;
           try {
-            sheets = readXlsx(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true }).sheets;
+            ({ sheets, names } = readXlsx(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, names: true }));
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
-            sheets = readOds(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true }).sheets;
+            ({ sheets, names } = readOds(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true, names: true }));
           }
-          next = bookFromSheets(sheets);
+          next = bookFromSheets(sheets, names);
         } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true, conditional: true }).sheets);
         else {
           const decoded = decodeText(bytes);
@@ -1554,12 +1586,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const base = fileName ? fileName.replace(/\.[^.]+$/, "") : ui.defaultName!;
     let data: Uint8Array | string;
     if (saveFormat === "xlsx") {
-      const { sheets, cell } = xlsxSheets(book, calc);
-      data = writeXlsx(sheets, { numbers: true, dates: true, booleans: true, header: false, cell });
+      const { sheets, cell, names } = xlsxSheets(book, calc);
+      data = writeXlsx(sheets, { numbers: true, dates: true, booleans: true, header: false, cell, names });
     } else if (saveFormat === "ods") {
-      const { sheets, formula } = odsSheets(book, calc);
-      data = writeOds(sheets, { types: true, header: false, formula });
-    } else if (saveFormat === "xls") data = writeXls(ruledSheets(book, calc), { types: true, header: false, styles: true });
+      const { sheets, formula, names } = odsSheets(book, calc);
+      data = writeOds(sheets, { types: true, header: false, formula, names });
+    } else if (saveFormat === "xls") data = writeXls(ruledSheets(book, calc, true), { types: true, header: false, styles: true });
     else data = "\ufeff" + writeCsv(valueSheets(book, calc)[sheet]!.rows, { delimiter: ",", lineEnding: "\r\n" });
     const blob = typeof data === "string" ? new Blob([data], { type: `${MIME.csv};charset=utf-8` }) : new Blob([data as Uint8Array<ArrayBuffer>], { type: MIME[saveFormat] });
     const url = URL.createObjectURL(blob);
@@ -2193,10 +2225,24 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       />,
     );
 
-  const goToName = (text: string) => {
+  /** The selection's address, or its name if it has one. */
+  const selectionLabel = () => {
+    const text = selectionName(sel, b);
+    const formula = book.names && nameFormula(text, book.sheets[sheet]!.name);
+    return book.names?.find((x) => x.formula === formula)?.name ?? text;
+  };
+  /** Selects the cells of a reference or name; with `define`, a new name is given to the selection. */
+  const goToName = (text: string, define = false) => {
     setNameDraft(null);
     try {
-      const node = parseFormula(text.trim());
+      const own = book.names?.find((x) => x.name.toLowerCase() === text.trim().toLowerCase());
+      const node = parseFormula(own?.formula ?? text.trim());
+      if (define && node.t === "name" && goodName(text.trim())) {
+        const formula = nameFormula(selectionName(sel, b), book.sheets[sheet]!.name);
+        if (!namesOpen) openNames();
+        if (formula) apply((bk) => setName(bk, { name: text.trim(), formula }));
+        return;
+      }
       if (node.t !== "ref" && node.t !== "range") return focusGrid();
       const ref = node.t === "ref" ? node.ref : node.from;
       const to = node.t === "range" ? node.to : node.ref;
@@ -2502,6 +2548,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <span className="hidden sm:inline">{ui.filter}</span>
             <span className="sr-only sm:hidden">{ui.filter}</span>
           </button>
+          <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openNames} title={ui.namesTitle} aria-expanded={namesOpen} data-testid="sheet-names-open">
+            <Tag size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">{ui.names}</span>
+            <span className="sr-only sm:hidden">{ui.names}</span>
+          </button>
         </div>
         {colorPanel === "border" && (
           <div
@@ -2712,12 +2763,14 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             key={sheet}
             ui={ui}
             rules={book.sheets[sheet]!.conditional}
+            names={knownNames}
             selection={rangesText([b])}
             onChange={(rules) => apply((bk) => setRules(bk, sheet, rules))}
             onClose={() => {
               setCondOpen(false);
     setEntryOpen(false);
     setFilterCol(null);
+    setNamesOpen(false);
               focusGrid();
             }}
           />
@@ -2727,6 +2780,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             key={`${sheet}:${sel.row}:${sel.col}`}
             ui={ui}
             rule={entryRuleHere}
+            names={knownNames}
             row={sel.row}
             col={sel.col}
             onChange={(rule) => {
@@ -2737,6 +2791,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             onClose={() => {
               setEntryOpen(false);
               setFilterCol(null);
+              setNamesOpen(false);
               focusGrid();
             }}
           />
@@ -2854,6 +2909,21 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               <X size={16} aria-hidden="true" />
             </button>
           </div>
+        )}
+        {namesOpen && (
+          <NamesPanel
+            ui={ui}
+            names={book.names ?? []}
+            sheet={book.sheets[sheet]!.name}
+            selection={selectionName(sel, b)}
+            onSet={(name) => apply((bk) => setName(bk, name))}
+            onRemove={(name) => apply((bk) => removeName(bk, name))}
+            onGo={(name) => goToName(name)}
+            onClose={() => {
+              setNamesOpen(false);
+              focusGrid();
+            }}
+          />
         )}
         {filterCol !== null && (
           <div
@@ -2987,9 +3057,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           <input
             className="input min-h-9 w-28 shrink-0 font-mono text-sm"
             aria-label={ui.nameBox}
-            value={nameDraft ?? selectionName(sel, b)}
+            value={nameDraft ?? selectionLabel()}
             onFocus={(e) => {
-              setNameDraft(selectionName(sel, b));
+              setNameDraft(selectionLabel());
               e.currentTarget.select();
             }}
             onChange={(e) => setNameDraft(e.target.value)}
@@ -2997,7 +3067,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                goToName(e.currentTarget.value);
+                goToName(e.currentTarget.value, true);
               } else if (e.key === "Escape") {
                 setNameDraft(null);
                 focusGrid();
@@ -3235,6 +3305,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         {(saveFormat === "xls" || saveFormat === "csv") && book.sheets.some((s) => s.filter) && (
           <p className="text-muted text-xs" data-testid="sheet-filter-note">
             {ui.filterNote}
+          </p>
+        )}
+        {(saveFormat === "xls" || saveFormat === "csv") && !!book.names?.length && (
+          <p className="text-muted text-xs" data-testid="sheet-names-note">
+            {ui.nameNote}
           </p>
         )}
         {(saveFormat === "xls" || saveFormat === "csv") && book.sheets.some((s) => s.validations) && (

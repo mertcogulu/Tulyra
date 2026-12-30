@@ -5,8 +5,8 @@
  * "14:30:00", booleans as TRUE/FALSE and text as is. Formulas are read as
  * their last calculated values. Own code.
  */
-import { inlineNames } from "./sheet/names";
-import { fromOdf, odfNameText } from "./sheet/odf-formula";
+import { inlineNames, keptNames, type DefinedName } from "./sheet/names";
+import { fromOdf, odfNameText, odfNameXml } from "./sheet/odf-formula";
 import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
@@ -168,7 +168,7 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
   return out;
 }
 
-export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean; /** Rules for what may be entered in cells. */ validations?: boolean; /** Filters, with hidden. */ filter?: boolean } = {}): XlsxBook {
+export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean; /** Rules for what may be entered in cells. */ validations?: boolean; /** Filters, with hidden. */ filter?: boolean; /** Defined names, with formulas. */ names?: boolean } = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
     entries = listZip(data, { maxEntries: 50_000 }).entries;
@@ -282,18 +282,22 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
   }
   // With o.formulas: defined names by the number of their sheet, for the whole workbook without one.
   const names = new Map<string, string>();
+  const labels = new Map<string, string>();
   const addNames = (parent: XNode, scope: string) => {
     const list = o.formulas ? elements(parent).find((x) => x.name === "table:named-expressions") : undefined;
     for (const x of list ? elements(list) : []) {
       const a = x.attrs;
       const text = odfNameText(a["table:cell-range-address"], a["table:expression"], a["table:base-cell-address"]);
-      if (a["table:name"] && text) names.set(`${scope}|${a["table:name"].toLowerCase()}`, text);
+      if (!a["table:name"] || !text) continue;
+      names.set(`${scope}|${a["table:name"].toLowerCase()}`, text);
+      labels.set(`${scope}|${a["table:name"].toLowerCase()}`, a["table:name"]);
     }
   };
   addNames(book, "");
   elements(book)
     .filter((x) => x.name === "table:table")
     .forEach((t, i) => addNames(t, String(i)));
+  const kept = o.names ? keptNames(names, labels, elements(book).filter((x) => x.name === "table:table").map((x) => x.attrs["table:name"] ?? "")) : [];
   const inline = inlineNames(names);
   const filters = o.filter ? readOdfFilters(book) : null;
   for (const table of elements(book)) {
@@ -505,12 +509,14 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format");
-  return { sheets };
+  return { sheets, ...(kept.length ? { names: kept } : {}) };
 }
 
 // ---------------------------------------------------------------- writer
 
 export interface WriteOdsOptions {
+  /** Defined names, with formulas as typed. */
+  names?: DefinedName[];
   /** Store numbers, ISO dates and times, and TRUE/FALSE with their types. */
   types: boolean;
   /** Bold first row (always text). */
@@ -784,7 +790,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const faces = [...new Set([...looks.values()].map((v) => v.look.font).filter((f): f is string => !!f))];
   const faceDecls = faces.length ? `<office:font-face-decls>${faces.map((f) => `<style:font-face style:name="${esc(f)}" svg:font-family="${esc(`'${f}'`)}"/>`).join("")}</office:font-face-decls>` : "";
   const content = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-content ${NS}>${faceDecls}<office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${entryRules.length ? `<table:content-validations>${entryRules.join("")}</table:content-validations>` : ""}${tables}${filterRanges.length ? `<table:database-ranges>${filterRanges.join("")}</table:database-ranges>` : ""}</office:spreadsheet></office:body></office:document-content>`;
+<office:document-content ${NS}>${faceDecls}<office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${entryRules.length ? `<table:content-validations>${entryRules.join("")}</table:content-validations>` : ""}${tables}${o.names?.length ? `<table:named-expressions>${o.names.map((x) => odfNameXml(x, sheets[0]!.name, esc)).join("")}</table:named-expressions>` : ""}${filterRanges.length ? `<table:database-ranges>${filterRanges.join("")}</table:database-ranges>` : ""}</office:spreadsheet></office:body></office:document-content>`;
   const styles = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles ${NS}><office:styles><style:default-style style:family="table-cell"><style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/></style:default-style><style:style style:name="Default" style:family="table-cell"/>${[...ruleLooks.values()].map((r) => r.xml).join("")}</office:styles></office:document-styles>`;
   const meta = `<?xml version="1.0" encoding="UTF-8"?>

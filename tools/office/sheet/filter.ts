@@ -74,7 +74,7 @@ export function columnTest(column: FilterColumn): (c: FilterCell) => boolean {
   };
 }
 
-const replaced = (book: EditBook, sheet: number, next: EditSheet): EditBook => ({ sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) });
+const replaced = (book: EditBook, sheet: number, next: EditSheet): EditBook => ({ ...book, sheets: book.sheets.map((x, i) => (i === sheet ? next : x)) });
 
 /** The table a filter is for: the selection, or the block of data around one cell; null when it has no rows below a header. */
 export function filterRange(cells: string[][], b: MergedRange): MergedRange | null {
