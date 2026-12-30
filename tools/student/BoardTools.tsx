@@ -1,6 +1,7 @@
 "use client";
 
 /** Kanban board and project timeline (Gantt). Everything stays in this tab; save boards and plans as files. */
+import { monthFirst } from "@/tools/data/dates";
 import { readText } from "@/lib/text-encoding";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download, FileUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useId, useRef, useState, type DragEvent } from "react";
@@ -446,7 +447,7 @@ export function ProjectTimelineTool({ slug, messages }: ToolUiProps) {
     }
   }
   function importCsv(text: string) {
-    const r = tasksFromCsv(text);
+    const r = tasksFromCsv(text, monthFirst(locale));
     if (!r || !r.tasks.length) return setNote(ui.csvError!);
     touch();
     setTasks(r.tasks);

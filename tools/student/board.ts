@@ -2,6 +2,9 @@
  * Kanban boards and project timelines (own code, unit-tested). Boards save as JSON or Markdown
  * checklists; timelines read and write CSV and are drawn as SVG Gantt charts.
  */
+import { anyCase } from "@/lib/letter-case";
+import { dateReader, isoDay } from "@/tools/data/dates";
+import { toNumber } from "@/tools/data/numbers";
 import { detectSeparator, splitDelimited } from "@/tools/student/cards";
 import { addDays, parseIso, toIso, type Ymd } from "@/tools/student/planner";
 
@@ -212,29 +215,41 @@ export function tasksToCsv(tasks: Task[]): string {
   return ["name,start,end,progress,group", ...tasks.map((t) => [q(t.name), t.start, t.end, String(t.progress), q(t.group)].join(","))].join("\r\n") + "\r\n";
 }
 
-/** Reads CSV with a header naming at least name, start and end (any order, case-insensitive). */
-export function tasksFromCsv(text: string): { tasks: Task[]; skipped: number } | null {
+/** Reads CSV with a header naming at least name, start and end in English, Turkish or Russian (any order and letter case). */
+export function tasksFromCsv(text: string, monthLeads?: boolean): { tasks: Task[]; skipped: number } | null {
   const rows = splitDelimited(text, { tab: "\t", comma: ",", semicolon: ";" }[detectSeparator(text)]);
-  const head = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
-  const col = (names: string[]) => head.findIndex((h) => names.includes(h));
-  const ni = col(["name", "task", "title"]);
-  const si = col(["start", "start date", "begin"]);
-  const ei = col(["end", "end date", "finish", "due"]);
+  const head = (rows[0] ?? []).map((h) => h.trim());
+  const col = (names: string[]) => {
+    const re = new RegExp(`^(?:${names.map(anyCase).join("|")})$`, "u");
+    return head.findIndex((h) => re.test(h));
+  };
+  const ni = col(["name", "task", "title", "görev", "görev adı", "iş", "ad", "adı", "başlık", "задача", "название", "имя"]);
+  const si = col(["start", "start date", "begin", "başlangıç", "başlangıç tarihi", "başlama", "начало", "дата начала"]);
+  const ei = col(["end", "end date", "finish", "due", "bitiş", "bitiş tarihi", "son", "son tarih", "teslim", "конец", "окончание", "дата окончания", "срок"]);
   if (ni < 0 || si < 0 || ei < 0) return null;
-  const pi = col(["progress", "%", "done"]);
-  const gi = col(["group", "phase", "category"]);
+  const pi = col(["progress", "%", "done", "ilerleme", "tamamlanan", "yüzde", "прогресс", "выполнено", "готово"]);
+  const gi = col(["group", "phase", "category", "grup", "aşama", "kategori", "группа", "этап", "категория"]);
+  // Only what looks like a date takes part in telling day and month apart; other rows are skipped.
+  const read = dateReader(
+    rows.slice(1).flatMap((r) => [r[si] ?? "", r[ei] ?? ""]).filter((c) => dateReader([c], monthLeads ?? false)),
+    monthLeads ?? false,
+  );
+  const day = (s: string) => {
+    const t = read?.(s) ?? null;
+    return t === null ? "" : isoDay(t);
+  };
   const tasks: Task[] = [];
   let skipped = 0;
   for (const r of rows.slice(1)) {
     if (r.every((c) => !c.trim())) continue;
     const name = (r[ni] ?? "").trim();
-    const start = (r[si] ?? "").trim();
-    const end = (r[ei] ?? "").trim();
+    const start = day(r[si] ?? "");
+    const end = day(r[ei] ?? "");
     if (!name || !parseIso(start) || !parseIso(end)) {
       skipped++;
       continue;
     }
-    const p = Number((r[pi] ?? "").replace("%", "").trim());
+    const p = toNumber(r[pi] ?? "") ?? 0;
     tasks.push({ name: name.slice(0, 120), start, end, progress: Number.isFinite(p) ? Math.max(0, Math.min(100, Math.round(p))) : 0, group: (r[gi] ?? "").trim().slice(0, 40) });
   }
   return { tasks: tasks.slice(0, MAX_TASKS), skipped: skipped + Math.max(0, tasks.length - MAX_TASKS) };

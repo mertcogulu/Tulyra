@@ -1,4 +1,5 @@
 /** Pivot tables and charts from CSV columns (own code, unit-tested). */
+import { dateReader } from "./dates";
 import { columnNumbers } from "./numbers";
 
 export type Aggregate = "count" | "sum" | "avg" | "min" | "max" | "distinct";
@@ -14,6 +15,8 @@ export interface PivotOptions {
   aggregate: Aggregate;
   /** Most distinct column values kept; the rest are reported. */
   maxColumns?: number;
+  /** Dates like 03/04/2026 start with the month when no other date of the column tells. */
+  monthFirst?: boolean;
 }
 
 export interface PivotResult {
@@ -67,12 +70,19 @@ class Acc {
   }
 }
 
+/** Group names in natural order, dates by time. */
+function groupOrder(names: string[], monthLeads?: boolean): (a: string, b: string) => number {
+  const time = dateReader(names, monthLeads);
+  return (a, b) => (time && a && b ? time(a)! - time(b)! : 0) || collator.compare(a, b);
+}
+
 export function pivot(body: string[][], o: PivotOptions): PivotResult {
   const agg = o.aggregate;
   const maxCols = o.maxColumns ?? 100;
   const valueCol = agg === "count" ? null : o.value;
   // Column keys in natural order, capped.
-  const allCols = o.column === null ? [""] : [...new Set(body.map((r) => (r[o.column!] ?? "").trim()))].sort(collator.compare);
+  const allCols = o.column === null ? [""] : [...new Set(body.map((r) => (r[o.column!] ?? "").trim()))];
+  allCols.sort(groupOrder(allCols, o.monthFirst));
   const colKeys = allCols.slice(0, maxCols);
   const colIndex = new Map(colKeys.map((k, i) => [k, i]));
   const read = valueCol === null ? null : columnNumbers(body)(valueCol);
@@ -96,9 +106,10 @@ export function pivot(body: string[][], o: PivotOptions): PivotResult {
     g.total.add(raw, num, agg);
     grand.add(raw, num, agg);
   }
+  const orders = o.rows.map((_, i) => groupOrder([...new Set([...groups.values()].map((g) => g.key[i]!))], o.monthFirst));
   const sorted = [...groups.values()].sort((a, b) => {
     for (let i = 0; i < a.key.length; i++) {
-      const d = collator.compare(a.key[i]!, b.key[i]!);
+      const d = orders[i]!(a.key[i]!, b.key[i]!);
       if (d) return d;
     }
     return 0;

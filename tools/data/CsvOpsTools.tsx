@@ -1,6 +1,7 @@
 "use client";
 
 /** CSV column selector, row filter, deduplicator, sorter and transpose. */
+import { monthFirst } from "./dates";
 import { ArrowDown, ArrowUp, CircleAlert, Download, FileText, X } from "lucide-react";
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -90,7 +91,7 @@ function CsvOpsTool({ mode, slug, input, toolUi }: { mode: Mode; slug: string; i
       case "csv-column-selector":
         return { ok: true, rows: selectColumns(parsed.rows, order) };
       case "csv-row-filter": {
-        const r = filterRows(table, { column: fColumn, op: fOp, value: fValue, caseSensitive: fCase });
+        const r = filterRows(table, { column: fColumn, op: fOp, value: fValue, caseSensitive: fCase }, monthFirst(locale));
         return r.ok ? { ok: true, rows: fromTable(r.table), removed: r.removed } : r;
       }
       case "csv-deduplicator": {

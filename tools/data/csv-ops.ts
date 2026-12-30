@@ -3,6 +3,7 @@
  * duplicates, sort and transpose. The header row (when there is one) is
  * kept in place and never filtered, deduplicated or sorted.
  */
+import { dateReader, monthFirst } from "./dates";
 import { columnNumbers, toNumber as readNumber } from "./numbers";
 import { anyCase, lowerCaseFor } from "@/lib/letter-case";
 import { rectangular } from "./csv";
@@ -40,7 +41,8 @@ export interface FilterRule {
 
 export type FilterResult = { ok: true; table: Table; removed: number } | { ok: false; error: "bad_regex" | "not_number" };
 
-export function filterRows(t: Table, rule: FilterRule): FilterResult {
+/** `monthLeads` tells how to read dates like 03/04/2026 when no other date of the column does. */
+export function filterRows(t: Table, rule: FilterRule, monthLeads?: boolean): FilterResult {
   const v = rule.value;
   const body = rule.caseSensitive ? v.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&") : anyCase(v);
   const whole = rule.caseSensitive ? v.trim().replace(/[.*+?^${}()|[\]\\/]/g, "\\$&") : anyCase(v.trim());
@@ -77,7 +79,9 @@ export function filterRows(t: Table, rule: FilterRule): FilterResult {
       break;
     case "gt":
     case "lt": {
-      const read = columnNumbers(t.body)(rule.column);
+      const column = t.body.map((r) => r[rule.column] ?? "");
+      const dates = dateReader(column, monthLeads);
+      const read = dates ?? columnNumbers(t.body)(rule.column);
       const limit = read(rule.value);
       if (limit === null) return { ok: false, error: "not_number" };
       test = (c) => {
@@ -139,13 +143,15 @@ export interface SortKey {
 }
 
 /**
- * Stable sort. "auto" sorts numerically when every non-empty cell is a number, otherwise as
- * text with natural ordering ("item 2" before "item 10"). Empty cells always go last.
+ * Stable sort. "auto" sorts numerically when every non-empty cell is a number, by time when each
+ * is a date, otherwise as text with natural ordering ("item 2" before "item 10"). Empty cells always go last.
  */
 export function sortRows(t: Table, keys: SortKey[], locale: string): Table {
   const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
   const numbers = columnNumbers(t.body);
   const resolved = keys.map((k) => {
+    const dates = k.type === "auto" ? dateReader(t.body.map((r) => r[k.column] ?? ""), monthFirst(locale)) : null;
+    if (dates) return { ...k, numeric: true, read: dates };
     const read = numbers(k.column);
     const numeric = k.type === "number" || (k.type === "auto" && t.body.every((r) => (r[k.column] ?? "").trim() === "" || read(r[k.column]) !== null));
     return { ...k, numeric, read };

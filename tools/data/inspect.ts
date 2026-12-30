@@ -1,6 +1,7 @@
 /**
  * CSV missing values and column profiles, CSV ↔ HTML tables and JSON flattening (unit-tested; no DOM).
  */
+import { dateReader, isoDay } from "./dates";
 import { largest, smallest, widestRow } from "@/lib/lists";
 import { decodeHtmlEntities, plainTags } from "@/tools/text/html-entities";
 import { uniqueHeaders, type JsonValue } from "./csv";
@@ -73,7 +74,7 @@ export interface ColumnProfile {
   dates?: { min: string; max: string };
 }
 
-const BOOL = new Set(["true", "false", "yes", "no"]);
+const BOOL = new Set(["true", "false", "yes", "no", "evet", "hayır", "hayir", "да", "нет"]);
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function isoDate(s: string): string | null {
@@ -112,9 +113,11 @@ export function profileColumn(name: string, values: string[], read?: (s: string)
     };
   }
   if (filled.every((v) => BOOL.has(v.toLowerCase()))) return { ...base, type: "boolean" };
-  const dates = filled.map(isoDate);
+  const time = dateReader(filled);
+  // With a time zone, the day as written.
+  const dates = time ? filled.map((v) => isoDay(time(v)!)) : filled.map(isoDate);
   if (dates.every((d) => d !== null)) {
-    const s = (dates as string[]).slice().sort();
+    const s = dates.slice().sort();
     return { ...base, type: "date", dates: { min: s[0]!, max: s[s.length - 1]! } };
   }
   return { ...base, type: "text" };

@@ -64,6 +64,20 @@ test.describe("CSV table tools", () => {
     await expect(page.getByTestId("csv-output")).toHaveValue("item;qty\nitem 10;2\nItem 2;10\nitem 1;\n");
   });
 
+  test("sorts Turkish dates by time and filters by them", async ({ page }) => {
+    await page.goto("/tr/tools/csv-sorter/");
+    await page.getByTestId("csv-input").fill("tarih;tutar\n30.12.2025;5\n01.02.2026;7\n15.01.2026;9\n");
+    await page.getByTestId("sort-column-0").selectOption({ label: "tarih" });
+    await page.getByTestId("sort-order-0").selectOption("asc");
+    await expect(page.getByTestId("csv-output")).toHaveValue("tarih;tutar\n30.12.2025;5\n15.01.2026;9\n01.02.2026;7\n");
+    await page.goto("/tr/tools/csv-row-filter/");
+    await page.getByTestId("csv-input").fill("tarih;tutar\n30.12.2025;5\n01.02.2026;7\n15.01.2026;9\n");
+    await page.getByTestId("filter-column").selectOption({ label: "tarih" });
+    await page.getByTestId("filter-op").selectOption("gt");
+    await page.getByTestId("filter-value").fill("1.1.2026");
+    await expect(page.getByTestId("csv-output")).toHaveValue("tarih;tutar\n01.02.2026;7\n15.01.2026;9\n");
+  });
+
   test("transpose, in Turkish", async ({ page }) => {
     await page.goto("/tr/tools/csv-transpose/");
     await page.getByTestId("csv-input").fill("a,b,c\n1,2\n");

@@ -7706,7 +7706,7 @@
       "faq": [
         {
           "q": "Sayılar nasıl karşılaştırılıyor?",
-          "a": "“Büyüktür” ve “küçüktür”, 1.234,5, 1,234.5 veya %12 gibi sayıları okur; hücresi sayı olmayan satırlar dışarıda kalır."
+          "a": "“Büyüktür” ve “küçüktür”, 1.234,5, 1,234.5 veya %12 gibi sayıları, sütunun tamamı tarihse 30.12.2026 gibi tarihleri okur; hücresi böyle okunamayan satırlar dışarıda kalır."
         },
         {
           "q": "“Eşittir” boşlukları yok sayar mı?",
@@ -7784,7 +7784,7 @@
       "faq": [
         {
           "q": "“Algıla” nasıl karar veriyor?",
-          "a": "Sütundaki boş olmayan her hücre sayıysa (1.234,5, 1,234.5 veya %12 dahil) sayısal sıralar; değilse metin olarak, “ürün 2” “ürün 10”dan önce gelecek şekilde sıralar."
+          "a": "Sütundaki boş olmayan her hücre sayıysa (1.234,5, 1,234.5 veya %12 dahil) sayısal sıralar; hepsi tarihse (30.12.2026 veya 2026-12-30) zamana göre sıralar; değilse metin olarak, “ürün 2” “ürün 10”dan önce gelecek şekilde sıralar."
         },
         {
           "q": "Boş hücreler nereye gidiyor?",
@@ -15910,7 +15910,7 @@
         },
         {
           "q": "Tür nasıl belirleniyor?",
-          "a": "Bir sütun yalnızca tüm dolu hücreleri sayıysa sayı sayılır; true/false (veya yes/no) ve ISO tarihler (2024-05-31) için de aynısı geçerli. Değilse metindir."
+          "a": "Bir sütun yalnızca tüm dolu hücreleri sayıysa sayı sayılır; true/false (veya yes/no) ve tarihler (31.05.2024 veya 2024-05-31) için de aynısı geçerli. Değilse metindir."
         },
         {
           "q": "Hangi sayılar anlaşılıyor?",
@@ -20313,7 +20313,7 @@
         "title": "Proje adı",
         "openCsv": "CSV aç",
         "tooBig": "Bu dosya 2 MB'tan büyük.",
-        "csvError": "Görev bulunamadı. CSV'de name, start ve end adlı sütunlar olmalı (tarihler YYYY-AA-GG).",
+        "csvError": "Görev bulunamadı. CSV'de görev, başlangıç ve bitiş adlı sütunlar olmalı; tarihler 30.12.2026 veya 2026-12-30 gibi yazılabilir.",
         "imported": "{n} görev alındı; adı veya geçerli tarihi olmayan {skipped} satır atlandı.",
         "tasks": "Görevler ({n})",
         "taskName": "{n}. görev",

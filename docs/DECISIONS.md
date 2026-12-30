@@ -4617,3 +4617,11 @@ a decimal point, and a comma before three digits separates thousands.
 - The spreadsheet editor turns the numbers of decimal comma columns into plain ones when it opens a CSV file, so that they can be calculated
   with. CSV to XLSX ticks "decimal comma" by itself and no longer leaves "1.234,50" as text. Codes with leading zeros stay text.
 - Every CSV file the site saves now starts with the UTF-8 mark; without it Excel shows Turkish letters wrongly. Six tools lacked it.
+
+## D-276 — Dates in tables as people write them (2026-12-30)
+Only ISO dates were known, so "30.12.2025" was sorted as text by its day and came after "15.01.2026". `tools/data/dates.ts` reads 30.12.2026,
+30/12/2026, 30-12-2026 and year-first dates, with a time or not, when every filled cell of a column is a real date.
+- With dots the day comes first. With slashes and dashes a number above 12 anywhere in the column decides; without one, the month comes
+  first on English pages and the day on the others. A column with both kinds stays text, and so do two-digit years.
+- Used by the CSV sorter, greater and less than in the row filter, the table view, the order of pivot groups, the data profiler (which, having
+  no language, leaves unclear columns as text) and the project timeline, which also knows Turkish and Russian column names now.

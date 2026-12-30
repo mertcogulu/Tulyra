@@ -1,6 +1,7 @@
 "use client";
 
 /** CSV pivot table and chart from CSV, computed and drawn in the browser. */
+import { monthFirst } from "./dates";
 import { Download, FileText, X } from "lucide-react";
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -140,7 +141,7 @@ export function PivotTableTool({ slug, input, messages }: ToolUiProps<TextInputS
   const fmt = (v: number | null) => (v === null ? "" : fmtN.format(v));
   const plain = (v: number | null) => (v === null ? "" : String(Number(v.toPrecision(12))));
   const rows = [row1, row2].filter(ok).map(Number);
-  const p = rows.length && src.body.length ? pivot(src.body, { rows, column: ok(col) ? Number(col) : null, value: ok(val) ? Number(val) : null, aggregate: agg }) : null;
+  const p = rows.length && src.body.length ? pivot(src.body, { rows, column: ok(col) ? Number(col) : null, value: ok(val) ? Number(val) : null, aggregate: agg, monthFirst: monthFirst(locale) }) : null;
   const rowNames = rows.map((i) => src.names[i]!);
   const blank = ui.blank!;
   const csv = p ? writeCsv(pivotRows(p, rowNames, ui.total!, plain, (k) => k || blank), { delimiter: ",", protectFormulas: true }) : "";

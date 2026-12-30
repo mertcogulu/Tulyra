@@ -7706,7 +7706,7 @@
       "faq": [
         {
           "q": "How are numbers compared?",
-          "a": "“Greater than” and “less than” read numbers such as 1,234.5, 1.234,5 or 12%; rows whose cell isn't a number are left out."
+          "a": "“Greater than” and “less than” read numbers such as 1,234.5, 1.234,5 or 12%, or dates such as 30.12.2026 when the whole column has dates; rows whose cell can't be read that way are left out."
         },
         {
           "q": "Does “is” ignore spaces?",
@@ -7784,7 +7784,7 @@
       "faq": [
         {
           "q": "How does “Detect” decide?",
-          "a": "If every non-empty cell in the column is a number (1,234.5, 1.234,5 or 12% included) it sorts numerically; otherwise as text, with “item 2” before “item 10”."
+          "a": "If every non-empty cell in the column is a number (1,234.5, 1.234,5 or 12% included) it sorts numerically; if every one is a date (2026-12-30, 30.12.2026 or 12/30/2026), by time; otherwise as text, with “item 2” before “item 10”."
         },
         {
           "q": "Where do empty cells go?",
@@ -15910,7 +15910,7 @@
         },
         {
           "q": "How is the type chosen?",
-          "a": "A column is a number only if every filled cell is a number; the same for true/false (or yes/no) and ISO dates (2024-05-31). Otherwise it is text."
+          "a": "A column is a number only if every filled cell is a number; the same for true/false (or yes/no) and dates (2024-05-31 or 31.05.2024). Otherwise it is text."
         },
         {
           "q": "Which numbers are understood?",
@@ -20313,7 +20313,7 @@
         "title": "Project name",
         "openCsv": "Open CSV",
         "tooBig": "This file is larger than 2 MB.",
-        "csvError": "No tasks found. The CSV needs columns named name, start and end (dates as YYYY-MM-DD).",
+        "csvError": "No tasks found. The CSV needs columns named name, start and end, with dates such as 2026-12-30 or 30.12.2026.",
         "imported": "Imported {n} tasks; skipped {skipped} rows without a name or valid dates.",
         "tasks": "Tasks ({n})",
         "taskName": "Task {n}",

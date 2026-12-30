@@ -1,6 +1,7 @@
 "use client";
 
 /** CSV missing value report, CSV profiler, CSV → HTML table, HTML table → CSV, JSON table viewer and JSON flattener. */
+import { dateReader, monthFirst } from "./dates";
 import { finder } from "@/lib/letter-case";
 import { ArrowDown, ArrowUp, Download, FileText, X } from "lucide-react";
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -449,7 +450,7 @@ export function JsonTableViewerTool({ slug, input, messages }: ToolUiProps<TextI
     if (q) body = body.filter((r) => r.some(has));
     if (sort) {
       const coll = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
-      const read = columnNumbers(rows.slice(1))(sort.col);
+      const read = dateReader(rows.slice(1).map((r) => r[sort.col] ?? ""), monthFirst(locale)) ?? columnNumbers(rows.slice(1))(sort.col);
       body = body.slice().sort((a, b) => {
         const x = a[sort.col] ?? "";
         const y = b[sort.col] ?? "";
