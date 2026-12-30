@@ -105,7 +105,7 @@ export class FormulaSyntaxError extends Error {}
 const ERRORS: ErrorCode[] = ["#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
 
 /** A value inside a typed array, and the whole array. */
-const ITEM = '"(?:[^"]|"")*"|[-+]?\\s*(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[-+]?\\d+)?|true|false|#(?:div/0!|n/a|name\\?|null!|num!|ref!|value!)';
+const ITEM = '"(?:[^"]|"")*"|(?:[-+]\\s*)?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[-+]?\\d+)?|true|false|#(?:div/0!|n/a|name\\?|null!|num!|ref!|value!)';
 const ARRAY = new RegExp(`^\\{\\s*(?:${ITEM})\\s*(?:[,;]\\s*(?:${ITEM})\\s*)*\\}`, "i");
 
 function tokenize(src: string): Tok[] {
@@ -261,8 +261,12 @@ function tokenize(src: string): Tok[] {
 
 const COMPARE = ["=", "<>", "<", ">", "<=", ">="];
 
+/** The longest formula Excel takes. */
+export const MAX_FORMULA = 8192;
+
 /** Parses a formula (with or without its leading "="). */
 export function parseFormula(src: string): Node {
+  if (src.length > MAX_FORMULA + 1) throw new FormulaSyntaxError("formula too long");
   const toks = tokenize(src.startsWith("=") ? src.slice(1) : src);
   let p = 0;
   const peek = () => toks[p];
@@ -661,6 +665,8 @@ export interface EvalContext {
   now?: () => number;
   /** The cell being worked out (for ROW and COLUMN without a reference). */
   at?: { row: number; col: number };
+  /** What calculating with arrays may still cost, in cells and characters, for all formulas together. */
+  budget?: { left: number };
 }
 
 function rangeValues(from: CellRef, to: CellRef, ctx: EvalContext): Matrix | FormulaError {
@@ -692,12 +698,21 @@ export const sizeOf = (m: Matrix) => m.size ?? { rows: m.length, cols: m[0]?.len
 const PADDED = 100_000;
 const MAX_ARRAY = 5_000_000;
 const MAX_WORK = 100_000_000;
+const MAX_ARRAY_TEXT = 20_000_000;
+
+/** Takes the cost of a step from the budget of the whole calculation; false when it is used up. */
+function spend(ctx: EvalContext, cost: number): boolean {
+  if (!ctx.budget) return true;
+  ctx.budget.left -= cost;
+  return ctx.budget.left >= 0;
+}
+const textLength = (v: Scalar) => (typeof v === "string" ? v.length : 0);
 
 /**
  * Works out `f` for each place of arrays laid over each other, as Excel does: a single row, column
  * or value is repeated, and places that a shorter array doesn't have give #N/A.
  */
-function overlay(values: Value[], f: (xs: Scalar[]) => Scalar): Value {
+function overlay(ctx: EvalContext, values: Value[], f: (xs: Scalar[]) => Scalar): Value {
   const parts = values.map((v) => {
     const m: Matrix = isMatrix(v) ? v : [[v]];
     return { m, ...sizeOf(m) };
@@ -709,19 +724,21 @@ function overlay(values: Value[], f: (xs: Scalar[]) => Scalar): Value {
     toRow = Math.max(...parts.map((p) => (p.rows === 1 ? 1 : p.m.length)));
     toCol = Math.max(...parts.map((p) => (p.cols === 1 ? 1 : (p.m[0]?.length ?? 0))));
   }
-  if (toRow * toCol > MAX_ARRAY) return err("#NUM!");
+  if (toRow * toCol > MAX_ARRAY || !spend(ctx, toRow * toCol)) return err("#NUM!");
   const out: Matrix = [];
+  let chars = 0;
   for (let r = 0; r < toRow; r++) {
     const line: Scalar[] = [];
-    for (let c = 0; c < toCol; c++)
-      line.push(
-        f(
-          parts.map((p) => {
-            const [y, x] = [p.rows === 1 ? 0 : r, p.cols === 1 ? 0 : c];
-            return y >= p.rows || x >= p.cols ? err("#N/A") : (p.m[y]?.[x] ?? null);
-          }),
-        ),
+    for (let c = 0; c < toCol; c++) {
+      const v = f(
+        parts.map((p) => {
+          const [y, x] = [p.rows === 1 ? 0 : r, p.cols === 1 ? 0 : c];
+          return y >= p.rows || x >= p.cols ? err("#N/A") : (p.m[y]?.[x] ?? null);
+        }),
       );
+      if ((chars += textLength(v)) > MAX_ARRAY_TEXT) return err("#NUM!");
+      line.push(v);
+    }
     out.push(line);
   }
   if (rows === 1 && cols === 1) return out[0]![0]!;
@@ -810,21 +827,33 @@ function forEach(name: string, each: (i: number) => boolean, args: Node[], ctx: 
     if (each(i) && isMatrix(v)) {
       places.push(i);
       arrays.push(v);
-    } else if (isMatrix(v)) size += v.length * (v[0]?.length ?? 0);
+    } else if (isMatrix(v)) for (const row of v) for (const x of row) size += 1 + textLength(x);
+    else size += textLength(v);
     return { t: "val", v };
   });
+  const single = fixed.flatMap((a) => (a.t === "val" && !Array.isArray(a.v) ? [a.v] : []));
   const known = places.length === 1 && size > 1 ? new Map<string, Scalar>() : null;
   let work = 0;
-  return overlay(arrays, (xs) => {
+  let over = false;
+  const out = overlay(ctx, arrays, (xs) => {
+    if (over) return null;
     const x = xs[0]!;
     const key = known && `${typeof x}${isError(x) ? x.error : x}`;
     if (key && known.has(key)) return known.get(key)!;
-    if ((work += size) > MAX_WORK) return err("#NUM!");
+    // Text counts by its length, and once for each character of a text with wildcards looked for in it.
+    const texts = [...xs, ...single].filter((v) => typeof v === "string");
+    const wild = texts.reduce((n, t) => (/[?*]/.test(t) ? Math.max(n, Math.min(MAX_PATTERN, t.length)) : n), 1);
+    const cost = (size + xs.reduce<number>((n, v) => n + textLength(v), 0)) * wild;
+    if ((work += cost) > MAX_WORK || !spend(ctx, cost)) {
+      over = true;
+      return null;
+    }
     places.forEach((i, k) => (fixed[i] = { t: "val", v: xs[k]! }));
     const v = scalar(call(name, fixed, ctx));
     if (key) known.set(key, v);
     return v;
   });
+  return over ? err("#NUM!") : out;
 }
 
 function evalNode(n: Node, ctx: EvalContext): Value {
@@ -856,7 +885,7 @@ function evalNode(n: Node, ctx: EvalContext): Value {
         return isError(v) ? v : -v;
       };
       const v = evalNode(n.a, ctx);
-      return isMatrix(v) ? overlay([v], ([x]) => minus(x!)) : minus(v);
+      return isMatrix(v) ? overlay(ctx, [v], ([x]) => minus(x!)) : minus(v);
     }
     case "pct": {
       const hundredth = (x: Scalar) => {
@@ -864,11 +893,11 @@ function evalNode(n: Node, ctx: EvalContext): Value {
         return isError(v) ? v : v / 100;
       };
       const v = evalNode(n.a, ctx);
-      return isMatrix(v) ? overlay([v], ([x]) => hundredth(x!)) : hundredth(v);
+      return isMatrix(v) ? overlay(ctx, [v], ([x]) => hundredth(x!)) : hundredth(v);
     }
     case "bin": {
       const [a, b] = [evalNode(n.a, ctx), evalNode(n.b, ctx)];
-      return isMatrix(a) || isMatrix(b) ? overlay([a, b], ([x, y]) => binary(n.op, x!, y!)) : binary(n.op, a, b);
+      return isMatrix(a) || isMatrix(b) ? overlay(ctx, [a, b], ([x, y]) => binary(n.op, x!, y!)) : binary(n.op, a, b);
     }
     case "call":
       return call(n.name, n.args, ctx);

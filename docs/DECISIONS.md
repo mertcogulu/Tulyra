@@ -3807,4 +3807,19 @@ Formulas such as `=SUMPRODUCT((A2:A9="x")*B2:B9)` and `=MAX(IF(A2:A9="x",B2:B9))
   far as the sheet is used, so blanks past its end are not counted there; very large arrays give #NUM!.
 - **Safety:** text with wildcards is matched by own code in place of regular expressions, whose time a file's
   formula could make grow without end, and number formats asking for more than 30 decimals no longer stop the page.
+  Formulas over Excel's 8,192 characters are not read. Calculating with arrays has a budget, for each formula and for
+  all together, that counts cells and the characters of texts; past it, a formula gives #NUM!.
 - Checked with unit tests worked out by hand; not compared in Excel itself.
+
+## D-199 — Formulas in ODS files (2026-12-29)
+The spreadsheet editor read and saved ODS files as values only; their formulas are now read, calculated and saved.
+
+- **Syntax** (`tools/office/sheet/odf-formula.ts`): OpenFormula's bracketed references, semicolons, arrays and
+  `TRUE()` to and from the way formulas are typed; functions the format doesn't define use the `COM.MICROSOFT.`
+  names that LibreOffice uses. Excel's own way of writing formulas in ODS files (`msoxl:`) is read too.
+- **Defined names** are replaced as in XLSX files (D-197). One whose place can't be given for every cell stays, and
+  its formula keeps the file's value.
+- **Kept as values:** references to other files or across several sheets, arrays over several cells, and functions
+  that only the other format's programs have (LibreOffice's `ORG.…` in XLSX, Excel's newest in ODS).
+- The ODS converters still write values. Checked by reading written files back and by their XML, and with parts written
+  by hand in LibreOffice's way; not opened in LibreOffice.

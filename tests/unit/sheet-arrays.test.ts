@@ -69,6 +69,19 @@ describe("calculating with whole ranges", () => {
     delete cells.Long;
   });
 
+  it("stays within limits a file can't get past with long texts or many formulas", () => {
+    const start = performance.now();
+    expect(() => parseFormula(`={1${" ".repeat(8000)}x}`)).toThrow();
+    expect(() => parseFormula(`=${"1+".repeat(5000)}1`)).toThrow(/too long/);
+    expect(calc('=SUM(LEN(REPT("a",32000+ROW(1:5000))))')).toBe("#NUM!");
+    expect(calc('=SUM(--(REPT("a",32000)&ROW(1:5000)="b"))')).toBe("#NUM!");
+    expect(calc(`=SUM(--ISNUMBER(SEARCH("${"a?".repeat(100)}b"&ROW(1:9000),REPT("a",30000))))`)).toBe("#NUM!");
+    expect(performance.now() - start).toBeLessThan(5000);
+    const budget = { left: 1000 };
+    const run = () => displayValue(evaluate(parseFormula("=SUM(ROW(1:400)*1)"), { ...ctx("S"), budget }));
+    expect([run(), run(), run()]).toEqual(["80200", "80200", "#NUM!"]);
+  });
+
   it("reads typed arrays, and leaves them alone when formulas move", () => {
     expect(parseFormula('={ 1 , -2.5 ;"a;""b", #N/A }')).toEqual({ t: "val", v: [[1, -2.5], ['a;"b', { error: "#N/A" }]] });
     for (const bad of ["={}", "={1,2;3}", "={A1}", "={1,,2}", "={1", `={${"1".repeat(50_000)}x}`]) expect(() => parseFormula(bad), bad.slice(0, 20)).toThrow();
