@@ -16,6 +16,8 @@ export interface JsToken {
   /** An empty line comes before this token. */
   blank: boolean;
   line: number;
+  /** On "}": it closes a block, not an object. */
+  block?: boolean;
 }
 
 export type JsErrorReason = "unclosed_comment" | "unclosed_string" | "unclosed_template" | "unclosed_regex" | "unexpected_char";
@@ -54,6 +56,10 @@ export function tokenize(src: string): JsToken[] {
   const parens: boolean[] = [];
   /** Whether the last ")" closed such a parenthesis. */
   let lastParenStatement = false;
+  /** For each open "{": whether it is a block (statements or a class body) rather than an object. */
+  const blocks: boolean[] = [];
+  /** Whether the last "}" closed a block, so that a statement follows. */
+  let lastBraceBlock = false;
 
   const push = (type: JsTokenType, text: string, startLine: number) => {
     out.push({ type, text, nl, blank: breaks >= 2, line: startLine });
@@ -63,6 +69,23 @@ export function tokenize(src: string): JsToken[] {
   const prevSignificant = () => {
     for (let k = out.length - 1; k >= 0; k--) if (out[k]!.type !== "comment") return out[k]!;
     return null;
+  };
+  /** Whether the last word is a keyword and not a property, as in "x.of" or "list.with(…)". */
+  const isKeyword = () => {
+    let k = out.length - 1;
+    while (k >= 0 && out[k]!.type === "comment") k--;
+    k--;
+    while (k >= 0 && out[k]!.type === "comment") k--;
+    return !(k >= 0 && out[k]!.type === "punct" && (out[k]!.text === "." || out[k]!.text === "?."));
+  };
+  const opensBlock = () => {
+    const p = prevSignificant();
+    if (!p || p.type === "hashbang") return true;
+    if (p.type === "word") return ["do", "else"].includes(p.text) || !BEFORE_EXPRESSION.has(p.text);
+    if (p.type !== "punct") return p.type === "private";
+    if (p.text === "{" || p.text === ":") return blocks[blocks.length - 1] ?? true;
+    if (p.text === "}") return lastBraceBlock;
+    return [")", ";", "=>"].includes(p.text);
   };
   const regexAllowed = () => {
     const p = prevSignificant();
@@ -76,10 +99,11 @@ export function tokenize(src: string): JsToken[] {
       case "template":
         return p.text.endsWith("${");
       case "word":
-        return BEFORE_EXPRESSION.has(p.text);
+        return BEFORE_EXPRESSION.has(p.text) && isKeyword();
       case "punct":
         if (p.text === ")") return lastParenStatement;
-        return !["]", "}", "++", "--"].includes(p.text);
+        if (p.text === "}") return lastBraceBlock;
+        return !["]", "++", "--"].includes(p.text);
       default:
         return true;
     }
@@ -219,13 +243,19 @@ export function tokenize(src: string): JsToken[] {
     const p = PUNCTUATORS.find((x) => src.startsWith(x, i) && !(x === "?." && src[i + 2]! >= "0" && src[i + 2]! <= "9"));
     if (!p) throw new JsSyntaxError("unexpected_char", startLine);
     i += p.length;
-    if (p === "{") braces++;
-    else if (p === "}") braces--;
+    if (p === "{") {
+      blocks.push(opensBlock());
+      braces++;
+    } else if (p === "}") {
+      lastBraceBlock = blocks.pop() ?? true;
+      braces--;
+    }
     else if (p === "(") {
       const prev = prevSignificant();
-      parens.push(!!prev && prev.type === "word" && PAREN_STATEMENT.has(prev.text));
+      parens.push(!!prev && prev.type === "word" && PAREN_STATEMENT.has(prev.text) && isKeyword());
     } else if (p === ")") lastParenStatement = parens.pop() ?? false;
     push("punct", p, startLine);
+    if (p === "}") out[out.length - 1]!.block = lastBraceBlock;
   }
   if (templates.length) throw new JsSyntaxError("unclosed_template", line);
   return out;
@@ -257,6 +287,8 @@ const breakMatters = (a: JsToken, b: JsToken) => canEnd(a) && canStart(b);
 function needsSpace(a: JsToken, b: JsToken): boolean {
   if (identEnd(a.text) && identStart(b.text)) return true;
   if (a.type === "number" && b.text.startsWith(".")) return true;
+  // "/a/ in x": the word would become flags.
+  if (a.type === "regex" && identStart(b.text)) return true;
   const last = a.text[a.text.length - 1];
   const first = b.text[0];
   if ((last === "+" && first === "+") || (last === "-" && first === "-")) return true;
@@ -280,12 +312,15 @@ export function minifyJs(src: string, o: JsMinifyOptions): string {
   let out = "";
   let prev: JsToken | null = null;
   let pendingBreak = false;
-  for (const t of tokens) {
+  for (const [k, t] of tokens.entries()) {
     if (t.type === "comment") {
       pendingBreak ||= t.nl || t.text.startsWith("//");
       if (o.keepLicense && isLicense(t.text)) {
-        if (out && !out.endsWith("\n")) out += "\n";
-        out += t.text + "\n";
+        // Line breaks only where there were some: after "return" a new one would end the statement.
+        if (out && !out.endsWith("\n")) out += pendingBreak ? "\n" : " ";
+        out += t.text;
+        const next = tokens[k + 1];
+        if (!next || next.nl || t.text.startsWith("//")) out += "\n";
         prev = null;
         pendingBreak = false;
       }
@@ -385,7 +420,7 @@ export function formatJs(src: string, o: JsFormatOptions): string {
       continue;
     }
     // A line break the program may rely on starts a new statement line; else, catch and finally stay after "}".
-    const afterBlock = prev && prev.type === "punct" && prev.text === "}" && t.type === "word" && ["else", "catch", "finally"].includes(t.text);
+    const afterBlock = prev && prev.type === "punct" && prev.text === "}" && prev.block && t.type === "word" && ["else", "catch", "finally"].includes(t.text);
     if (prev && t.nl && !inParens() && breakMatters(prev, t) && cur.trim() && !afterBlock) {
       const bodyFollows = (prev.type === "punct" && prev.text === ")" && controlHead) || (prev.type === "word" && (prev.text === "else" || prev.text === "do"));
       newline(t.blank);
@@ -418,9 +453,11 @@ export function formatJs(src: string, o: JsFormatOptions): string {
           newline();
           write("}");
           const n = next;
-          const glue = n && ((n.type === "word" && (["else", "catch", "finally"].includes(n.text) || (n.text === "while" && f.isDo))) || (n.type === "punct" && [")", ",", ";", ".", "?.", "]", "(", ":"].includes(n.text)) || n.type === "template");
+          // "const { a } = b", "import { a } from …": the statement goes on.
+          const goesOn = !!n && !n.nl && ((n.type === "punct" && BINARY.has(n.text) && n.text !== ":") || (n.type === "word" && ["from", "as", "of", "in", "instanceof"].includes(n.text)));
+          const glue = goesOn || (n && ((n.type === "word" && ((["else", "catch", "finally"].includes(n.text) && (t.block || !n.nl)) || (n.text === "while" && f.isDo))) || (n.type === "punct" && [")", ",", ";", ".", "?.", "]", "(", ":"].includes(n.text)) || n.type === "template"));
           if (!glue) newline();
-          else if (n.type === "word") space();
+          else if (n!.type === "word") space();
           break;
         }
         case "(":

@@ -4717,3 +4717,12 @@ All other number fields of the site were checked and already did.
   the nginx and Apache snippets; the rest is listed as left out. Backslashes are escaped in both.
 - **Others:** "+90 (0)532…" links to +90532…; regex group names may have any letters; repeated Cookie headers are joined with "; "; 3fff::/20
   is a documentation block (RFC 9637).
+
+## D-289 — JavaScript and CSS tools checked against real files (2026-12-30)
+- **How:** every JavaScript file under 600 kB (14,587) and CSS file (20) in the installed packages was minified and formatted, and the syntax trees before and
+  after were compared with acorn and PostCSS. None differs now. The comparison isn't part of the test suite.
+- **JavaScript:** a "/" after a block starts a regular expression and after an object divides; ".of" and ".with(…)" aren't keywords; a word
+  after a regular expression keeps its space; a licence comment after "return" adds no line break; "else" after an object starts a new line.
+- **CSS:** spaces in strings were collapsed, and escaped quotes ("content-\[\'\'\]", Tailwind) stopped the tool. Both are kept as written.
+  A comment in a selector no longer becomes a space, selectors in @supports and @scope are left alone, and empty @layer, @keyframes and
+  @property rules stay, because they have an effect.

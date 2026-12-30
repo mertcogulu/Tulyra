@@ -63,7 +63,8 @@ function tokenize(src: string): Tok[] {
       i += v.length;
     } else {
       let j = i;
-      while (j < src.length && !/[\s{};"'/]/.test(src[j]) && !(j > i && /^url\(/i.test(src.slice(j, j + 4)))) j++;
+      // A backslash takes the next character with it: ".a\\'b" has no string in it.
+      while (j < src.length && !/[\s{};"'/]/.test(src[j]) && !(j > i && /^url\(/i.test(src.slice(j, j + 4)))) j += src[j] === "\\" && j + 1 < src.length ? 2 : 1;
       if (j === i) j++; // a lone "/" that doesn't start a comment
       push("text", src.slice(i, j));
       i = j;
@@ -114,13 +115,21 @@ function parse(tokens: Tok[]): CssNode[] {
 /* -------------------------------- Printing -------------------------------- */
 
 /** Join tokens with single spaces for whitespace (comments dropped when asked). */
-function joinTokens(tokens: Tok[], keepComments: boolean): string {
+function joinTokens(tokens: Tok[], keepComments: boolean, selector = false): string {
   let s = "";
+  let space = false;
   for (const t of tokens) {
-    if (t.t === "ws" || (t.t === "comment" && !keepComments)) s += " ";
-    else s += t.v;
+    // In a selector a space means "inside", so "div/**/.a" must not get one.
+    if (t.t === "comment" && !keepComments && selector) continue;
+    if (t.t === "ws" || (t.t === "comment" && !keepComments)) space = true;
+    else {
+      if (space && s) s += " ";
+      // Strings stay as they are, with all their spaces.
+      s += t.v;
+      space = false;
+    }
   }
-  return s.replace(/\s+/g, " ").trim();
+  return s;
 }
 
 /** Apply fn to the parts of s outside strings, url(), comments and (optionally) parentheses. */
@@ -130,11 +139,15 @@ function outside(s: string, fn: (part: string) => string, skipParens = false): s
   let depth = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (c === '"' || c === "'" || (c === "/" && s[i + 1] === "*") || /^url\(/i.test(s.slice(i, i + 4))) {
+    if (c === '"' || c === "'" || c === "\\" || (c === "/" && s[i + 1] === "*") || (/^url\(/i.test(s.slice(i, i + 4)) && !/^url\(\s*["']/i.test(s.slice(i, i + 40)))) {
       out += depth ? buf : fn(buf);
       buf = "";
       let j: number;
-      if (c === "/") j = s.indexOf("*/", i + 2) + 2;
+      if (c === "\\") {
+        // An escaped character, and the space that ends a hexadecimal one ("\\31 0").
+        const hex = /^\\[0-9a-f]{1,6}\s?/i.exec(s.slice(i, i + 8));
+        j = i + (hex ? hex[0].length : 2);
+      } else if (c === "/") j = s.indexOf("*/", i + 2) + 2;
       else if (c === "u" || c === "U") j = s.indexOf(")", i) + 1;
       else {
         j = i + 1;
@@ -173,9 +186,9 @@ function splitTop(s: string, sep: string): string[] {
   let start = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (quote) {
-      if (c === "\\") i++;
-      else if (c === quote) quote = "";
+    if (c === "\\") i++;
+    else if (quote) {
+      if (c === quote) quote = "";
     } else if (c === '"' || c === "'") quote = c;
     else if (c === "(" || c === "[") depth++;
     else if (c === ")" || c === "]") depth--;
@@ -244,7 +257,7 @@ export interface CssMinifyOptions {
 }
 
 /** Apply fn to the text inside parentheses (at-rule conditions such as "(min-width : 600px)"). */
-const inParens = (s: string, fn: (x: string) => string) => s.replace(/\(([^()]*)\)/g, (_, x: string) => `(${fn(x)})`);
+const inParens = (s: string, fn: (x: string) => string) => s.replace(/(selector\s*)?\(([^()]*)\)/gi, (m, selector: string | undefined, x: string) => (selector || !/^\s*[\w-]+\s*:/.test(x) ? m : `(${fn(x)})`));
 const tightSelector = (p: string) => p.replace(/\s*([>+~,])\s*/g, "$1").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
 const tightValue = (p: string) => p.replace(/\s*,\s*/g, ",").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/\s*!\s*important/gi, "!important");
 
@@ -262,8 +275,10 @@ export function minifyCss(src: string, o: CssMinifyOptions): string {
         else parts.push(`${d.prop}:${d.prop.startsWith("--") ? d.value : outside(d.value, tightValue)};`);
       } else {
         const inner = print(n.children, false);
-        if (!inner && o.removeEmpty) continue;
-        const prelude = joinTokens(n.prelude, false);
+        const at = n.prelude.find((t) => t.t !== "ws" && t.t !== "comment")?.v.toLowerCase() ?? "";
+        // An empty @layer still sets the order of layers, and empty @keyframes replace earlier ones.
+        if (!inner && o.removeEmpty && !/^@(?:layer|(?:-\w+-)?keyframes|property)/.test(at)) continue;
+        const prelude = joinTokens(n.prelude, false, !at.startsWith("@"));
         const head = prelude.startsWith("@") ? outside(prelude, (p) => inParens(p.replace(/\s*,\s*/g, ",").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")"), (x) => x.replace(/\s*:\s*/g, ":"))) : outside(prelude, tightSelector);
         parts.push(`${head}{${inner}}`);
       }
