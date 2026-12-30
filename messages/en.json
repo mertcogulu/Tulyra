@@ -22755,6 +22755,10 @@
           "a": "Arithmetic with + - * / ^ and %, joining text with &, comparisons, references like A1, $B$2, A1:C10, whole columns (A:A) and Sheet2!A1, and 260 functions including SUM, SUBTOTAL, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, OFFSET, INDIRECT, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS, XIRR, CORREL and PMT. Functions can also calculate with whole ranges and typed arrays, as in =SUM(B2:B9*C2:C9) or =SUM(LARGE(A1:A9,{1,2,3})); a result that would fill several cells shows #VALUE!. The full list is under the editor."
         },
         {
+          "q": "How do I type decimals and dates?",
+          "a": "On this page 1,234.5 is a number and 12/30/2026 a date. On the Turkish and Russian pages write 12,5 and 30.12.2026. Cells then show the number with a point and the date as 2026-12-30; choose a number format to show them another way. Inside formulas always use a point: =A1*1.5. Start with an apostrophe (') to keep text as typed."
+        },
+        {
           "q": "What is kept when I save?",
           "a": "XLSX keeps every sheet with its values, formulas and formatting, together with the calculated results, so Excel, LibreOffice and Google Sheets open it ready to use. ODS keeps the same, XLS the values, formatting and the formulas its older functions allow, and CSV the values of the sheet you are on. Formulas with functions newer than Excel 2003, such as IFERROR or SUMIFS, are saved in XLS as their values."
         },

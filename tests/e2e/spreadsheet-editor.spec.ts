@@ -180,6 +180,20 @@ test.describe("Spreadsheet editor", () => {
     expect(readFileSync((await downloadResult(page, "tutarlar.csv")).path, "utf8")).toBe("\ufeffÜrün,Tutar\r\nÇay,1500\r\nŞeker,1234.50\r\n,2734.5\r\n");
   });
 
+  test("reads typed numbers and dates in the page's language", async ({ page }) => {
+    await page.goto("/tr/tools/spreadsheet-editor/");
+    await clickCell(page, "A1");
+    for (const typed of ["12,5", "1.500", "30.12.2026", "=A1*2+A2", "=A3+1"]) {
+      await page.keyboard.type(typed);
+      await page.keyboard.press("Enter");
+    }
+    await expect(cell(page, "A1")).toHaveText(/^12[.,]5$/);
+    await expect(cell(page, "A2")).toHaveText("1500");
+    await expect(cell(page, "A3")).toHaveText("2026-12-30");
+    await expect(cell(page, "A4")).toHaveText("1525");
+    await expect(cell(page, "A5")).toHaveText("46387");
+  });
+
   test("Turkish page: pasted cells, sheets that rename with their references, and an ODS file", async ({ page }) => {
     await page.goto("/tr/tools/spreadsheet-editor/");
     await expect(page.getByTestId("sheet-tab-0")).toHaveText("Sayfa1");

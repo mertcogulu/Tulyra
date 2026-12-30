@@ -4631,3 +4631,10 @@ There Excel expects semicolons between columns and a decimal comma; a file with 
 - The spreadsheet editor has a box for this when saving CSV. It follows the opened CSV file, otherwise the language of the page.
 - XLSX to CSV has a decimal comma box, ticked by itself on Turkish and Russian pages when semicolons are chosen.
 - Delimiter detection no longer takes the decimal commas of "1,5;2,5" for column separators.
+
+## D-278 — Cells typed and pasted in the page's language (2026-12-30)
+On a Turkish page "12,5" and "30.12.2026" stayed text in the spreadsheet editor, so formulas gave #VALUE!. `tools/office/sheet/typed.ts` turns
+them into the plain numbers and ISO dates that cells keep; on English pages it reads "1,234.5" and "12/30/2026".
+- "1.500" typed on a Turkish page is 1500, except in a cell that held a decimal number, so that changing 1.234 to 1.235 does what it looks like.
+- Pasted blocks and opened CSV files are read by column (D-275, D-276), and only where the column tells. An apostrophe keeps text as typed.
+- Formulas keep the point: a comma there separates arguments.

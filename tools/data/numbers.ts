@@ -90,10 +90,22 @@ export function plainComma(s: string): string {
   return t.replace(/\./g, "").replace(",", ".");
 }
 
-/** The rows with the numbers of decimal comma columns in plain notation, for a workbook. */
+/** "1,234.50" as "1234.50", with the same exceptions. */
+const plainDot = (s: string): string => {
+  const t = s.trim();
+  return /^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(t) && t.replace(/\D/g, "").length <= 15 ? t.replace(/,/g, "") : s;
+};
+
+/** The rows with their numbers in plain notation, for a workbook; unclear columns stay as they are. */
 export function plainNumbers(rows: string[][]): string[][] {
   const styles = columnStyles(rows);
-  return rows.map((r) => r.map((v, c) => (/\d[.,]\d/.test(v) && styles(c) === "comma" ? plainComma(v) : v)));
+  return rows.map((r) =>
+    r.map((v, c) => {
+      if (!/\d[.,]\d/.test(v)) return v;
+      const style = styles(c);
+      return style === "comma" ? plainComma(v) : style === "dot" ? plainDot(v) : v;
+    }),
+  );
 }
 
 /** The other way round: plain numbers with a decimal comma, for programs that expect one, such as Excel in Turkey and Russia. */

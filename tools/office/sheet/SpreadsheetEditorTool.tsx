@@ -5,7 +5,7 @@
  * as you type, several sheets, undo, copy and paste; opens XLSX, XLS, ODS and CSV, and saves an
  * XLSX with its formulas, or the values as ODS, XLS or CSV.
  */
-import { commaNumbers, plainNumbers } from "@/tools/data/numbers";
+import { commaNumbers } from "@/tools/data/numbers";
 import {
   AlignCenter,
   AlignLeft,
@@ -138,6 +138,7 @@ import { firstShown } from "../tabs";
 import { rotatedBox, tidyRotation, type Rotation } from "../rotation";
 import { groupsByLine, isClosed, MAX_LEVEL, type LineGroup } from "../outline";
 import { xlsSave, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, setPictures, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, groupLines, showLevels, sheetSize, valueSheets, xlsxSheets } from "./model";
+import { typedBlock, typedText } from "./typed";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -650,8 +651,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const commit = (move?: [number, number]) => {
     const ed = editRef.current;
     if (!ed) return;
-    const raw = normalizeInput(ed.draft);
-    const rule = raw !== (book.sheets[ed.sheet]?.cells[ed.row]?.[ed.col] ?? "") ? validationAt(book.sheets[ed.sheet], ed.row, ed.col) : undefined;
+    const before = book.sheets[ed.sheet]?.cells[ed.row]?.[ed.col] ?? "";
+    const raw = ed.draft === before ? before : normalizeInput(typedText(ed.draft, locale, before));
+    const rule = raw !== before ? validationAt(book.sheets[ed.sheet], ed.row, ed.col) : undefined;
     if (rule && rule.lenient !== "off" && !allows(book, ed.sheet, ed.row, ed.col, raw)) {
       setRefused({ cell: cellName(ed.row, ed.col), value: ed.draft.slice(0, 60), rule, kept: !!rule.lenient });
       if (!rule.lenient) {
@@ -1799,7 +1801,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if (own) block = own.block;
     else {
       const t = text.replace(/\r?\n$/, "");
-      block = (/[\t\n]/.test(t) ? parseCsv(t, "\t").rows : [[t]]).map((line) => line.map(normalizeInput));
+      block = (/[\t\n]/.test(t) ? typedBlock(parseCsv(t, "\t").rows, locale) : [[typedText(t, locale)]]).map((line) => line.map(normalizeInput));
     }
     const width = block.reduce((w, line) => Math.max(w, line.length), 0);
     let edits: CellEdit[];
@@ -1865,7 +1867,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           // "1.234,50" of a table with decimal commas becomes a number to calculate with.
           // As in Excel, a CSV cell starting with "=" is a formula; a leading apostrophe is kept as text.
           setLocalCsv(delimiter === ";");
-          next = { sheets: [{ name, cells: plainNumbers(rowsOf).map((r) => r.map((v) => (v.startsWith("'") ? "'" + v : v))) }] };
+          next = { sheets: [{ name, cells: typedBlock(rowsOf, locale).map((r) => r.map((v) => (v.startsWith("'") ? "'" + v : v))) }] };
         }
         if (!next.sheets.length) next.sheets.push({ name: `${ui.sheetBase}1`, cells: [] });
         editRef.current = null;

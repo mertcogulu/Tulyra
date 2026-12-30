@@ -22755,6 +22755,10 @@
           "a": "+ - * / ^ ve % ile aritmetik, & ile metin birleştirme, karşılaştırmalar, A1, $B$2, A1:C10, tüm sütunlar (A:A) ve Sayfa2!A1 gibi başvurular ve SUM, SUBTOTAL, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, OFFSET, INDIRECT, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS, XIRR, CORREL ve PMT dahil 260 işlev. İşlevler tüm aralıklarla ve yazılan dizilerle de hesap yapar: =SUM(B2:B9*C2:C9) veya =SUM(LARGE(A1:A9,{1,2,3})) gibi; birden çok hücreyi dolduracak sonuçlar #VALUE! gösterir. İşlevler Excel'in İngilizce adlarıyla yazılır (TOPLA yerine SUM); tam liste düzenleyicinin altında."
         },
         {
+          "q": "Ondalık sayı ve tarih nasıl yazılır?",
+          "a": "Bu sayfada 12,5 ve 1.234,50 sayı, 30.12.2026 tarihtir. Hücre sayıyı noktayla, tarihi 2026-12-30 biçiminde gösterir; başka türlü görünsün isterseniz sayı biçimi seçin. Formüllerin içinde her zaman nokta kullanın: =A1*1.5. Yazdığınızın metin olarak kalması için başına kesme işareti (') koyun."
+        },
+        {
           "q": "Kaydederken ne korunur?",
           "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri, biçimlendirmeyi ve eski işlevlerinin yettiği formülleri, CSV ise bulunduğunuz sayfanın değerlerini saklar. IFERROR ya da SUMIFS gibi Excel 2003’ten yeni işlevler içeren formüller XLS’e değerleriyle kaydedilir."
         },

@@ -45,8 +45,8 @@ describe("numbers in tables", () => {
 
   it("writes plain numbers for a workbook, and leaves codes, dates and other styles", () => {
     expect(plainNumbers([["Tutar", "Tarih", "Kod"], ["1.234,50", "30.12.2026", "007,5"], ["-1.500", "31.12.2026", "8,5 cm"]])).toEqual([["Tutar", "Tarih", "Kod"], ["1234.50", "30.12.2026", "007,5"], ["-1500", "31.12.2026", "8,5 cm"]]);
-    const en = [["1,234.50", "1.5"], ["1,500", "2"]];
-    expect(plainNumbers(en)).toEqual(en);
+    expect(plainNumbers([["1,234.50", "1.5"], ["1,500", "2"], ["0,500", "x"]])).toEqual([["1,234.50", "1.5"], ["1,500", "2"], ["0,500", "x"]]);
+    expect(plainNumbers([["1,234.50", "1.5"], ["1,500", "2"]])).toEqual([["1234.50", "1.5"], ["1500", "2"]]);
     expect(plainNumbers([["1.5", "x"], ["2,5", "y"]])).toEqual([["1.5", "x"], ["2,5", "y"]]);
   });
 
