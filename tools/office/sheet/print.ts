@@ -126,7 +126,11 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
   const hiddenRows = new Set(s.hiddenRows ?? []);
   const hiddenCols = new Set(s.hiddenCols ?? []);
   const list = (from: number, to: number, hidden: Set<number>) => Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((i) => !hidden.has(i));
-  const rows = list(range.top, range.bottom, hiddenRows);
+  // The rows a file repeats come first, unless the printed ones start before them; else the frozen ones do.
+  const titles = s.page?.titleRows && s.page.titleRows[0] <= range.top ? list(s.page.titleRows[0], Math.min(s.page.titleRows[1], s.page.titleRows[0] + 100), hiddenRows) : [];
+  const last = titles.at(-1) ?? -1;
+  const own = list(range.top, range.bottom, hiddenRows).filter((r) => r > last);
+  const rows = [...titles, ...own];
   const cols = list(range.left, range.right, hiddenCols);
   if (!rows.length || !cols.length) return [];
   const colPx = (c: number) => (s.widths?.[c] ? Math.max(4, widthToPx(s.widths[c]!)) : COL_W);
@@ -169,7 +173,7 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
   };
 
   // Frozen rows repeat on every page, unless they would fill much of it.
-  const frozen = rows.filter((r) => r < (s.freeze?.rows ?? 0));
+  const frozen = titles.length ? titles : rows.filter((r) => r < (s.freeze?.rows ?? 0));
   const pageH = ((o.page.height - o.page.top - o.page.bottom) * 96) / 72;
   const head = frozen.length < rows.length && frozen.reduce((h, r) => h + rowPx(r) * scale, 0) <= pageH / 3 ? frozen.length : 0;
 

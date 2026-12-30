@@ -22797,7 +22797,7 @@
         },
         {
           "q": "Tabloyu yazdırabilir veya PDF olarak kaydedebilir miyim?",
-          "a": "Evet. Bu sayfayı, seçili hücreleri veya tüm sayfaları, kağıdı ve yönünü seçip Yazdır veya PDF kaydet'e basın (ya da düzenleyicide Ctrl+P'ye basın); PDF için yazıcı olarak “PDF olarak kaydet”i seçin. Geniş tablolar kağıda sığacak kadar küçültülür, dondurulmuş satırlar her sayfada yinelenir, gizli satır ve sütunlar dışarıda kalır. Hiçbir şey yüklenmez."
+          "a": "Evet. Bu sayfayı, seçili hücreleri veya tüm sayfaları, kağıdı ve yönünü seçip Yazdır veya PDF kaydet'e basın (ya da düzenleyicide Ctrl+P'ye basın); PDF için yazıcı olarak “PDF olarak kaydet”i seçin. Geniş tablolar kağıda sığacak kadar küçültülür, dondurulmuş satırlar her sayfada yinelenir, gizli satır ve sütunlar dışarıda kalır. Hiçbir şey yüklenmez. Kâğıt, yön, kenar boşlukları, kılavuz çizgileri, yazdırma alanı ve her sayfada yinelenen satırlar XLSX dosyalarından okunur ve onlara kaydedilir; ölçek, üst bilgi ve alt bilgi dosyada korunur ama burada yazdırılmaz."
         },
         {
           "q": "Hücrede açılır liste olabilir mi?",
@@ -23187,7 +23187,14 @@
         "sheetColor": "Sekme rengi",
         "sheetNoColor": "Sekme rengi yok",
         "sheetShow": "Gizli bir sayfayı göster",
-        "sheetsHidden": "Gizli sayfa: {count}"
+        "sheetsHidden": "Gizli sayfa: {count}",
+        "printAreaAll": "Dolu hücrelerin hepsi yazdırılır.",
+        "printAreaIs": "Yazdırma alanı: {cells}",
+        "printAreaSet": "Yalnızca seçili hücreleri yazdır",
+        "printAreaClear": "Yazdırma alanını kaldır",
+        "printTitles": "Her sayfada yinelenecek satırlar",
+        "printTitlesBad": "1 ya da 1:2 gibi satır numaraları girin.",
+        "pageNote": "Yazdırma ayarları yalnızca .xlsx dosyalarında korunur."
       }
     },
     "presentation-editor": {

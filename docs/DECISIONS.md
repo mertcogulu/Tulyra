@@ -4077,3 +4077,13 @@ Sheets of the spreadsheet editor can be moved, copied, hidden and shown again, a
 - XLSX, ODS and XLS keep hidden sheets; tab colours are kept in XLSX and ODS, not in XLS.
 - Checked by reading written files back; not opened in Excel or LibreOffice. The attribute for tab colours in ODS
   (`table:tab-color`, with LibreOffice's older `tableooo:tab-color` read too) was not checked against a real file.
+
+## D-221 — Print settings of sheets in XLSX files (2026-12-29)
+Each sheet has its own paper, orientation, margins, grid lines, print area and repeated rows, read from and saved in XLSX
+files (`tools/office/sheet-page.ts`) and used when printing.
+
+- "All sheets" prints on the paper of the sheet shown: a browser prints one job on one paper here.
+- Repeated rows come first in the printed table. When the printed cells start above them, nothing is repeated, since a
+  table can only repeat its first rows. Without any, frozen rows repeat as before.
+- Scale, fitting to pages, repeated columns, headers and footers are kept in the file but not printed here.
+- **Not yet:** ODS and XLS files; the page says so. Checked by reading written files back; not opened in Excel.

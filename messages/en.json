@@ -22797,7 +22797,7 @@
         },
         {
           "q": "Can I print a sheet or save it as a PDF?",
-          "a": "Yes. Choose this sheet, the selected cells or all sheets, the paper and its orientation, and Print or save as PDF (or press Ctrl+P in the editor); for a PDF, choose “Save as PDF” as the printer. Wide sheets are made smaller to fit the paper, frozen rows repeat on every page, and hidden rows and columns are left out. Nothing is uploaded."
+          "a": "Yes. Choose this sheet, the selected cells or all sheets, the paper and its orientation, and Print or save as PDF (or press Ctrl+P in the editor); for a PDF, choose “Save as PDF” as the printer. Wide sheets are made smaller to fit the paper, frozen rows repeat on every page, and hidden rows and columns are left out. Nothing is uploaded. Paper, orientation, margins, grid lines, the print area and the rows repeated on each page are read from XLSX files and saved in them; scaling, headers and footers are kept in the file but not printed here."
         },
         {
           "q": "Can a cell have a drop-down list?",
@@ -23187,7 +23187,14 @@
         "sheetColor": "Tab colour",
         "sheetNoColor": "No tab colour",
         "sheetShow": "Show a hidden sheet",
-        "sheetsHidden": "Hidden sheets: {count}"
+        "sheetsHidden": "Hidden sheets: {count}",
+        "printAreaAll": "Prints all cells in use.",
+        "printAreaIs": "Print area: {cells}",
+        "printAreaSet": "Print only the selected cells",
+        "printAreaClear": "Clear print area",
+        "printTitles": "Rows to repeat on each page",
+        "printTitlesBad": "Enter row numbers such as 1 or 1:2.",
+        "pageNote": "Print settings are kept only in .xlsx files."
       }
     },
     "presentation-editor": {

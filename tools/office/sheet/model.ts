@@ -3,6 +3,7 @@
  * that keep formulas pointing at the same cells (as Excel does when rows, columns or sheets
  * change), and recalculation on demand with circular references reported.
  */
+import { shiftSheetPage, tidySheetPage, type SheetPage } from "../sheet-page";
 import type { SheetState } from "../tabs";
 import { inlineNames, type DefinedName } from "./names";
 import { styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from "../cell-style";
@@ -42,6 +43,8 @@ export interface EditSheet {
   validations?: Validation[];
   /** The table with filter buttons (see filter.ts); the rows it hides are among the hidden ones. */
   filter?: SheetFilter;
+  /** How the sheet is printed (see sheet-page.ts). */
+  page?: SheetPage;
   /** Whether the sheet is hidden, and its tab's colour ("C00000"). */
   state?: SheetState;
   tabColor?: string;
@@ -244,6 +247,9 @@ export function insertDelete(book: EditBook, sheet: number, axis: "row" | "col",
       const validations = shifted(book.sheets[i]!.validations);
       if (validations) next.validations = validations;
       else delete next.validations;
+      const page = shiftSheetPage(s.page, axis, at, count);
+      if (page) next.page = page;
+      else delete next.page;
       return shiftFilter(next, axis, at, count);
     }),
   };
@@ -407,6 +413,16 @@ export function setTabColor(book: EditBook, sheet: number, color: string | null)
   const s = { ...book.sheets[sheet]! };
   if (color) s.tabColor = color;
   else delete s.tabColor;
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? s : x)) };
+}
+
+/** A sheet's print settings changed; an undefined one goes back to the default. */
+export function setSheetPage(book: EditBook, sheet: number, change: Partial<SheetPage>): EditBook {
+  const s = { ...book.sheets[sheet]! };
+  const page = tidySheetPage({ ...s.page, ...change });
+  if (JSON.stringify(page) === JSON.stringify(s.page)) return book;
+  if (page) s.page = page;
+  else delete s.page;
   return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? s : x)) };
 }
 
@@ -704,6 +720,7 @@ export function bookFromSheets(sheets: Sheet[], names?: DefinedName[]): EditBook
       const validations = readableRules(s.validations, known);
       if (validations) sheet.validations = validations;
       if (s.filter) sheet.filter = s.filter;
+      if (s.page) sheet.page = s.page;
       if (s.state) sheet.state = s.state;
       if (s.tabColor) sheet.tabColor = s.tabColor;
       return sheet;
@@ -730,7 +747,7 @@ export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[];
     (s, si): Sheet => ({
       name: s.name,
       // Formulas the editor can't read would break the file: it gets their values.
-      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
+      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.page ? { page: s.page } : {}), ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
       ...(s.conditional ? { conditional: s.conditional.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
       ...(s.validations ? { validations: s.validations.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
       ...(s.filter ? { filter: s.filter } : {}),
@@ -780,7 +797,7 @@ export function valueSheets(book: EditBook, calc: Calculator): Sheet[] {
     rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) ? calc.display(si, r, c) : raw.startsWith("'") ? raw.slice(1) : raw))),
     ...(s.widths ? { widths: s.widths } : {}),
     ...(s.heights ? { heights: s.heights } : {}),
-    ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}),
+    ...(s.page ? { page: s.page } : {}), ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}),
     ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}),
     ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}),
     ...(s.styles ? { styles: s.styles } : {}),
