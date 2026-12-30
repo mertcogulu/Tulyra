@@ -24,13 +24,35 @@ const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 // Headers that may appear more than once without being combined into one line.
 const REPEATABLE = new Set(["set-cookie", "cookie", "via", "warning", "link", "accept", "cache-control", "vary", "www-authenticate", "proxy-authenticate", "forwarded", "x-forwarded-for", "content-security-policy", "alt-svc", "server-timing", "report-to", "nel"]);
 
+/**
+ * Chrome's developer tools copy each name and its value on two lines ("accept", then the value). Those pairs, or null when
+ * the block is written in the usual way.
+ */
+function linePairs(lines: string[]): Header[] | null {
+  const used = lines.map((l, i) => ({ text: l.trim(), line: i + 1 })).filter((l) => l.text);
+  if (used.length < 2 || used.length % 2) return null;
+  const out: Header[] = [];
+  for (let i = 0; i < used.length; i += 2) {
+    const name = used[i]!.text.replace(/(.):$/, "$1");
+    const value = used[i + 1]!.text;
+    if (!TOKEN.test(name.replace(/^:/, "")) || /^:?[!#$%&'*+\-.^_`|~0-9A-Za-z]+:\s/.test(value)) return null;
+    out.push({ name, value, line: used[i]!.line });
+  }
+  return out;
+}
+
 export function parseHeaders(text: string): ParsedHeaders {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/);
   const headers: Header[] = [];
   const problems: HeaderProblem[] = [];
   let startLine: string | null = null;
   let kind: ParsedHeaders["kind"] = "unknown";
-  lines.forEach((raw, i) => {
+  const pairs = linePairs(lines);
+  if (pairs) {
+    headers.push(...pairs.slice(0, 10_000));
+    const pseudo = new Set(pairs.map((h) => h.name));
+    kind = pseudo.has(":status") ? "response" : pseudo.has(":method") || pseudo.has(":path") ? "request" : "unknown";
+  } else lines.forEach((raw, i) => {
     const line = i + 1;
     if (!raw.trim()) return;
     // HTTP/2 pseudo-headers as shown by developer tools, such as ":status: 200".

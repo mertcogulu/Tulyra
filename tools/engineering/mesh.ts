@@ -45,7 +45,7 @@ export function parseStl(bytes: Uint8Array): Mesh {
   const text = decoder.decode(bytes);
   const name = /^\s*solid[ \t]*([^\r\n]*)/i.exec(text)?.[1]?.trim() ?? "";
   const nums: number[] = [];
-  const re = /vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g;
+  const re = /vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) nums.push(Number(m[1]), Number(m[2]), Number(m[3]));
   if (!nums.length) throw new MeshParseError("not_stl");
@@ -60,8 +60,9 @@ export function parseObj(text: string): Mesh {
   const out: number[] = [];
   const groups = new Set<string>();
   let sawFace = false;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
+  // A backslash at the end of a line carries it on; "#" starts a remark, also behind a face.
+  for (const raw of text.replace(/\\\r?\n/g, " ").split(/\r\n|\r|\n/)) {
+    const line = (/^\s*[vf]\s/.test(raw) ? raw.replace(/#[\s\S]*$/, "") : raw).trim();
     if (line.startsWith("v ") || line.startsWith("v\t")) {
       const p = line.split(/\s+/);
       verts.push(Number(p[1]), Number(p[2]), Number(p[3]));
@@ -197,8 +198,11 @@ export function meshStats(mesh: Mesh): MeshStats {
 
 const fmt = (x: number) => {
   if (x === 0) return "0";
-  const s = Number(x.toPrecision(7)).toString();
-  return s.includes("e") ? x.toExponential(6) : s;
+  // The fewest digits that give the same single-precision number back: seven would move large coordinates.
+  let digits = 7;
+  while (digits < 9 && Math.fround(Number(x.toPrecision(digits))) !== Math.fround(x)) digits++;
+  const s = Number(x.toPrecision(digits)).toString();
+  return s.includes("e") ? x.toExponential(digits - 1) : s;
 };
 
 export function writeObj(mesh: Mesh, name: string): string {

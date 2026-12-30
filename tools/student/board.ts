@@ -200,10 +200,12 @@ export function layoutTimeline(tasks: Task[]): Layout | null {
     const wd = (new Date(Date.UTC(start.y, start.m - 1, start.d)).getUTCDay() + 6) % 7;
     for (let d = wd === 0 ? 0 : 7 - wd; d < days; d += 7) ticks.push({ at: d, date: addDays(start, d) });
   } else {
+    // Every month up to five years, then quarters, years and so on, so the labels keep their room.
+    const step = [1, 3, 12, 60, 120, 600].find((n) => days / 30.4 / n <= 60) ?? 1200;
     let m = { y: start.y, m: start.m, d: 1 };
     if (start.d !== 1) m = start.m === 12 ? { y: start.y + 1, m: 1, d: 1 } : { y: start.y, m: start.m + 1, d: 1 };
     while (dayNum(m) - min < days) {
-      ticks.push({ at: dayNum(m) - min, date: m });
+      if ((m.y * 12 + m.m - 1) % step === 0) ticks.push({ at: dayNum(m) - min, date: m });
       m = m.m === 12 ? { y: m.y + 1, m: 1, d: 1 } : { y: m.y, m: m.m + 1, d: 1 };
     }
   }

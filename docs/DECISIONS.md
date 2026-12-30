@@ -4815,3 +4815,9 @@ more than 100 million pixels and a TIFF with more than 1,000 channels are refuse
 - **Numbers:** "1.234.567" and "1,234,567" are read as 1234567 in every language; a list in a language with decimal commas still asks about "100,200,300".
 - **Document metadata:** Excel keeps the folder a workbook was saved in (often with the user's name), Word the path of its template, OpenDocument the printer.
   They are listed and removed now. Reviewer names are also found in headers, footers and notes. Printer settings inside Excel files (binary parts) are not touched.
+- **HTTP headers:** blocks copied from Chrome's developer tools, with each name and value on a line of its own, are read.
+- **3D models:** STL text in capitals and OBJ files with remarks or a backslash inside a line are read; written coordinates keep every digit a number has, where
+  seven digits moved models with large coordinates.
+- **glTF:** compressed models (meshopt) keep working when packed into a .glb: the compressed views' own buffer numbers are moved too, and stand-in buffers stay empty.
+  The viewer draws each node once, without recursion, and limits the data read for a whole model, so a small damaged file can't freeze the page.
+- **Project timeline:** plans of more than five years are marked by quarters, years or decades instead of every month.

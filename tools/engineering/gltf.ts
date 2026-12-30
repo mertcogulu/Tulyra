@@ -151,6 +151,12 @@ function findResource(resources: Map<string, Uint8Array>, uri: string): Uint8Arr
   return resources.get(key) ?? resources.get(key.split("/").pop()!);
 }
 
+const MESHOPT = ["EXT_meshopt_compression", "KHR_meshopt_compression"];
+type Extended = { extensions?: Record<string, { buffer?: number; byteOffset?: number; fallback?: boolean } | undefined> };
+
+/** A buffer without data that only stands for the unpacked size of compressed views. */
+const isFallback = (b: object) => MESHOPT.some((x) => (b as Extended).extensions?.[x]?.fallback === true);
+
 const align4 = (n: number) => (n + 3) & ~3;
 
 /* ---------- .gltf → .glb ---------- */
@@ -179,12 +185,20 @@ export function gltfToGlb(source: GltfJson, resources: Map<string, Uint8Array>):
   };
   // Buffers: concatenate, remembering where each one starts.
   const bases: number[] = [];
-  for (const buf of json.buffers ?? []) {
+  const fallback = new Map<number, number>();
+  const kept: NonNullable<GltfJson["buffers"]> = [];
+  for (const [i, buf] of (json.buffers ?? []).entries()) {
+    if (buf.uri === undefined && isFallback(buf)) {
+      fallback.set(i, kept.push(buf));
+      bases.push(0);
+      continue;
+    }
+    if (!Number.isSafeInteger(buf.byteLength) || buf.byteLength < 0 || buf.byteLength > 2 ** 32) throw new GltfParseError("bad_reference", `buffer ${i}`);
     let data: Uint8Array | undefined;
     if (buf.uri !== undefined) data = parseDataUri(buf.uri)?.bytes ?? findResource(resources, buf.uri);
     if (!data) {
       missing.push(buf.uri ?? "(buffer)");
-      data = new Uint8Array(buf.byteLength);
+      data = new Uint8Array(0);
     }
     bases.push(append(data.length >= buf.byteLength ? data.subarray(0, buf.byteLength) : data));
   }
@@ -192,7 +206,16 @@ export function gltfToGlb(source: GltfJson, resources: Map<string, Uint8Array>):
     const base = bases[bv.buffer];
     if (base === undefined) throw new GltfParseError("bad_reference", `bufferView.buffer ${bv.buffer}`);
     bv.byteOffset = (bv.byteOffset ?? 0) + base;
-    bv.buffer = 0;
+    bv.buffer = fallback.get(bv.buffer) ?? 0;
+    // Compressed views say themselves where their data is.
+    for (const name of MESHOPT) {
+      const packed = (bv as Extended).extensions?.[name];
+      if (!packed) continue;
+      const from = bases[packed.buffer ?? -1];
+      if (from === undefined) throw new GltfParseError("bad_reference", `${name} buffer ${packed.buffer}`);
+      packed.byteOffset = (packed.byteOffset ?? 0) + from;
+      packed.buffer = fallback.get(packed.buffer!) ?? 0;
+    }
   }
   // Images given by URI move into buffer views.
   let embeddedImages = 0;
@@ -218,7 +241,7 @@ export function gltfToGlb(source: GltfJson, resources: Map<string, Uint8Array>):
     bin.set(p, o);
     o = align4(o + p.length);
   }
-  if (size > 0) json.buffers = [{ byteLength: size }];
+  if (size > 0) json.buffers = [{ byteLength: size }, ...kept];
   else delete json.buffers;
   return { glb: writeGlb(json, size > 0 ? bin : null), missing, embeddedImages };
 }
@@ -311,6 +334,7 @@ export function resolveBuffers(json: GltfJson, bin: Uint8Array | null, resources
   let usedBin = false;
   const buffers = (json.buffers ?? []).map((b) => {
     if (b.uri === undefined) {
+      if (isFallback(b)) return null;
       if (bin && !usedBin) {
         usedBin = true;
         return bin;
@@ -326,21 +350,25 @@ export function resolveBuffers(json: GltfJson, bin: Uint8Array | null, resources
 }
 
 /** Accessor values as floats (normalised integers mapped to [-1, 1] or [0, 1]). */
-function readAccessor(json: GltfJson, buffers: (Uint8Array | null)[], index: number): { data: Float64Array; size: number } {
+function readAccessor(json: GltfJson, buffers: (Uint8Array | null)[], index: number, budget: { left: number }): { data: Float64Array; size: number } {
   const acc = json.accessors?.[index];
   if (!acc) throw new GltfParseError("bad_reference", `accessor ${index}`);
   if (acc.sparse) throw new GltfParseError("bad_reference", "sparse accessors aren't supported");
   const size = COMPONENTS[acc.type];
   const csize = COMPONENT_SIZE[acc.componentType];
   if (!size || !csize) throw new GltfParseError("bad_reference", `accessor ${index} type`);
-  const out = new Float64Array(acc.count * size);
-  if (acc.bufferView === undefined) return { data: out, size };
+  if (!Number.isSafeInteger(acc.count) || acc.count < 0) throw new GltfParseError("bad_reference", `accessor ${index} count`);
+  // The same data may be used by many nodes: the work is limited for the whole model.
+  budget.left -= acc.count * size;
+  if (budget.left < 0) throw new GltfParseError("truncated", "too_many_triangles");
+  if (acc.bufferView === undefined) return { data: new Float64Array(acc.count * size), size };
   const bv = json.bufferViews?.[acc.bufferView];
   const buf = bv ? buffers[bv.buffer] : null;
   if (!bv || !buf) throw new GltfParseError("bad_reference", `accessor ${index} data`);
   const stride = bv.byteStride || size * csize;
   const start = (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
   if (acc.count > 0 && start + stride * (acc.count - 1) + size * csize > buf.length) throw new GltfParseError("truncated");
+  const out = new Float64Array(acc.count * size);
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const n = acc.normalized;
   for (let i = 0; i < acc.count; i++) {
@@ -427,8 +455,9 @@ export function gltfTriangles(json: GltfJson, buffers: (Uint8Array | null)[], ma
   let tris = 0;
   const nodes = json.nodes ?? [];
   const sceneIdx = json.scene ?? 0;
-  const roots = json.scenes?.[sceneIdx]?.nodes ?? (json.scenes?.length ? [] : nodes.map((_, i) => i).filter((i) => !nodes.some((n) => n.children?.includes(i))));
-  const visiting = new Set<number>();
+  const inner = new Set(nodes.flatMap((n) => n.children ?? []));
+  const budget = { left: 100_000_000 };
+  const roots = json.scenes?.[sceneIdx]?.nodes ?? (json.scenes?.length ? [] : nodes.map((_, i) => i).filter((i) => !inner.has(i)));
   const emit = (meshIndex: number, m: Mat4) => {
     for (const prim of json.meshes?.[meshIndex]?.primitives ?? []) {
       const mode = prim.mode ?? 4;
@@ -438,13 +467,14 @@ export function gltfTriangles(json: GltfJson, buffers: (Uint8Array | null)[], ma
       }
       let p: Float64Array;
       try {
-        p = readAccessor(json, buffers, prim.attributes.POSITION).data;
-      } catch {
+        p = readAccessor(json, buffers, prim.attributes.POSITION, budget).data;
+      } catch (e) {
+        if (budget.left < 0) throw e;
         skipped++;
         continue;
       }
       const count = p.length / 3;
-      const idx = prim.indices !== undefined ? readAccessor(json, buffers, prim.indices).data : Float64Array.from({ length: count }, (_, i) => i);
+      const idx = prim.indices !== undefined ? readAccessor(json, buffers, prim.indices, budget).data : Float64Array.from({ length: count }, (_, i) => i);
       const order: number[] = [];
       if (mode === 4) for (let i = 0; i + 2 < idx.length; i += 3) order.push(idx[i]!, idx[i + 1]!, idx[i + 2]!);
       else if (mode === 5) for (let i = 0; i + 2 < idx.length; i++) order.push(...(i % 2 ? [idx[i + 1]!, idx[i]!, idx[i + 2]!] : [idx[i]!, idx[i + 1]!, idx[i + 2]!]));
@@ -465,16 +495,20 @@ export function gltfTriangles(json: GltfJson, buffers: (Uint8Array | null)[], ma
       }
     }
   };
-  const walk = (i: number, parent: Mat4) => {
+  // Nodes form trees: each has one parent, so none is drawn twice, whatever a damaged file says.
+  const seen = new Set<number>();
+  const stack = roots.map((i) => ({ i, parent: identity() })).reverse();
+  while (nodes.length && stack.length) {
+    const { i, parent } = stack.pop()!;
     const n = nodes[i];
-    if (!n || visiting.has(i)) return;
-    visiting.add(i);
+    if (!n || seen.has(i)) continue;
+    seen.add(i);
     const m = mul(parent, nodeMatrix(n));
     if (n.mesh !== undefined) emit(n.mesh, m);
-    for (const c of n.children ?? []) walk(c, m);
-    visiting.delete(i);
-  };
-  if (nodes.length) for (const r of roots) walk(r, identity());
-  else (json.meshes ?? []).forEach((_, i) => emit(i, identity()));
+    const children = n.children ?? [];
+    for (let k = children.length - 1; k >= 0; k--) if (!seen.has(children[k]!)) stack.push({ i: children[k]!, parent: m });
+  }
+  if (nodes.length) return { positions: new Float32Array(pos), colors: new Float32Array(col), skipped };
+  (json.meshes ?? []).forEach((_, i) => emit(i, identity()));
   return { positions: new Float32Array(pos), colors: new Float32Array(col), skipped };
 }
