@@ -53,6 +53,27 @@ describe("text boxes in DOCX files", () => {
   });
 });
 
+describe("damaged and hidden text boxes", () => {
+  it("versions nested in versions without a box take no time", () => {
+    let inside = "";
+    for (let k = 0; k < 60; k++) inside = `<mc:AlternateContent><mc:Choice>${inside}</mc:Choice><mc:Fallback/></mc:AlternateContent>`;
+    const started = performance.now();
+    expect(short(docx(p(t("x") + `<w:r>${inside}</w:r>`)))).toEqual(["x"]);
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+  it("tied to hidden or deleted text of a DOC file stay out", () => {
+    const hidden = (sprm: number): [string, number[]] => ["\u0008", [...sp(0x0855, 1), ...sp(sprm, 1)]];
+    const read = (shape: [string, number[]], spid: number) =>
+      short(readDoc(buildDoc({ paras: [{ runs: ["a", shape] }], spa: [{ cp: 1, spid }], textBoxes: [{ spid: 1025, paras: [{ runs: ["Secret"] }] }] })).blocks);
+    for (const sprm of [0x083c, 0x0800]) {
+      expect(read(hidden(sprm), 1025)).toEqual(["a"]);
+      // The hidden shape may be a group that holds the box.
+      expect(read(hidden(sprm), 1030)).toEqual(["a"]);
+    }
+    expect(read(["\u0008", sp(0x0855, 1)], 1030)).toEqual(["a", "Secret"]);
+  });
+});
+
 describe("text boxes in RTF files", () => {
   const rtf = (body: string) => short(readRtf(strToU8(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}` + body + "}")).blocks);
   const shp = (inside: string) => String.raw`{\shp{\*\shpinst\shpleft10{\sp{\sn shapeType}{\sv 202}}{\shptxt ${inside}}}{\shprslt{\*\do{\dptxbxtext ${inside}}}}}`;

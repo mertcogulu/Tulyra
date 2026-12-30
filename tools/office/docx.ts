@@ -132,11 +132,11 @@ const on = (n: XNode | undefined) => !!n && !["0", "false", "off", "none"].inclu
 
 /** The contents of the text boxes in a drawing, in order. Word saves a box twice, for newer and older programs: the first is taken. */
 function textBoxes(drawing: XNode, out: XNode[] = []): XNode[] {
+  // The version for older programs comes last, and is only looked at when the others hold no box.
+  const before = out.length;
   for (const c of elements(drawing)) {
     if (c.name === "w:txbxContent") out.push(c);
-    else if (c.name === "mc:Fallback" && drawing.name === "mc:AlternateContent" && elements(drawing).some((x) => x.name === "mc:Choice")) {
-      if (!textBoxes({ ...drawing, children: elements(drawing).filter((x) => x.name === "mc:Choice") }).length) textBoxes(c, out);
-    } else textBoxes(c, out);
+    else if (c.name !== "mc:Fallback" || out.length === before) textBoxes(c, out);
   }
   return out;
 }

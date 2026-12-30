@@ -616,6 +616,7 @@ export function readDoc(data: Uint8Array): DocDocument {
   const boxes = new Map<number, [number, number]>();
   /** The number of the shape tied to a character, once `floatingAt` has read them. */
   const shapeAt = (cp: number) => anchors?.get(cp);
+  const tiedShapes = () => anchors?.values() ?? [];
   const floatingAt = (cp: number) => {
     if (!anchors) {
       anchors = new Map();
@@ -780,6 +781,8 @@ export function readDoc(data: Uint8Array): DocDocument {
   }
   // The boxes met in the paragraph being read: their text follows it.
   let boxed: Block[] = [];
+  // Whether hidden or deleted text holds a shape without a text of its own, which may be a group with boxes in it.
+  let hiddenShape = false;
 
   // Walk the main text: paragraphs into blocks, tables by their depth.
   const body: Block[] = [];
@@ -986,7 +989,15 @@ export function readDoc(data: Uint8Array): DocDocument {
           if (fields.length) fields[fields.length - 1].code += piece.compressed ? CP1252[code] : String.fromCharCode(code);
           continue;
         }
-        if (props.vanish || del) continue;
+        if (props.vanish || del) {
+          // A box tied to text that isn't shown isn't shown either.
+          if (code === 0x08 && spec) {
+            floatingAt(c);
+            const spid = shapeAt(c);
+            if (spid !== undefined && !boxTexts.delete(spid)) hiddenShape = true;
+          }
+          continue;
+        }
         if (notes.has(c)) {
           // A mark of the writer's own (another character than 0x02) becomes a number too.
           const note = notes.get(c);
@@ -1025,7 +1036,10 @@ export function readDoc(data: Uint8Array): DocDocument {
   if (runs.length || boxed.length) endParagraph(-1, 0x0d, null);
   while (stack.length) closeTable();
   // Boxes inside groups of shapes aren't tied to a place in the text: theirs comes last.
-  for (const texts of boxTexts.values()) body.push(...texts);
+  // Left out when they may belong to a hidden group, and when their own place is in text that isn't shown (a field's code).
+  floatingAt(-1);
+  const placed = new Set(tiedShapes());
+  if (!hiddenShape) for (const [spid, texts] of boxTexts) if (!placed.has(spid)) body.push(...texts);
 
   // The first section's header and footer. They are stories of the header document, which follows the
   // text and the footnotes: six separators of notes, then for each section the even pages' header, the
