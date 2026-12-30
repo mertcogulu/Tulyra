@@ -4625,3 +4625,9 @@ Only ISO dates were known, so "30.12.2025" was sorted as text by its day and cam
   first on English pages and the day on the others. A column with both kinds stays text, and so do two-digit years.
 - Used by the CSV sorter, greater and less than in the row filter, the table view, the order of pivot groups, the data profiler (which, having
   no language, leaves unclear columns as text) and the project timeline, which also knows Turkish and Russian column names now.
+
+## D-277 — CSV files for Excel in Turkey and Russia (2026-12-30)
+There Excel expects semicolons between columns and a decimal comma; a file with commas opens as one column and 12.5 may become a date.
+- The spreadsheet editor has a box for this when saving CSV. It follows the opened CSV file, otherwise the language of the page.
+- XLSX to CSV has a decimal comma box, ticked by itself on Turkish and Russian pages when semicolons are chosen.
+- Delimiter detection no longer takes the decimal commas of "1,5;2,5" for column separators.

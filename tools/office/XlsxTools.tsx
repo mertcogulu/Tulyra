@@ -1,7 +1,7 @@
 "use client";
 
 /** CSV to XLSX and XLSX to CSV (own code). */
-import { numberStyle, plainComma } from "@/tools/data/numbers";
+import { commaNumbers, numberStyle, plainComma } from "@/tools/data/numbers";
 import { CircleAlert, Download } from "lucide-react";
 import { zipSync } from "fflate";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -158,6 +158,9 @@ export function XlsxToCsvTool({ slug, input, messages }: ToolUiProps<FileInputSp
   const [delimiter, setDelimiter] = useState<Delimiter>(",");
   const [bom, setBom] = useState(true);
   const [serial, setSerial] = useState(false);
+  // Excel in Turkish and Russian expects both semicolons and decimal commas.
+  const [commaChoice, setCommaChoice] = useState<boolean | null>(null);
+  const decimalComma = commaChoice ?? (delimiter === ";" && locale !== "en");
   const nf = new Intl.NumberFormat(locale);
 
   const load = useCallback(
@@ -185,7 +188,7 @@ export function XlsxToCsvTool({ slug, input, messages }: ToolUiProps<FileInputSp
   const book = useMemo(() => (file ? (serial ? readXlsx(file.bytes, { dates: "serial" }) : file.book) : null), [file, serial]);
   const sheet = book?.sheets[index];
   const base = file ? file.name.replace(/\.[^.]+$/, "") : "";
-  const csvOf = (rows: string[][]) => (bom ? "\ufeff" : "") + writeCsv(rows, { delimiter, lineEnding: "\r\n" });
+  const csvOf = (rows: string[][]) => (bom ? "\ufeff" : "") + writeCsv(decimalComma ? commaNumbers(rows) : rows, { delimiter, lineEnding: "\r\n" });
   const ext = delimiter === "\t" ? ".tsv" : ".csv";
 
   function downloadOne() {
@@ -237,6 +240,10 @@ export function XlsxToCsvTool({ slug, input, messages }: ToolUiProps<FileInputSp
           <label className="flex min-h-10 items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={bom} onChange={(e) => setBom(e.target.checked)} data-testid="xl-bom" />
             {ui.bom}
+          </label>
+          <label className="flex min-h-10 items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={decimalComma} onChange={(e) => setCommaChoice(e.target.checked)} data-testid="xl-comma" />
+            {ui.decimalComma}
           </label>
           <label className="flex min-h-10 items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={serial} onChange={(e) => setSerial(e.target.checked)} data-testid="xl-serial" />

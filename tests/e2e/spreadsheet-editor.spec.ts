@@ -172,6 +172,12 @@ test.describe("Spreadsheet editor", () => {
     await page.getByTestId("file-input").setInputFiles({ name: "tutarlar.csv", mimeType: "text/csv", buffer: Buffer.from("Ürün;Tutar\r\nÇay;1.500\r\nŞeker;1.234,50\r\n;=SUM(B2:B3)\r\n") });
     await expect(cell(page, "A3")).toHaveText("Şeker");
     await expect(cell(page, "B4")).toHaveText(/^2734[.,]5$/);
+    // Saved again as Turkish Excel reads it, or with commas and points.
+    await page.getByTestId("sheet-format").selectOption("csv");
+    await expect(page.getByTestId("sheet-local-csv")).toBeChecked();
+    expect(readFileSync((await downloadResult(page, "tutarlar.csv")).path, "utf8")).toBe("\ufeffÜrün;Tutar\r\nÇay;1500\r\nŞeker;1234,50\r\n;2734,5\r\n");
+    await page.getByTestId("sheet-local-csv").uncheck();
+    expect(readFileSync((await downloadResult(page, "tutarlar.csv")).path, "utf8")).toBe("\ufeffÜrün,Tutar\r\nÇay,1500\r\nŞeker,1234.50\r\n,2734.5\r\n");
   });
 
   test("Turkish page: pasted cells, sheets that rename with their references, and an ODS file", async ({ page }) => {

@@ -25,6 +25,8 @@ export function detectDelimiter(text: string): Delimiter {
   const sample = stripBom(text).slice(0, 64 * 1024);
   let best: Delimiter = ",";
   let bestScore = 0;
+  // Commas that are only ever between digits may be decimal commas: "1,5;2,5".
+  const decimals = !/(?:^|[^\d]),|,(?:[^\d]|$)/.test(sample);
   for (const d of DELIMITERS) {
     const rows = parseCsv(sample, d).rows.slice(0, 20);
     if (sample.length === 64 * 1024 && rows.length > 1) rows.pop(); // the last sampled line may be cut
@@ -34,7 +36,7 @@ export function detectDelimiter(text: string): Delimiter {
     if (first < 2) continue;
     const consistent = counts.filter((c) => c === first).length / counts.length;
     const score = first * consistent;
-    if (score > bestScore) {
+    if (score > bestScore || (decimals && best === "," && score >= 2 && consistent === 1)) {
       bestScore = score;
       best = d;
     }

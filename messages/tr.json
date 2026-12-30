@@ -22511,7 +22511,8 @@
         "err_wrong_format": "Bu bir Excel çalışma kitabı (XLSX) değil. Eski .xls dosyalarını önce “XLS'ten XLSX'e” aracıyla dönüştürün.",
         "err_encrypted": "Bu çalışma kitabı parolayla korunuyor. Önce Excel'de parolayı kaldırın.",
         "err_too_large": "Bu çalışma kitabında tarayıcıda işlenebilecekten fazla hücre var (5 milyon).",
-        "err_corrupt": "Çalışma kitabı okunamadı. Hasarlı olabilir."
+        "err_corrupt": "Çalışma kitabı okunamadı. Hasarlı olabilir.",
+        "decimalComma": "Sayılarda ondalık virgül (12,5): Türkçe Excel böyle bekler"
       }
     },
     "docx-visual-editor": {
@@ -23379,7 +23380,8 @@
         "chartLabels": "Veri etiketleri",
         "chartValues": "Değerler",
         "chartShares": "Yüzdeler",
-        "chartJoined": "Noktaları çizgiyle birleştir"
+        "chartJoined": "Noktaları çizgiyle birleştir",
+        "localCsv": "Noktalı virgül ve ondalık virgül (12,5): Türkçe Excel böyle bekler"
       }
     },
     "presentation-editor": {

@@ -95,3 +95,8 @@ export function plainNumbers(rows: string[][]): string[][] {
   const styles = columnStyles(rows);
   return rows.map((r) => r.map((v, c) => (/\d[.,]\d/.test(v) && styles(c) === "comma" ? plainComma(v) : v)));
 }
+
+/** The other way round: plain numbers with a decimal comma, for programs that expect one, such as Excel in Turkey and Russia. */
+export function commaNumbers(rows: string[][]): string[][] {
+  return rows.map((r) => r.map((v) => (/^-?(?:0|[1-9]\d*)\.\d+(?:e[-+]?\d+)?$/i.test(v) ? v.replace(".", ",") : v)));
+}

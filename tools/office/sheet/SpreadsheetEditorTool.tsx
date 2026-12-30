@@ -5,7 +5,7 @@
  * as you type, several sheets, undo, copy and paste; opens XLSX, XLS, ODS and CSV, and saves an
  * XLSX with its formulas, or the values as ODS, XLS or CSV.
  */
-import { plainNumbers } from "@/tools/data/numbers";
+import { commaNumbers, plainNumbers } from "@/tools/data/numbers";
 import {
   AlignCenter,
   AlignLeft,
@@ -332,6 +332,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [view, setView] = useState({ w: 900, h: 480 });
   const [fileName, setFileName] = useState<string | null>(null);
   const [saveFormat, setSaveFormat] = useState<SaveFormat>("xlsx");
+  // CSV with semicolons and decimal commas, as Excel reads it in Turkish and Russian: like the opened file, else by the page.
+  const [localCsv, setLocalCsv] = useState(locale !== "en");
   const [error, setError] = useState<string | null>(null);
   const [protectPanel, setProtectPanel] = useState(false);
   // The picture chosen, and how far it is being dragged or stretched.
@@ -1856,11 +1858,13 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           const decoded = decodeText(bytes);
           if (!decoded.ok) throw new ToolError("wrong_format");
           const text = decoded.text;
-          const rowsOf = parseCsv(text, /\.tsv$/i.test(f.name) ? "\t" : detectDelimiter(text)).rows;
+          const delimiter = /\.tsv$/i.test(f.name) ? "\t" : detectDelimiter(text);
+          const rowsOf = parseCsv(text, delimiter).rows;
           if (rowsOf.reduce((n, r) => n + r.length, 0) > MAX_CELLS) throw new ToolError("output_too_large");
           const name = freeSheetName({ sheets: [] }, f.name.replace(/\.[^.]+$/, "") || `${ui.sheetBase}1`);
           // "1.234,50" of a table with decimal commas becomes a number to calculate with.
           // As in Excel, a CSV cell starting with "=" is a formula; a leading apostrophe is kept as text.
+          setLocalCsv(delimiter === ";");
           next = { sheets: [{ name, cells: plainNumbers(rowsOf).map((r) => r.map((v) => (v.startsWith("'") ? "'" + v : v))) }] };
         }
         if (!next.sheets.length) next.sheets.push({ name: `${ui.sheetBase}1`, cells: [] });
@@ -1912,7 +1916,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       const { sheets, names, formula } = xlsSave(book, calc);
       data = writeXls(sheets, { types: true, header: false, styles: true, names, formula });
     }
-    else data = "\ufeff" + writeCsv(valueSheets(book, calc)[sheet]!.rows, { delimiter: ",", lineEnding: "\r\n" });
+    else data = "\ufeff" + writeCsv(localCsv ? commaNumbers(valueSheets(book, calc)[sheet]!.rows) : valueSheets(book, calc)[sheet]!.rows, { delimiter: localCsv ? ";" : ",", lineEnding: "\r\n" });
     const blob = typeof data === "string" ? new Blob([data], { type: `${MIME.csv};charset=utf-8` }) : new Blob([data as Uint8Array<ArrayBuffer>], { type: MIME[saveFormat] });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -3941,6 +3945,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <Download size={18} aria-hidden="true" /> {ui.download}
           </button>
         </div>
+        {saveFormat === "csv" && (
+          <label className="flex min-h-10 items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={localCsv} onChange={(e) => setLocalCsv(e.target.checked)} data-testid="sheet-local-csv" />
+            {ui.localCsv}
+          </label>
+        )}
         {book.sheets.some((s) => (saveFormat === "csv" ? !!s.protection : !keepsPassword(s.protection, saveFormat))) && (
           <p className="text-muted text-xs" data-testid="sheet-protect-note">
             {saveFormat === "csv" ? ui.protectNoteCsv : ui.protectNote}

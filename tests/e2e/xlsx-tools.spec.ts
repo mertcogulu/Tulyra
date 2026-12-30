@@ -85,5 +85,8 @@ test.describe("XLSX tools", () => {
     await page.getByTestId("file-input").setInputFiles({ name: "sales.xlsx", mimeType: XLSX_MIME, buffer: await readFile(saved.path) });
     await page.getByTestId("xl-bom").uncheck();
     expect(await readFile((await downloadResult(page, "back.csv")).path, "utf8")).toBe('id,name,amount\r\n007,Ayşe; Öz,12.5\r\n42,=SUM(A1),-3\r\n');
+    await page.getByTestId("xl-delimiter").selectOption(";");
+    await page.getByTestId("xl-comma").check();
+    expect(await readFile((await downloadResult(page, "back2.csv")).path, "utf8")).toBe('id;name;amount\r\n007;"Ayşe; Öz";12,5\r\n42;=SUM(A1);-3\r\n');
   });
 });

@@ -22511,7 +22511,8 @@
         "err_wrong_format": "This isn't an Excel workbook (XLSX). Convert older .xls files with XLS to XLSX first.",
         "err_encrypted": "This workbook is password-protected. Remove the password in Excel first.",
         "err_too_large": "This workbook has more cells than can be handled in the browser (5 million).",
-        "err_corrupt": "The workbook could not be read. It may be damaged."
+        "err_corrupt": "The workbook could not be read. It may be damaged.",
+        "decimalComma": "Decimal commas in numbers (12,5), as Excel expects in many European countries"
       }
     },
     "docx-visual-editor": {
@@ -23379,7 +23380,8 @@
         "chartLabels": "Data labels",
         "chartValues": "Values",
         "chartShares": "Percentages",
-        "chartJoined": "Join points with lines"
+        "chartJoined": "Join points with lines",
+        "localCsv": "Semicolons and decimal commas (12,5), as Excel expects in many European countries"
       }
     },
     "presentation-editor": {

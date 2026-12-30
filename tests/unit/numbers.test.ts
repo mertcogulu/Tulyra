@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { filterRows, sortRows } from "@/tools/data/csv-ops";
 import { profileTable } from "@/tools/data/inspect";
-import { columnNumbers, numberStyle, plainNumbers, toNumber } from "@/tools/data/numbers";
+import { detectDelimiter } from "@/tools/data/csv";
+import { columnNumbers, commaNumbers, numberStyle, plainNumbers, toNumber } from "@/tools/data/numbers";
 import { pivot } from "@/tools/data/pivot";
 
 const TR = [
@@ -47,6 +48,11 @@ describe("numbers in tables", () => {
     const en = [["1,234.50", "1.5"], ["1,500", "2"]];
     expect(plainNumbers(en)).toEqual(en);
     expect(plainNumbers([["1.5", "x"], ["2,5", "y"]])).toEqual([["1.5", "x"], ["2,5", "y"]]);
+  });
+
+  it("writes decimal commas back, and tells them from commas between columns", () => {
+    expect(commaNumbers([["1234.50", "-0.5", "1.5e3", "7", "1.2.3", "007.5", "2026-12-30", "a.b"]])).toEqual([["1234,50", "-0,5", "1,5e3", "7", "1.2.3", "007.5", "2026-12-30", "a.b"]]);
+    expect(["1,5;2,5\n3,5;4", "1,5;2,5;3,5\n1,0;2,0;3,0", "1,2\n3,4", "a;1,5\nb;2,5", "a,1;5\nb,2;5", "1,5\t2,5"].map(detectDelimiter)).toEqual([";", ";", ",", ";", ",", "\t"]);
   });
 
   it("stays fast in a long table with many columns", () => {
