@@ -22729,7 +22729,7 @@
         },
         {
           "q": "Hangi formüller çalışır?",
-          "a": "+ - * / ^ ve % ile aritmetik, & ile metin birleştirme, karşılaştırmalar, A1, $B$2, A1:C10 ve Sayfa2!A1 gibi başvurular ve SUM, AVERAGE, COUNTIF, SUMIF, IF, IFERROR, VLOOKUP, INDEX, MATCH, ROUND, TEXTJOIN ve DATE dahil 66 işlev. İşlevler Excel'in İngilizce adlarıyla yazılır (TOPLA yerine SUM); tam liste düzenleyicinin altında."
+          "a": "+ - * / ^ ve % ile aritmetik, & ile metin birleştirme, karşılaştırmalar, A1, $B$2, A1:C10 ve Sayfa2!A1 gibi başvurular ve SUM, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS ve PMT dahil 160 işlev. İşlevler Excel'in İngilizce adlarıyla yazılır (TOPLA yerine SUM); tam liste düzenleyicinin altında."
         },
         {
           "q": "Kaydederken ne korunur?",
