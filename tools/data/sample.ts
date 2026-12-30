@@ -54,7 +54,13 @@ export interface GenerateError {
 }
 
 /** A typed limit, with a decimal point or comma; "1,000" could be a thousand and isn't taken. */
-const limit = (s: string) => (/,\d{3}$/.test(s.trim()) ? NaN : Number(s.trim().replace(",", ".")));
+const limit = (s: string) => (!s.trim() || /,\d{3}$/.test(s.trim()) ? NaN : Number(s.trim().replace(",", ".")));
+
+/** Days since 1970 of a "YYYY-MM-DD" date; NaN for one that doesn't exist, such as 30 February. */
+function dayOf(s: string): number {
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(`${s}T00:00:00Z`) : NaN;
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s ? t / 86400000 : NaN;
+}
 
 export function validateColumns(cols: Column[]): GenerateError | null {
   const seen = new Set<string>();
@@ -70,9 +76,9 @@ export function validateColumns(cols: Column[]): GenerateError | null {
       if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo > hi || (c.type === "integer" && (!Number.isInteger(lo) || !Number.isInteger(hi)))) return { column: i, error: "bad_range" };
     }
     if (c.type === "date") {
-      const lo = Date.parse(`${c.min}T00:00:00Z`);
-      const hi = Date.parse(`${c.max}T00:00:00Z`);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(c.min) || !/^\d{4}-\d{2}-\d{2}$/.test(c.max) || Number.isNaN(lo) || Number.isNaN(hi) || lo > hi) return { column: i, error: "bad_range" };
+      const lo = dayOf(c.min);
+      const hi = dayOf(c.max);
+      if (Number.isNaN(lo) || Number.isNaN(hi) || lo > hi) return { column: i, error: "bad_range" };
     }
     if (c.type === "choice" && !c.choices.split(",").some((x) => x.trim())) return { column: i, error: "no_choices" };
   }
@@ -128,15 +134,21 @@ export function generateRows(cols: Column[], count: number, seed: number, locale
           const lo = limit(c.min);
           const hi = limit(c.max);
           const d = Math.min(10, Math.max(0, c.digits));
-          row.push(Number((lo + r() * (hi - lo)).toFixed(d)));
+          let v = Number((lo + r() * (hi - lo)).toFixed(d));
+          // Rounding may step over a limit with more decimals: 0.15 is written 0.2, not 0.1.
+          const unit = 10 ** d;
+          const least = Math.ceil(lo * unit - 1e-6) / unit;
+          const most = Math.floor(hi * unit + 1e-6) / unit;
+          if (least <= most) v = Math.min(most, Math.max(least, v));
+          row.push(v);
           break;
         }
         case "boolean":
           row.push(r() < 0.5);
           break;
         case "date": {
-          const lo = Date.parse(`${c.min}T00:00:00Z`) / 86400000;
-          const hi = Date.parse(`${c.max}T00:00:00Z`) / 86400000;
+          const lo = dayOf(c.min);
+          const hi = dayOf(c.max);
           row.push(new Date((lo + Math.floor(r() * (hi - lo + 1))) * 86400000).toISOString().slice(0, 10));
           break;
         }

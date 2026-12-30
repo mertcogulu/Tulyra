@@ -4830,3 +4830,5 @@ more than 100 million pixels and a TIFF with more than 1,000 channels are refuse
 - **CSS minifier:** an empty custom property keeps its space (`--x: ;`), without which older browsers drop it.
 - **Checked against other parsers:** 2,399 script files of installed packages give the same syntax tree (TypeScript's parser) after minifying and formatting; 22 style
   sheets give the same result in Lightning CSS, apart from spaces that mean nothing.
+- **Sample data:** dates that don't exist (30 February) and empty limits are refused, and rounded decimals stay inside the chosen range.
+- **Timestamps:** impossible time zone offsets are refused, and "60 minutes ago" reads "1 hour ago".

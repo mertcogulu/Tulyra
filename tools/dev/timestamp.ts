@@ -55,6 +55,7 @@ export function parseTimeInput(text: string, unit: TimeUnit | "auto"): Parsed {
   let offsetMin = 0;
   if (zone && zone.toUpperCase() !== "Z") {
     const z = zone.replace(":", "");
+    if (+z.slice(1, 3) > 23 || +z.slice(3, 5) > 59) return { ok: false, error: "invalid" };
     offsetMin = (z[0] === "-" ? -1 : 1) * (+z.slice(1, 3) * 60 + +z.slice(3, 5));
   }
   const ns = (BigInt(ms) - BigInt(offsetMin) * BigInt("60000")) * BigInt("1000000") + BigInt(fr.padEnd(9, "0") || "0");
@@ -90,7 +91,7 @@ export function relative(ms: number, now: number, locale: string): string {
   const diff = (ms - now) / 1000;
   const units: [Intl.RelativeTimeFormatUnit, number][] = [
     ["year", 31_536_000],
-    ["month", 2_592_000],
+    ["month", 2_628_000],
     ["week", 604_800],
     ["day", 86_400],
     ["hour", 3_600],
@@ -98,6 +99,8 @@ export function relative(ms: number, now: number, locale: string): string {
     ["second", 1],
   ];
   const fmt = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-  for (const [u, sec] of units) if (Math.abs(diff) >= sec || u === "second") return fmt.format(Math.round(diff / sec), u);
+  // 59.9 minutes round to an hour, not to "60 minutes".
+  const rounded = (i: number) => (i + 1 < units.length ? Math.abs(Math.round(diff / units[i + 1]![1])) * units[i + 1]![1] : 0);
+  for (const [i, [u, sec]] of units.entries()) if (Math.abs(diff) >= sec || rounded(i) >= sec || u === "second") return fmt.format(Math.round(diff / sec), u);
   return "";
 }
