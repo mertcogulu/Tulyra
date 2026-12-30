@@ -2,6 +2,7 @@
  * CSV merge, split and header editing (unit-tested). Works on parsed rows
  * from csv.ts, so quoting and delimiters are handled in one place.
  */
+import { looseKey } from "@/lib/letter-case";
 import { slugify } from "@/tools/web/slug";
 import { uniqueHeaders } from "./csv";
 
@@ -28,7 +29,16 @@ export interface MergeResult {
   missing: { source: string; columns: string[] }[];
 }
 
-const key = (s: string) => s.trim().toLowerCase();
+/** Keys for the columns of one file. Two that differ only in letter case, "Name" and "name", stay two columns. */
+function headerKeys(header: string[]): string[] {
+  const seen = new Map<string, number>();
+  return header.map((h) => {
+    const k = looseKey(h);
+    const n = seen.get(k) ?? 0;
+    seen.set(k, n + 1);
+    return `${k}\0${n}`;
+  });
+}
 
 export function mergeCsv(sources: MergeSource[], o: MergeOptions): MergeResult {
   const used = sources.filter((s) => s.rows.length > 0);
@@ -41,15 +51,17 @@ export function mergeCsv(sources: MergeSource[], o: MergeOptions): MergeResult {
     const columns: string[] = [];
     const index = new Map<string, number>();
     const headers = used.map((s) => uniqueHeaders(s.rows[0]));
-    for (const h of headers)
-      for (const name of h)
-        if (!index.has(key(name))) {
-          index.set(key(name), columns.length);
-          columns.push(name.trim());
-        }
+    const keys = headers.map(headerKeys);
+    headers.forEach((h, si) =>
+      h.forEach((name, ci) => {
+        if (index.has(keys[si][ci])) return;
+        index.set(keys[si][ci], columns.length);
+        columns.push(name.trim());
+      }),
+    );
     out.push(withSource(columns, o.sourceColumn ?? ""));
     used.forEach((s, si) => {
-      const map = headers[si].map((h) => index.get(key(h))!);
+      const map = keys[si].map((k) => index.get(k)!);
       const have = new Set(map);
       const lacking = columns.filter((_, ci) => !have.has(ci));
       if (lacking.length) missing.push({ source: s.name, columns: lacking });

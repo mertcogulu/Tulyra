@@ -4643,3 +4643,9 @@ them into the plain numbers and ISO dates that cells keep; on English pages it r
 The values of entry rules, conditional formatting and filter comparisons are read like typed cells (D-278); fields that weren't changed stay
 as the file had them, and texts to look for and formulas are left alone. The limits of the sample data generator take a decimal comma.
 All other number fields of the site were checked and already did.
+
+## D-280 — Column names and file names in Turkish (2026-12-30)
+- **CSV merge:** "ŞEHİR" and "Şehir" were two columns, and two columns of one file that differ only in letter case ("Tutar", "tutar") fell
+  into one, the second replacing the values of the first. All forms of i count as one now, and columns of one file always stay apart.
+- **Bulk rename:** letter case followed the browser's language, so IMG could become "ımg". A word is Turkish when it has ı, ğ, ş or İ, a name
+  when it has one of them anywhere (for capitals). Letters stored in two parts, as older Macs do, are joined first.

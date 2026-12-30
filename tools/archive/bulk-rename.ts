@@ -4,7 +4,7 @@
  * safe for Windows, macOS and Linux and unique within their folder. Only the
  * names change; the renamed files are written to a ZIP or a chosen folder.
  */
-import { anyCase } from "@/lib/letter-case";
+import { anyCase, lowerName, upperName } from "@/lib/letter-case";
 
 export type CaseMode = "keep" | "lower" | "upper" | "title";
 export type SpaceMode = "keep" | "underscore" | "dash" | "remove";
@@ -67,7 +67,7 @@ export function findPattern(rules: Pick<RenameRules, "find" | "regex" | "matchCa
 }
 
 function titleCase(s: string): string {
-  return s.toLocaleLowerCase().replace(/(^|[\s_\-.(\[])([^\s_\-.(\[])/g, (_, sep: string, ch: string) => sep + ch.toLocaleUpperCase());
+  return lowerName(s).replace(/(^|[\s_\-.(\[])([^\s_\-.(\[])/g, (_, sep: string, ch: string) => sep + upperName(ch, s));
 }
 
 const UNSAFE = /[\u0000-\u001f\u007f<>:"/\\|?*]/g;
@@ -112,10 +112,12 @@ export function renameAll(files: readonly RenameFile[], rules: RenameRules): Ren
   const n = rules.numbering;
   const used = new Set<string>();
   return files.map((file, i) => {
-    let { stem, ext } = splitName(file.name);
+    // Older Macs store "ş" as s and a cedilla; joined, it is found and changed like any other letter.
+    const given = file.name.normalize("NFC");
+    let { stem, ext } = splitName(given);
     if (pattern) stem = stem.replace(pattern, rules.replace);
-    if (rules.caseMode === "lower") stem = stem.toLocaleLowerCase();
-    else if (rules.caseMode === "upper") stem = stem.toLocaleUpperCase();
+    if (rules.caseMode === "lower") stem = lowerName(stem);
+    else if (rules.caseMode === "upper") stem = upperName(stem);
     else if (rules.caseMode === "title") stem = titleCase(stem);
     if (rules.spaces !== "keep") stem = stem.replace(/\s+/g, { underscore: "_", dash: "-", remove: "" }[rules.spaces]);
     if (n.enabled) {
@@ -137,7 +139,7 @@ export function renameAll(files: readonly RenameFile[], rules: RenameRules): Ren
       for (let k = 2; used.has(key(name)); k++) name = parts.ext ? `${parts.stem} (${k}).${parts.ext}` : `${parts.stem} (${k})`;
     }
     used.add(key(name));
-    return { name, changed: wanted !== file.name, deduplicated: name !== wanted };
+    return { name, changed: wanted !== given, deduplicated: name !== wanted };
   });
 }
 

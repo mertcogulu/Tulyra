@@ -34,3 +34,15 @@ export function lowerCaseFor(texts: Iterable<string>): (s: string) => string {
   for (const t of texts) if (/[ıİ]/.test(t)) return (s) => s.toLocaleLowerCase("tr");
   return (s) => s.toLowerCase();
 }
+
+/** For names that should meet however they were typed: SATIŞ, Satış and satış alike, all forms of i as one. */
+export const looseKey = (s: string): string => s.trim().normalize("NFC").replace(/[İIı]/g, "i").toLowerCase();
+
+/** A letter only Turkish uses; ş alone counts too, as Romanian writes ș. */
+const TURKISH = /[ığşİĞŞ]/;
+
+/** A name in small letters, word by word: İSTANBUL and IĞDIR as Turkish, IMG as English whatever the browser's language. */
+export const lowerName = (s: string): string => s.replace(/[\p{L}\p{M}]+/gu, (w) => (TURKISH.test(w) ? w.toLocaleLowerCase("tr") : w.toLowerCase()));
+
+/** Capitals for a part of a name; one with Turkish letters anywhere is Turkish: "izmir ağaç" gives İZMİR AĞAÇ. */
+export const upperName = (s: string, name = s): string => (TURKISH.test(name) ? s.toLocaleUpperCase("tr") : s.toUpperCase());
