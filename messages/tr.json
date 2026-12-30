@@ -22760,6 +22760,10 @@
           "a": "Hayır. Tarayıcıda hiçbir şey saklanmaz; ayrılmadan önce dosyayı indirin. Kaydedilmemiş değişiklik varken sayfa kapanmadan önce sorar."
         },
         {
+          "q": "Koşullu biçimlendirme korunuyor mu?",
+          "a": "XLSX dosyalarındaki kurallar gösterilir, yazdırılır ve XLSX olarak kaydedilir: karşılaştırmalar, formüller, metin, tarihler, boş ve hatalı hücreler, en yüksek ve en düşük değerler, ortalamanın üstü ve altı, yinelenen ve benzersiz değerler, renk ölçekleri ve veri çubukları (tek renkle çizilir). Siz yazdıkça değerlere uyar, eklenen ve silinen satır ve sütunlarla birlikte taşınırlar. Simge kümeleri kaydedilir ama çizilmez. Burada henüz kural eklenemez ya da değiştirilemez; başka dosyalara başvuran kurallar atılır ve hücre kopyalamak kurallarını kopyalamaz. ODS, XLS ve CSV dosyaları kurallar olmadan kaydedilir."
+        },
+        {
           "q": "Kaydırırken başlık satırı görünür kalabilir mi?",
           "a": "Evet. Dondur, ilk satırı, ilk sütunu ya da seçili hücrenin üstündeki satırları ve solundaki sütunları yerinde tutar; sayfanın geri kalanı kayar, tıpkı Excel'in Bölmeleri Dondur özelliği gibi. XLSX veya ODS dosyasındaki dondurulmuş bölmeler dosyayı açınca korunur ve onunla kaydedilir; üstlerine veya sollarına eklenen satır ve sütunlarla birlikte kayarlar."
         },
@@ -22966,6 +22970,7 @@
         "printTooLarge": "Bu, tek seferde yazdırmak için çok fazla: en çok {max} hücre seçip seçimi yazdırın.",
         "printHelp": "Kağıttan geniş bir tablo yarı boyuta kadar küçültülür; daha genişse sütunları birkaç sayfaya bölünür. Dondurulmuş satırlar her sayfanın üstünde yinelenir. PDF için yazıcı olarak “PDF olarak kaydet”i seçin.",
         "limitXls": ".xls biçimi sayfa başına en fazla 65.536 satır, 256 sütun ve hücre başına 32.767 karakter tutar: fazlası dışarıda kalır. Her şeyi korumak için .xlsx seçin.",
+        "conditionalNote": "Koşullu biçimlendirme yalnızca .xlsx dosyalarında korunur: bu biçim onsuz kaydedilir.",
         "note": "Açılan dosyalardaki grafikler korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, gizli satır ve sütunları, dondurulmuş bölmeleri, bağlantıları, notları, birleştirilmiş hücreleri ve yazı tipleri ile boyutları dahil değiştirebildiği biçimlendirmeyi korur.",
         "functionsTitle": "Kullanabileceğiniz işlevler ({count})",
         "functionsHelp": "Formüller = ile başlar, örneğin =SUM({example}). Bağımsız değişkenler arasında virgül veya noktalı virgül kullanın.",

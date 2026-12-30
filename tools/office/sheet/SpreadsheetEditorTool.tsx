@@ -81,6 +81,7 @@ import { growToMerges, mergeIndex, overlaps, type MergedRange } from "../merges"
 import { changeDecimals, formatNumber } from "../num-format";
 import { DEFAULT_PAGE, mm, PAPERS, withMargins, withPaper, type PaperName } from "../page-setup";
 import { findMatches, replaceIn, stepMatch } from "./find";
+import { Conditional } from "./conditional";
 import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
 import { addSheet, bookFromSheets, Calculator, type CellEdit, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, valueSheets, xlsxSheets } from "./model";
@@ -304,6 +305,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const pointerType = useRef("mouse");
 
   const calc = useMemo(() => new Calculator(book), [book]);
+  const cond = useMemo(() => new Conditional(book, calc, sheet), [book, calc, sheet]);
   const sortOpen = sorting !== null;
   useEffect(() => {
     if (sortOpen) sortFirstRef.current?.focus();
@@ -1223,7 +1225,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
           let sheets: Sheet[];
           try {
-            sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true }).sheets;
+            sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true }).sheets;
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
             sheets = readOds(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true }).sheets;
@@ -1363,17 +1365,28 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const editingCell = editing && editing.sheet === sheet ? editing : null;
   const activeMerge = mergeOf(sel.row, sel.col);
   const sheetStyles = book.sheets[sheet]!.styles;
+  const ruled = !!book.sheets[sheet]!.conditional;
+  /** A cell's formatting, with what conditional formatting gives it; and the last column to look at in a row. */
+  const lookOf = (r: number, c: number) => cond.over(sheetStyles?.[r]?.[c], r, c);
+  const lastOf = (r: number, cb: number) => (ruled ? cb : Math.min(cb, (sheetStyles?.[r]?.length ?? 0) - 1));
   /** Fills, merged ranges and borders of rows ra–rb and columns ca–cb, drawn under the selection and the text. */
   const paintUnder = (ra: number, rb: number, ca: number, cb: number) => {
     const fills: React.ReactNode[] = [];
-    for (let r = ra; r <= rb && sheetStyles; r++) {
-      const line = sheetStyles[r];
-      if (line) for (let c = ca; c <= Math.min(cb, line.length - 1); c++) if (line[c]?.fill && !mergeOf(r, c)) fills.push(<div key={`${r}-${c}`} className="absolute" style={{ top: tops[r], left: lefts[c], width: colW(c), height: rowH(r), background: `#${line[c]!.fill}` }} aria-hidden="true" />);
-    }
+    const barOf = (r: number, c: number, width: number, height: number) => {
+      const bar = cond.at(r, c)?.bar;
+      return bar ? <div key={`b${r}-${c}`} className="absolute" style={{ top: tops[r]! + 1, left: lefts[c]! + 1, width: Math.max(0, (width - 3) * bar.share), height: Math.max(0, height - 3), background: `#${bar.color}` }} aria-hidden="true" data-bar={cellName(r, c)} /> : null;
+    };
+    for (let r = ra; r <= rb; r++)
+      for (let c = ca; c <= lastOf(r, cb); c++) {
+        if (mergeOf(r, c)) continue;
+        const fill = lookOf(r, c)?.fill;
+        if (fill) fills.push(<div key={`${r}-${c}`} className="absolute" style={{ top: tops[r], left: lefts[c], width: colW(c), height: rowH(r), background: `#${fill}` }} aria-hidden="true" data-fill={cellName(r, c)} />);
+        if (ruled) fills.push(barOf(r, c, colW(c), rowH(r)));
+      }
     // Merged ranges in view: one cell each, over the grid lines, with the top-left cell's fill.
     const inView = (merges ?? []).filter((m) => m.bottom >= ra && m.top <= rb && m.right >= ca && m.left <= cb);
     for (const m of inView) {
-      const fill = sheetStyles?.[m.top]?.[m.left]?.fill;
+      const fill = lookOf(m.top, m.left)?.fill;
       fills.push(
         <div
           key={`m${m.top}-${m.left}`}
@@ -1382,16 +1395,15 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           aria-hidden="true"
           data-testid={`sheet-merged-${cellName(m.top, m.left)}`}
         />,
+        barOf(m.top, m.left, lefts[m.right + 1]! - lefts[m.left]!, spanH(m.top, m.bottom)),
       );
     }
     // Borders in view, each edge a line on the grid line (the same edge of two cells drawn twice in
     // one place), above the fills; edges inside a merged range aren't drawn.
     const borders: React.ReactNode[] = [];
-    for (let r = ra; r <= rb && sheetStyles; r++) {
-      const line = sheetStyles[r];
-      if (!line) continue;
-      for (let c = ca; c <= Math.min(cb, line.length - 1); c++) {
-        const st = line[c];
+    for (let r = ra; r <= rb; r++) {
+      for (let c = ca; c <= lastOf(r, cb); c++) {
+        const st = lookOf(r, c);
         if (!st || !(st.borderTop || st.borderBottom || st.borderLeft || st.borderRight) || colW(c) === 0 || rowH(r) === 0) continue;
         const m = mergeOf(r, c);
         for (const edge of EDGES) {
@@ -1439,7 +1451,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const isActive = r === sel.row && c === sel.col;
     const editingHere = editingCell && editingCell.row === r && editingCell.col === c;
     if (raw === "" && !isActive && !editingHere) return null;
-    const look = sheetStyles?.[r]?.[c];
+    const look = lookOf(r, c);
     let text = "";
     let align = "text-left";
     let tone = "";
@@ -1458,6 +1470,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       }
       else if (typeof v === "boolean" || isError(v)) align = "text-center";
       if (isError(v)) tone = "text-danger";
+      if (cond.at(r, c)?.hideValue) text = "";
     }
     if (look?.align) align = `text-${look.align}`;
     // Links are underlined, and blue unless the cell has a colour of its own.
@@ -1534,7 +1547,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const known = spills.get(key);
     if (known !== undefined) return known;
     let out: Spill | null = null;
-    const look = sheetStyles?.[r]?.[c];
+    const look = lookOf(r, c);
     const edited = (k: number) => !!editingCell && editingCell.row === r && editingCell.col === k;
     if ((cells[r]?.[c] ?? "") !== "" && !look?.wrap && !mergeOf(r, c) && !edited(c) && colW(c) > 0 && rowH(r) > 0 && typeof calc.value(sheet, r, c) === "string") {
       const need = textWidth(calc.display(sheet, r, c), look) + 12;
@@ -2657,6 +2670,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         {xlsWarning && (
           <p className="text-danger text-sm" data-testid="sheet-xls-limit">
             {ui.limitXls}
+          </p>
+        )}
+        {saveFormat !== "xlsx" && book.sheets.some((s) => s.conditional) && (
+          <p className="text-muted text-xs" data-testid="sheet-conditional-note">
+            {ui.conditionalNote}
           </p>
         )}
         <p className="text-muted text-xs">{ui.note}</p>

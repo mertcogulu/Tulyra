@@ -6,6 +6,7 @@
 import { styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from "../cell-style";
 import { roundWidth, tidyWidths } from "../col-width";
 import { roundHeight } from "../row-height";
+import { mapRule, shiftRules, type CondRule } from "../conditional";
 import { growToMerges, overlaps, shiftMerges, type MergedRange } from "../merges";
 import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell, type Freeze, tidyFreeze, tidyHidden } from "../xlsx";
 import { fileFormula, typedFormula } from "./functions";
@@ -31,6 +32,8 @@ export interface EditSheet {
   merges?: MergedRange[];
   /** Each cell's formatting (see cell-style.ts); rows may be shorter or missing where cells have none. */
   styles?: StyleGrid;
+  /** Conditional formatting (see conditional.ts), in the order it applies. */
+  conditional?: CondRule[];
 }
 export interface EditBook {
   sheets: EditSheet[];
@@ -120,7 +123,9 @@ function rewriteFormulas(book: EditBook, f: (src: string, here: string) => strin
         if (line) changed = true;
         return line ?? row;
       });
-      return changed ? { ...s, cells } : s;
+      const conditional = s.conditional?.map((rule) => mapRule(rule, (src) => f(src, s.name)));
+      const ruled = JSON.stringify(conditional) !== JSON.stringify(s.conditional);
+      return changed || ruled ? { ...s, ...(changed ? { cells } : {}), ...(ruled ? { conditional } : {}) } : s;
     }),
   };
 }
@@ -214,6 +219,9 @@ export function insertDelete(book: EditBook, sheet: number, axis: "row" | "col",
       const merges = shiftMerges(s.merges, axis, at, count);
       if (merges) next.merges = merges;
       else delete next.merges;
+      const rules = shiftRules(book.sheets[i]!.conditional, axis, at, count, axis === "row" ? MAX_ROWS : MAX_COLS, (src) => moveReferences(src, target, target, axis, at, count), shiftFormula);
+      if (rules) next.conditional = rules;
+      else delete next.conditional;
       return next;
     }),
   };
@@ -425,6 +433,20 @@ export class Calculator {
     }
   }
 
+  /** The result of a formula as if it stood in a cell, for conditional formatting; what is in the cell doesn't matter. */
+  test(sheet: number, row: number, col: number, src: string): Scalar {
+    const node = parsed(src);
+    if (!node) return err("#ERROR!");
+    for (;;) {
+      try {
+        return evaluate(node, { ...this.ctxs[sheet]!, at: { row, col } });
+      } catch (e) {
+        if (!(e instanceof TooDeep)) throw e;
+        this.value(Math.floor(e.key / ROWS_COLS), Math.floor((e.key % ROWS_COLS) / 16384), e.key % 16384);
+      }
+    }
+  }
+
   /** The text a cell shows. */
   display(sheet: number, row: number, col: number): string {
     const raw = this.book.sheets[sheet]?.cells[row]?.[col] ?? "";
@@ -528,6 +550,13 @@ export function bookFromSheets(sheets: Sheet[]): EditBook {
       const styles = formulaDates(s);
       if (styles) sheet.styles = styles;
       if (s.merges) sheet.merges = s.merges;
+      // Rules with formulas the editor can't read, such as ones that point to other files, would break the file they are saved in.
+      const readable = (rule: CondRule) => [...rule.formulas, ...(rule.steps ?? []).flatMap((x) => (x.val?.startsWith("=") ? [x.val] : []))].every((f) => {
+        const node = parsed(f);
+        return node && !usesNames(node);
+      });
+      const rules = s.conditional?.map((rule) => mapRule(rule, typedFormula)).filter(readable);
+      if (rules?.length) sheet.conditional = rules;
       return sheet;
     }),
   };
@@ -553,6 +582,7 @@ export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[];
       name: s.name,
       // Formulas the editor can't read would break the file: it gets their values.
       rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
+      ...(s.conditional ? { conditional: s.conditional.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
     }),
   );
   const cell = (si: number, r: number, c: number): XlsxCell | null => {

@@ -22760,6 +22760,10 @@
           "a": "No. Nothing is stored in the browser, so download the file before you leave; the page asks before closing while there are unsaved changes."
         },
         {
+          "q": "Is conditional formatting kept?",
+          "a": "Rules in XLSX files are shown, printed and saved in XLSX: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. Icon sets are saved but not drawn. Rules can't be added or changed here yet, rules that point to other files are dropped, and copying cells doesn't copy their rules. ODS, XLS and CSV files are saved without them."
+        },
+        {
           "q": "Can I keep the header row in view while scrolling?",
           "a": "Yes. Freeze keeps the top row, the first column, or the rows above and columns left of the selected cell in place while the rest of the sheet scrolls, as Excel's Freeze Panes does. Frozen panes in an XLSX or ODS file are kept when you open it and saved with it, and they move with rows and columns inserted above or left of them."
         },
@@ -22966,6 +22970,7 @@
         "printTooLarge": "That is too much to print at once: select at most {max} cells and print the selection.",
         "printHelp": "A sheet wider than the paper is made smaller, down to half size; past that its columns go over several pages. Frozen rows repeat at the top of each page. For a PDF, choose “Save as PDF” as the printer.",
         "limitXls": "The .xls format holds at most 65,536 rows, 256 columns and 32,767 characters per cell: anything beyond that is left out. Choose .xlsx to keep everything.",
+        "conditionalNote": "Conditional formatting is kept in .xlsx files only: this format is saved without it.",
         "note": "Charts from opened files are not kept: the editor keeps values, formulas, column widths, row heights, hidden rows and columns, frozen panes, links, notes, merged cells and the formatting it can change, fonts and text sizes included.",
         "functionsTitle": "Functions you can use ({count})",
         "functionsHelp": "Formulas start with =, for example =SUM({example}). Use commas or semicolons between arguments.",

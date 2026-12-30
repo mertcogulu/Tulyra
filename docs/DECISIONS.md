@@ -3873,3 +3873,16 @@ and writes (D-198 to D-202): formulas, and formatting. XLSX to XLS keeps the for
 - Sheet names Excel doesn't take are changed as before, and formulas follow the new name.
 - Both are on by default and can be turned off. The bold first row is now added to the cells' own formatting.
 - Checked by reading converted files back; not opened in Excel or LibreOffice.
+
+## D-204 — Conditional formatting in the spreadsheet editor (2026-12-29)
+The editor dropped a workbook's conditional formatting without saying so. It now reads, shows, prints and saves it (XLSX).
+
+- **Rules** (`tools/office/conditional.ts`, own code from ECMA-376) are evaluated by the editor's own formula code
+  (`tools/office/sheet/conditional.ts`). They move with inserted and deleted lines and follow renamed sheets.
+- **Kept but not drawn:** icon sets. **Drawn simply:** data bars, in one colour and with the lengths of Excel 2007; the
+  additions of Excel 2010 (gradients, negative bars, rules that exist only there) are not read.
+- **Dropped:** rules with formulas the editor can't read, as with cells; past 2,000 rules or 10,000 ranges in a sheet.
+- **Limits:** the rules of a sheet get 4 seconds and 20 million cells for one state of the workbook; past that, cells
+  show their own formatting, so a damaged file can't hold the page.
+- Not yet: adding or changing rules, and rules in ODS and XLS files. The page says so when saving in those formats.
+- Checked with rule XML as the standard describes it and by reading files back; not opened in Excel.
