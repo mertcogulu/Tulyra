@@ -1506,7 +1506,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             sheets = readXlsx(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true }).sheets;
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
-            sheets = readOds(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true }).sheets;
+            sheets = readOds(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true }).sheets;
           }
           next = bookFromSheets(sheets);
         } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true, conditional: true }).sheets);
@@ -3232,7 +3232,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             {ui.limitXls}
           </p>
         )}
-        {saveFormat !== "xlsx" && book.sheets.some((s) => s.filter) && (
+        {(saveFormat === "xls" || saveFormat === "csv") && book.sheets.some((s) => s.filter) && (
           <p className="text-muted text-xs" data-testid="sheet-filter-note">
             {ui.filterNote}
           </p>

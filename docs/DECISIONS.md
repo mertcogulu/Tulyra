@@ -4035,3 +4035,14 @@ in all.
 - AGGREGATE leaves out hidden rows, subtotals and errors as its second argument says; a filter's rows count as hidden.
   From the 14th calculation on it also takes values worked out in the formula, such as A1:A9/(B1:B9="x").
 - Both refer to cells directly: OFFSET and INDIRECT still aren't calculated.
+
+## D-217 — Filters in ODS files (2026-12-29)
+Filters are read from and saved in ODS files too, and carried over between XLSX and ODS (`tools/office/odf-filter.ts`,
+own code, after the format's published schema and what LibreOffice's source says it reads and writes).
+
+- A filter is a database range with buttons and conditions. A choice of two comparisons beside another column is written
+  out as the ways a row can pass, at most 16; with more, only the buttons are saved, and the rows stay hidden.
+- Dates have no form of their own in these files: they are written as the texts their cells show.
+- **Left out:** filters by colour or top values, and patterns other than plain wildcards.
+- Checked by reading written files back; not opened in LibreOffice. The spelling of "begins-with" and its like was taken
+  from a summary of its source, not from the text itself.

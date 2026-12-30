@@ -22741,7 +22741,7 @@
         },
         {
           "q": "Can I filter rows?",
-          "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, or set one or two conditions such as contains or greater than. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values and conditions in XLSX files are read and saved. Filters by colour or for the top values are not kept: the rows they hid stay hidden. ODS, XLS and CSV files are saved without the filter."
+          "a": "Yes. Select a cell in a table with a header row and choose Filter: tick the values to show in a column, or set one or two conditions such as contains or greater than. Several columns can filter together. While rows are filtered, deleting, copying, formatting and filling leave the hidden ones alone, as Excel does; pasting a block of cells goes on over them. After changing cells, use Apply again. Filters by values and conditions in XLSX and ODS files are read and saved. Filters by colour or for the top values are not kept: the rows they hid stay hidden. XLS and CSV files are saved without the filter."
         },
         {
           "q": "Can I find and replace?",
@@ -23148,7 +23148,7 @@
         "filterAgainHint": "Filters by what the cells hold now",
         "filterShowAll": "Show all rows",
         "filterManyRows": "The shown rows are in too many separate pieces for this. Sort by the filtered column first, so that they stand together.",
-        "filterNote": "The filter is kept only in .xlsx files. The rows it hides are saved in this format too.",
+        "filterNote": "The filter is kept only in .xlsx and .ods files. The rows it hides are saved in this format too.",
         "fl_values": "is one of the ticked values",
         "fl_equal": "equals",
         "fl_notEqual": "does not equal",
@@ -23591,7 +23591,7 @@
         },
         {
           "q": "What about formulas and formatting?",
-          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros and rotated text are not carried over. Untick the options to get plain values."
+          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, filters, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros and rotated text are not carried over. Untick the options to get plain values."
         },
         {
           "q": "Can it open old .xls files?",
@@ -23650,7 +23650,7 @@
         },
         {
           "q": "What about formulas and formatting?",
-          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros and rotated text are not carried over. Untick the options to get plain values."
+          "a": "Both are kept: formulas with the results saved in the file, and fonts, colours, borders, alignment, number formats, conditional formatting, drop-down lists and rules for entries, filters, links, notes, merged cells, column widths, row heights, hidden rows and columns and frozen panes. Formulas the other format can't hold, such as ones that point to other files or fill several cells, are written as their results, and the page says how many. Charts, images, macros and rotated text are not carried over. Untick the options to get plain values."
         },
         {
           "q": "Is there a size limit?",

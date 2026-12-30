@@ -13,7 +13,7 @@ import { toOdf } from "./odf-formula";
 export interface ConvertOptions {
   /** Keep the formulas; else, and where one can't be carried over, its result is written. */
   formulas: boolean;
-  /** Keep fonts, colours, borders, number formats, conditional formatting, rules for entries, links, notes, merged cells, sizes, hidden lines and frozen panes. */
+  /** Keep fonts, colours, borders, number formats, conditional formatting, rules for entries, filters, links, notes, merged cells, sizes, hidden lines and frozen panes. */
   formatting: boolean;
   /** Make the first row bold; `freeze` also keeps it in view. */
   header: boolean;

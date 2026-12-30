@@ -17,6 +17,8 @@ import { fileRowHeight, heightToLength, lengthToHeight } from "./row-height";
 import { ordered, rowMerges, tidyMerges, type MergedRange } from "./merges";
 import { cssColor } from "./text-color";
 import { anchorOf, mapRule } from "./conditional";
+import { filteredRows } from "./filter";
+import { odfFilterXml, readOdfFilters } from "./odf-filter";
 import { NamedCells, odfValidationXml, readOdfValidations, rowsOfRules, type RowRule } from "./odf-validation";
 import { odfConditionalXml, readOdfConditional } from "./odf-conditional";
 import { NUMBER_STYLES, odfCode, odfNumberStyles } from "./odf-number";
@@ -166,7 +168,7 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
   return out;
 }
 
-export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean; /** Rules for what may be entered in cells. */ validations?: boolean } = {}): XlsxBook {
+export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean; /** Rules for what may be entered in cells. */ validations?: boolean; /** Filters, with hidden. */ filter?: boolean } = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
     entries = listZip(data, { maxEntries: 50_000 }).entries;
@@ -293,6 +295,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     .filter((x) => x.name === "table:table")
     .forEach((t, i) => addNames(t, String(i)));
   const inline = inlineNames(names);
+  const filters = o.filter ? readOdfFilters(book) : null;
   for (const table of elements(book)) {
     if (table.name !== "table:table") continue;
     const formulas: { row: number; col: number; formula: string }[] = [];
@@ -404,6 +407,8 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
           return inline ? mapRule(rule, (f) => inline(f, sheets.length, row, col)) : rule;
         });
     }
+    const filter = filters?.get(sheet.name);
+    if (filter) sheet.filter = filter;
     const freeze = frozen.get(sheet.name);
     if (freeze) sheet.freeze = freeze;
     if (o.merges) {
@@ -649,6 +654,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   };
   const frozenTables: [string, Freeze][] = [];
   const entryRules: string[] = [];
+  const filterRanges: string[] = [];
   const tables = sheets
     .map((sheet, sheetIndex) => {
       const width = sheet.rows.reduce((w, r) => Math.max(w, r.length), 0);
@@ -684,6 +690,8 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       const set = sheet.widths ?? [];
       const hiddenCols = new Set(sheet.hiddenCols ?? []);
       const hiddenRows = new Set(sheet.hiddenRows ?? []);
+      const filtered = new Set(filteredRows(sheet));
+      if (sheet.filter) filterRanges.push(odfFilterXml(sheet.filter, sheet, name, sheetIndex, esc));
       const widths = Array.from({ length: Math.max(width, set.length, (sheet.hiddenCols?.at(-1) ?? -1) + 1) }, (_, c) =>
         set[c] ? widthToLength(set[c]!) : `${(Math.max(8, Math.min(60, sheet.rows.reduce((w, r) => Math.max(w, Math.min(60, [...(r[c] ?? "")].length)), 0) + 2)) * 0.19).toFixed(3)}cm`,
       );
@@ -745,7 +753,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         flush();
         const rulesEnd = (rowRules.at(-1)?.right ?? -1) + 1;
         if (rulesEnd > last) cells += emptyCells(last, rulesEnd, rowRules);
-        const tall = (heights[r] ? ` table:style-name="${rowStyle(heightToLength(heights[r]!))}"` : "") + (hiddenRows.has(r) ? ' table:visibility="collapse"' : "");
+        const tall = (heights[r] ? ` table:style-name="${rowStyle(heightToLength(heights[r]!))}"` : "") + (hiddenRows.has(r) ? ` table:visibility="${filtered.has(r) ? "filter" : "collapse"}"` : "");
         return `<table:table-row${tall}>${cells || "<table:table-cell/>"}</table:table-row>`;
       }).join("");
       // Rules go on below the rows with anything in them.
@@ -776,7 +784,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const faces = [...new Set([...looks.values()].map((v) => v.look.font).filter((f): f is string => !!f))];
   const faceDecls = faces.length ? `<office:font-face-decls>${faces.map((f) => `<style:font-face style:name="${esc(f)}" svg:font-family="${esc(`'${f}'`)}"/>`).join("")}</office:font-face-decls>` : "";
   const content = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-content ${NS}>${faceDecls}<office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${entryRules.length ? `<table:content-validations>${entryRules.join("")}</table:content-validations>` : ""}${tables}</office:spreadsheet></office:body></office:document-content>`;
+<office:document-content ${NS}>${faceDecls}<office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${entryRules.length ? `<table:content-validations>${entryRules.join("")}</table:content-validations>` : ""}${tables}${filterRanges.length ? `<table:database-ranges>${filterRanges.join("")}</table:database-ranges>` : ""}</office:spreadsheet></office:body></office:document-content>`;
   const styles = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles ${NS}><office:styles><style:default-style style:family="table-cell"><style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/></style:default-style><style:style style:name="Default" style:family="table-cell"/>${[...ruleLooks.values()].map((r) => r.xml).join("")}</office:styles></office:document-styles>`;
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
