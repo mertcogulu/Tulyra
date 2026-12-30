@@ -4779,3 +4779,12 @@ The limits of D-293 counted single parts, so many parts could still pass them to
 data of a HEIC is joined once per item and in all no larger than the file, and TIFF tiles are held to the limits of a page.
 The remaining readers (GIF, ICO, WebP, LZMA2, Deflate64, BZip2, FB2, subtitles, CSV and the PDF tools) were tried the same way: no hang. A GIF frame of
 more than 100 million pixels and a TIFF with more than 1,000 channels are refused.
+
+## D-295 — PDF loops, and the work of a whole file (2026-12-30)
+- **PDF:** pages or form fields that are their own ancestors were stopped by the browser's stack limit with a general error; they are found on
+  loading and called a damaged file. LZMA, LZMA2 and the PDF tools (compress, flatten, split, sizes, properties) were tried with damaged files: no hang.
+- **Security review of D-294:** in pages that browsers may read otherwise, start tags stay as written, spaces included, also in the formatter. MP4
+  tracks with the same number keep their own samples instead of each copying the last one's. GIF frames are held to four times the picture and
+  10 billion pixels in all, pictures to 300 million; TIFF tiles to the size of everything that would be unpacked.
+- **TIFF:** Deflate strips are unpacked only as far as the page needs, sizes that are no whole numbers make a damaged file, and the predictor tag is
+  ignored where it has no meaning (it changed the colours of uncompressed pages).

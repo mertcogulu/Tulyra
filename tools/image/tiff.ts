@@ -4,7 +4,7 @@
  * Group 3 and Group 4 (fax) or JPEG (decoded by the browser), and the horizontal predictor.
  * Pixels come out as 8-bit RGBA, upright (the Orientation tag applied).
  */
-import { unzlibSync } from "fflate";
+import { Unzlib } from "fflate";
 
 export class TiffError extends Error {
   constructor(
@@ -494,10 +494,24 @@ const BIT_REVERSE = Uint8Array.from({ length: 256 }, (_, v) => {
   return r;
 });
 
+/** The first `size` bytes of a zlib stream; what would follow is never unpacked. A stream cut short leaves the rest empty, as with LZW. */
+function unzlibUpTo(raw: Uint8Array, size: number): Uint8Array {
+  const out = new Uint8Array(size);
+  let n = 0;
+  const z = new Unzlib((part) => {
+    if (n < size) out.set(part.length > size - n ? part.subarray(0, size - n) : part, n);
+    n += part.length;
+  });
+  for (let at = 0; n < size && at < raw.length; at += 16384) z.push(raw.subarray(at, at + 16384));
+  if (!n && size) throw new TiffError("corrupt", "deflate");
+  return out;
+}
+
 /** Decodes a page to RGBA. JPEG pages need `jpeg`, a decoder the browser provides. */
 export async function decodePage(b: Uint8Array, file: TiffFile, page: TiffPage, jpeg?: JpegDecoder): Promise<Rgba> {
   const { width, height, tags } = page;
-  if (!width || !height) throw new TiffError("corrupt", "size");
+  const count = (n: number) => Number.isInteger(n) && n > 0;
+  if (!count(width) || !count(height) || !count(page.samples)) throw new TiffError("corrupt", "size");
   // Even pictures from satellites have a few hundred channels.
   if (page.samples > 1000) throw new TiffError("corrupt", "samples per pixel");
   if (width * height > MAX_PIXELS || width * height * page.samples > 5 * MAX_PIXELS) throw new TiffError("unsupported", "too_large");
@@ -511,15 +525,14 @@ export async function decodePage(b: Uint8Array, file: TiffFile, page: TiffPage, 
   const format = one(T.SampleFormat, 1);
   if (![1, 2, 4, 8, 16, 32].includes(bits) || (bits === 32 && format !== 3 && format !== 1)) throw new TiffError("unsupported", `bits ${bits}`);
   const planar = one(T.PlanarConfiguration, 1) === 2 && spp > 1;
-  const predictor = one(T.Predictor, 1);
+  // Only LZW and Deflate have a predictor; elsewhere the tag means nothing.
+  const predictor = comp === 5 || comp === 8 || comp === 32946 ? one(T.Predictor, 1) : 1;
   if (predictor !== 1 && predictor !== 2) throw new TiffError("unsupported", `predictor ${predictor}`);
   const reversed = one(T.FillOrder, 1) === 2;
   const tiled = tags.has(T.TileOffsets);
   const tw = tiled ? one(T.TileWidth, 0) : width;
   const th = tiled ? one(T.TileLength, 0) : Math.min(height, one(T.RowsPerStrip, height) || height);
-  if (!tw || !th) throw new TiffError("corrupt", "tile size");
-  // Tiles have a size of their own, which may be far larger than the page. Real ones are padded by less than a tile.
-  if (tw * th > MAX_PIXELS || tw * th * (planar ? 1 : spp) > 5 * MAX_PIXELS) throw new TiffError("unsupported", "too_large");
+  if (!count(tw) || !count(th)) throw new TiffError("corrupt", "tile size");
   const offsets = tags.get(tiled ? T.TileOffsets : T.StripOffsets) ?? [];
   const counts = tags.get(tiled ? T.TileByteCounts : T.StripByteCounts) ?? [];
   const across = Math.ceil(width / tw);
@@ -527,12 +540,15 @@ export async function decodePage(b: Uint8Array, file: TiffFile, page: TiffPage, 
   const perPlane = across * down;
   const planes = planar ? spp : 1;
   if (offsets.length < perPlane * planes) throw new TiffError("corrupt", "offsets");
+  // Tiles have a size of their own, and many of them may be far larger than the page: what counts is all that would be unpacked.
+  if (tiled && (tw * th * perPlane > 2 * MAX_PIXELS || tw * th * perPlane * spp > 5 * MAX_PIXELS)) throw new TiffError("unsupported", "too_large");
 
   // JPEG: each strip or tile is a JPEG (with shared tables); the browser decodes it to RGB.
   if (comp === 7) {
     if (!jpeg) throw new TiffError("unsupported", "jpeg");
     const tables = tags.get(T.JPEGTables);
     const out = new Uint8ClampedArray(width * height * 4);
+    let area = 0;
     for (let t = 0; t < perPlane; t++) {
       let chunk = b.subarray(offsets[t]!, offsets[t]! + (counts[t] ?? 0));
       if (chunk.length < 4) throw new TiffError("corrupt", "empty jpeg strip");
@@ -545,6 +561,8 @@ export async function decodePage(b: Uint8Array, file: TiffFile, page: TiffPage, 
         chunk = joined;
       }
       const img = await jpeg(chunk);
+      // The pictures inside have sizes of their own, whatever the page says.
+      if ((area += img.width * img.height) > 4 * MAX_PIXELS) throw new TiffError("unsupported", "too_large");
       const ox = (t % across) * tw;
       const oy = Math.floor(t / across) * th;
       for (let y = 0; y < Math.min(img.height, height - oy); y++)
@@ -570,11 +588,12 @@ export async function decodePage(b: Uint8Array, file: TiffFile, page: TiffPage, 
   for (let plane = 0; plane < planes; plane++)
     for (let t = 0; t < perPlane; t++) {
       const idx = plane * perPlane + t;
-      const raw0 = b.subarray(offsets[idx]!, offsets[idx]! + (counts[idx] ?? b.length - offsets[idx]!));
       const ox = (t % across) * tw;
       const oy = Math.floor(t / across) * th;
       const rowsHere = tiled ? th : Math.min(th, height - oy);
       const expected = rowBytes * rowsHere;
+      // Parts may overlap and each claim the whole file; none needs far more bytes than it unpacks to.
+      const raw0 = b.subarray(offsets[idx]!, offsets[idx]! + Math.min(counts[idx] ?? b.length, 16 * expected + 1024));
       let data: Uint8Array;
       if (comp === 2 || comp === 3 || comp === 4) {
         const grey = ccitt(raw0, tw, rowsHere, comp, one(T.T4Options, 0), reversed);
@@ -588,7 +607,7 @@ export async function decodePage(b: Uint8Array, file: TiffFile, page: TiffPage, 
       else if (comp === 5) data = lzw(raw, expected);
       else {
         try {
-          data = unzlibSync(raw);
+          data = unzlibUpTo(raw, expected);
         } catch {
           throw new TiffError("corrupt", "deflate");
         }

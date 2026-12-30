@@ -187,6 +187,7 @@ export async function demuxIso(read: ReadAt, size: number): Promise<IsoMovie> {
       }
 
   const builders = new Map<number, SampleBuilder>();
+  const own: SampleBuilder[] = [];
   // One budget for all tracks: of samples, and of bytes for tables that give every sample the same size.
   const left: Budget = { samples: MAX_SAMPLES, bytes: size };
   for (const c of boxes(m, body(moov), moov.end)) {
@@ -194,7 +195,9 @@ export async function demuxIso(read: ReadAt, size: number): Promise<IsoMovie> {
     const t = readTrak(m, c, moovAt.start, movie.timescale, left);
     if (!t) continue;
     movie.tracks.push(t.track);
-    builders.set(t.track.id, t.builder);
+    own.push(t.builder);
+    // Fragments name their track by its number; two tracks with one number keep their own samples.
+    if (!builders.has(t.track.id)) builders.set(t.track.id, t.builder);
   }
 
   // Fragments: each moof is small; read it whole.
@@ -259,10 +262,10 @@ export async function demuxIso(read: ReadAt, size: number): Promise<IsoMovie> {
           p += 4;
         }
         // Fields a sample has of its own here; without any, only the file's size tells whether the count can be true.
-        const own = 4 * [0x100, 0x200, 0x400, 0x800].filter((bit) => tf & bit).length;
-        const n = own ? fits(count, trun, p, own) : defSize ? count : Math.min(count, 1000);
+        const perSample = 4 * [0x100, 0x200, 0x400, 0x800].filter((bit) => tf & bit).length;
+        const n = perSample ? fits(count, trun, p, perSample) : defSize ? count : Math.min(count, 1000);
         for (let i = 0; i < n; i++) {
-          if (!own && dataPos + defSize > size) break;
+          if (!perSample && dataPos + defSize > size) break;
           if (--left.samples < 0) throw new RemuxError("too_big", "too many samples");
           const duration = tf & 0x100 ? u32(f, (p += 4) - 4) : defDuration;
           const sz = tf & 0x200 ? u32(f, (p += 4) - 4) : defSize;
@@ -280,8 +283,8 @@ export async function demuxIso(read: ReadAt, size: number): Promise<IsoMovie> {
     }
   }
 
-  for (const t of movie.tracks) {
-    t.samples = builders.get(t.id)!.build();
+  for (const [k, t] of movie.tracks.entries()) {
+    t.samples = own[k]!.build();
     for (let i = 0; i < t.samples.count; i++)
       if (t.samples.offset[i] + t.samples.size[i] > size) {
         // Samples past the end of a cut-off file are dropped.

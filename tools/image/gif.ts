@@ -21,6 +21,9 @@ export interface GifInfo {
 
 export class GifError extends Error {}
 
+/** Pixels of a picture or frame; far more than any browser canvas takes. */
+const MAX_AREA = 300_000_000;
+
 /** Browsers show delays of 0 or 10 ms as 100 ms; GIF stores hundredths of a second. */
 export const displayDelay = (hundredths: number) => (hundredths <= 1 ? 100 : hundredths * 10);
 
@@ -220,12 +223,14 @@ export function gifInfo(bytes: Uint8Array): GifInfo {
 export function* gifFrames(bytes: Uint8Array, maxFrames = 10_000): Generator<GifFrame & { index: number }, GifInfo> {
   const { info, frames } = parse(bytes, maxFrames);
   const { width: W, height: H } = info;
+  if (W * H > MAX_AREA) throw new GifError("picture too large");
   const canvas = new Uint8ClampedArray(W * H * 4); // starts transparent, as browsers draw it
   let saved: Uint8ClampedArray | null = null;
+  let area = 0;
   for (let index = 0; index < frames.length; index++) {
     const f = frames[index]!;
-    // A frame may claim any size, whatever the picture's; only a damaged one is this large.
-    if (f.w * f.h > 100_000_000) throw new GifError("frame too large");
+    // A frame may claim any size, whatever the picture's; only a damaged one is far larger, and only a damaged file has this much in all.
+    if (f.w * f.h > Math.min(MAX_AREA, Math.max(4 * W * H, 1_000_000)) || (area += f.w * f.h) > 1e10) throw new GifError("frame too large");
     if (f.disposal === 3) saved = canvas.slice();
     const pixels = lzwDecode(f.data, f.minCode, f.w * f.h);
     const rows = f.interlaced ? interlacedRows(f.h) : null;

@@ -24,7 +24,8 @@ type HtmlToken =
   | { kind: "text"; text: string }
   | { kind: "comment"; text: string }
   | { kind: "doctype"; text: string }
-  | { kind: "open"; name: string; attrs: string[]; selfClosing: boolean }
+  /** `source`: the tag as written. */
+  | { kind: "open"; name: string; attrs: string[]; selfClosing: boolean; source: string }
   /** `rest`: what stands after the name; it means nothing, but is kept. */
   | { kind: "close"; name: string; rest?: string };
 
@@ -169,7 +170,7 @@ function tokenAt(src: string, i: number): { token?: HtmlToken; end: number } {
     const rest = src.slice(TAG_NAME.lastIndex, end);
     return { token: { kind: "close", name, ...(trimSpaces(rest) ? { rest } : {}) }, end: end + 1 };
   }
-  return { token: { kind: "open", name, attrs: splitAttrs(src.slice(i + tag[0].length, selfClosing ? end - 1 : end)), selfClosing }, end: end + 1 };
+  return { token: { kind: "open", name, attrs: splitAttrs(src.slice(i + tag[0].length, selfClosing ? end - 1 : end)), selfClosing, source: src.slice(i, end + 1) }, end: end + 1 };
 }
 
 export function tokenizeHtml(src: string): HtmlToken[] {
@@ -206,6 +207,8 @@ interface HtmlElement {
   lower: string;
   attrs: string[];
   children: HtmlNode[];
+  /** The start tag as written, in pages where even the spaces in it stay. */
+  source?: string;
   /** Whether the source had an end tag (we never add one). */
   closed: boolean;
   selfClosing: boolean;
@@ -221,6 +224,7 @@ const MAX_INDENT = 100;
 const MAX_NESTING = 512;
 
 export function parseHtml(src: string): HtmlNode[] {
+  const doubtful = isDoubtful(src);
   const root: HtmlElement = { type: "element", name: "", lower: "", attrs: [], children: [], closed: true, selfClosing: false, closeName: "" };
   const stack: HtmlElement[] = [root];
   const top = () => stack[stack.length - 1]!;
@@ -232,7 +236,7 @@ export function parseHtml(src: string): HtmlNode[] {
       const implied = IMPLIED[lower];
       if (implied && implied.includes(top().lower)) stack.pop();
       else if (P_CLOSERS.has(lower) && top().lower === "p") stack.pop();
-      const el: HtmlElement = { type: "element", name: t.name, lower, attrs: t.attrs, children: [], closed: false, selfClosing: t.selfClosing, closeName: t.name };
+      const el: HtmlElement = { type: "element", name: t.name, lower, attrs: t.attrs, children: [], closed: false, selfClosing: t.selfClosing, closeName: t.name, ...(doubtful ? { source: t.source } : {}) };
       top().children.push(el);
       if (!VOID.has(lower) && !t.selfClosing && (stack.length < MAX_NESTING || RAW.has(lower))) stack.push(el);
     } else {
@@ -248,7 +252,7 @@ export function parseHtml(src: string): HtmlNode[] {
   return root.children;
 }
 
-const openTag = (e: HtmlElement) => `<${e.name}${e.attrs.length ? " " + e.attrs.join(" ") : ""}${e.selfClosing ? " /" : ""}>`;
+const openTag = (e: HtmlElement) => e.source ?? `<${e.name}${e.attrs.length ? " " + e.attrs.join(" ") : ""}${e.selfClosing ? " /" : ""}>`;
 const closeTag = (e: HtmlElement) => (e.closed ? `</${e.closeName}>` : "");
 
 const isBlock = (n: HtmlNode) => (n.type === "element" || n.type === "stray") && BLOCK.has(n.lower);
@@ -369,7 +373,7 @@ function isDoubtful(src: string): boolean {
 
 export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
   const nodes = parseHtml(src);
-  // All comments stay then: even one without quotes parts characters that would mean something together, such as "]" and "]>".
+  // All comments and the spaces in tags stay then: they may part characters that mean something together, such as "]" and "]>".
   const doubtful = isDoubtful(src);
   function out(list: HtmlNode[], parentRaw: boolean, edge: boolean): string {
     let s = "";

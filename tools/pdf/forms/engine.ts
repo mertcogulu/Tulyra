@@ -30,7 +30,7 @@ import {
   type PDFFont,
 } from "pdf-lib";
 import { throwIfAborted } from "@/lib/validation/errors";
-import { loadPdf } from "@/tools/pdf/shared/pdf-load";
+import { checkFields, loadPdf } from "@/tools/pdf/shared/pdf-load";
 
 export type FieldType = "text" | "checkbox" | "radio" | "dropdown" | "list" | "button" | "signature" | "unknown";
 export type FieldValue = string | boolean | string[];
@@ -142,6 +142,7 @@ function readFields(doc: PDFDocument): FormField[] {
 
 export async function readForm(bytes: Uint8Array): Promise<FormReport> {
   const doc = await loadPdf(bytes);
+  checkFields(doc);
   const hadXfa = hasXfa(doc);
   return { pageCount: doc.getPageCount(), fields: readFields(doc), hadXfa };
 }
@@ -179,6 +180,7 @@ export class FlattenUnicodeError extends Error {
  */
 export async function fillForm(bytes: Uint8Array, values: Record<string, FieldValue>, opts: { flatten: boolean }, signal?: AbortSignal): Promise<FillResult> {
   const doc = await loadPdf(bytes);
+  checkFields(doc);
   const form = doc.getForm();
   const helv = await doc.embedFont(StandardFonts.Helvetica);
   const viewerDrawn: string[] = [];
@@ -273,6 +275,7 @@ export interface FlattenResult {
 /** Turn every field into ordinary page content, so it can't be changed. */
 export async function flattenForm(bytes: Uint8Array, signal?: AbortSignal): Promise<FlattenResult> {
   const doc = await loadPdf(bytes);
+  checkFields(doc);
   const form = doc.getForm();
   const fields = form.getFields();
   const helv = await doc.embedFont(StandardFonts.Helvetica);
