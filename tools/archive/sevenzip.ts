@@ -3,14 +3,16 @@
  * header, plain and compressed (and encrypted) headers, folders of chained coders, solid blocks
  * split into files, names, times and attributes, CRC checks.
  *
- * Coders read: Copy, LZMA, LZMA2, Deflate (fflate), the BCJ, BCJ2, ARM, ARMT, ARM64, PPC, SPARC
+ * Coders read: Copy, LZMA, LZMA2, Deflate (fflate), Deflate64, BZip2, the BCJ, BCJ2, ARM, ARMT, ARM64, PPC, SPARC
  * and Delta filters, and 7zAES (AES-256 with 7-Zip's SHA-256 key derivation, through Web Crypto).
- * Not read: PPMd, BZip2, Deflate64, IA64, RISC-V and multi-volume archives; such files are listed
+ * Not read: PPMd, IA64, RISC-V and multi-volume archives; such files are listed
  * and marked.
  */
 import { inflateSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { arm64Decode, armDecode, armThumbDecode, bcj2Decode, deltaDecode, ppcDecode, sparcDecode, x86Decode } from "./branch-filters";
+import { decodeBzip2 } from "./bzip2";
+import { inflate64 } from "./deflate64";
 import { decodeLzma, decodeLzma2 } from "./lzma";
 import { crc32, safePath } from "./zip-reader";
 
@@ -93,7 +95,7 @@ const METHOD_NAMES: Record<string, string> = {
   "040202": "BZip2",
   "06f10701": "7zAES",
 };
-const SUPPORTED = new Set(["00", "03", "21", "030101", "03030103", "0303011b", "03030205", "03030501", "03030701", "03030805", "0a", "040108", "06f10701"]);
+const SUPPORTED = new Set(["00", "03", "21", "030101", "03030103", "0303011b", "03030205", "03030501", "03030701", "03030805", "0a", "040108", "040109", "040202", "06f10701"]);
 export const AES_ID = "06f10701";
 
 export const methodName = (id: string) => METHOD_NAMES[id] ?? `0x${id}`;
@@ -390,6 +392,10 @@ async function runCoder(c: Coder, inputs: Uint8Array[], size: number, password: 
         const out = inflateSync(input, { out: new Uint8Array(size) });
         return out.length === size ? out : corrupt("deflate size");
       }
+      case "040109":
+        return inflate64(input, size);
+      case "040202":
+        return decodeBzip2(input, size);
       case AES_ID:
         return await aesDecode(c.props, input, size, password);
       case "0303011b":

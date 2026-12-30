@@ -4448,3 +4448,13 @@ Archives made by ditto (Finder's "Compress"), zip, bsdtar and 7-Zip with ten met
   "bo┼ƒ"). Names without the flag are now UTF-8 when they are valid UTF-8, and code page 437 otherwise, in every tool that reads a ZIP.
 - **Right already:** all TAR kinds, 7z with LZMA, LZMA2, Deflate, Copy and the BCJ, BCJ2, ARM64 and Delta filters, ZIP with ZipCrypto and AES.
 - **Still refused, with a message:** BZip2, PPMd and Deflate64, and LZMA inside ZIP files.
+
+## D-259 — BZip2, Deflate64 and LZMA in ZIP and 7z files (2026-12-30)
+These were the methods 7-Zip offers that we refused (D-258). Extract ZIP, Extract encrypted ZIP, ZIP to TAR and Extract 7z now read them.
+
+- **Own code, no new library:** `bzip2.ts` and `deflate64.ts`; LZMA in ZIP files uses the 7z decoder. All work to the size the archive
+  announces, so a small damaged file can't unpack without end, and BZip2 checks each block's checksum.
+- **Checked:** archives made by 7-Zip 26 byte by byte; bzip2 1.0.8 output of programs, long runs, zeros and several streams in one; 600 damaged
+  copies, which all ended with an error or the right data, the slowest in 13 ms.
+- **Still not read, and marked in the list:** PPMd, XZ and Zstandard inside ZIP files, and archives in several volumes. Tulyra writes none of
+  the new methods, as not every program opens them.

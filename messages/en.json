@@ -136,7 +136,7 @@
       "too_many_entries": "This archive has more than {max} entries, too many to list safely in your browser.",
       "archive_too_large": "Unpacked, this would be larger than {size}, more than your browser can hold safely.",
       "encrypted_entry": "This file is password-protected inside the archive. Password-protected ZIP files aren't supported yet.",
-      "unsupported_method": "This file uses a compression method that isn't supported (only the standard ZIP method is).",
+      "unsupported_method": "This file uses a compression method that isn't supported.",
       "qr_too_long": "This is too much content for one QR code. Shorten it, or choose a lower error correction level.",
       "heic_unsupported": "This browser can't decode HEIC photos. Open this page in Safari, or in Chrome or Edge on a computer that plays HEVC video (most Macs and Windows PCs from recent years)."
     },
@@ -2413,7 +2413,7 @@
         },
         {
           "q": "Why can't I open some files?",
-          "a": "Password-protected entries and rare compression methods (such as LZMA or BZIP2) aren't supported yet. They are marked in the list."
+          "a": "Password-protected files open with the Extract encrypted ZIP tool. Besides the usual Deflate, files packed with Deflate64, BZip2 and LZMA open too; rarer methods such as PPMd or XZ don't, and are marked in the list."
         },
         {
           "q": "Why are file names garbled?",
@@ -26176,7 +26176,7 @@
         },
         {
           "q": "Which 7z archives can it open?",
-          "a": "Archives made by 7-Zip and compatible programs with LZMA2 (the default), LZMA, Deflate or no compression, with the executable filters 7-Zip uses (BCJ, BCJ2, ARM, ARM64 and others) and Delta, solid or not. PPMd, BZip2 and multi-volume archives (.7z.001) aren't supported; such files are marked."
+          "a": "Archives made by 7-Zip and compatible programs with LZMA2 (the default), LZMA, BZip2, Deflate, Deflate64 or no compression, with the executable filters 7-Zip uses (BCJ, BCJ2, ARM, ARM64 and others) and Delta, solid or not. PPMd and multi-volume archives (.7z.001) aren't supported; such files are marked."
         },
         {
           "q": "Why download as ZIP?",

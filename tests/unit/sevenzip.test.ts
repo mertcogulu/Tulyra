@@ -70,10 +70,7 @@ describe("7z", () => {
   });
 
   it("lists files packed with methods it can't decode, marked", async () => {
-    for (const [name, method] of [
-      ["ppmd.7z", "PPMd"],
-      ["bzip2.7z", "BZip2"],
-    ] as const) {
+    for (const [name, method] of [["ppmd.7z", "PPMd"]] as const) {
       const a = await open7z(load(name), { maxEntries: 1000 });
       const e = a.entries.find((x) => x.path === "docs/report.txt")!;
       expect(e).toMatchObject({ supported: false, methods: [method] });

@@ -14,6 +14,7 @@
  */
 import { Inflate } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
+import { decodeExtraMethod, isExtraMethod } from "./zip-methods";
 
 export interface ZipEntry {
   /** Index in the central directory. */
@@ -27,7 +28,7 @@ export interface ZipEntry {
   compressedSize: number;
   method: number;
   encrypted: boolean;
-  /** Extractable with this reader (store or deflate, not encrypted). */
+  /** Extractable with this reader (stored, Deflate, Deflate64, BZip2 or LZMA, and not encrypted). */
   supported: boolean;
   crc: number;
   modified: Date | null;
@@ -218,7 +219,7 @@ export function listZip(data: Uint8Array, limits: ListLimits = { maxEntries: 50_
       compressedSize,
       method,
       encrypted,
-      supported: !encrypted && (method === 0 || method === 8),
+      supported: !encrypted && (method === 0 || method === 8 || isExtraMethod(method)),
       crc,
       modified: dosDate(time, date),
       offset: offset + prefix,
@@ -244,6 +245,13 @@ export function extractEntry(data: Uint8Array, entry: ZipEntry, onProgress?: (do
   if (entry.method === 0) {
     if (raw.length !== entry.size) corrupt(`stored size ${entry.index}`);
     out = raw.slice();
+  } else if (isExtraMethod(entry.method)) {
+    try {
+      out = decodeExtraMethod(entry.method, raw, entry.size);
+    } catch (err) {
+      corrupt(`method ${entry.method} ${entry.index}: ${String(err)}`);
+    }
+    onProgress?.(out.length);
   } else {
     out = new Uint8Array(entry.size);
     let written = 0;

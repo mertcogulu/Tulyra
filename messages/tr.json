@@ -136,7 +136,7 @@
       "too_many_entries": "Bu arşivde {max} öğeden fazlası var; tarayıcınızda güvenle listelenemeyecek kadar çok.",
       "archive_too_large": "Açıldığında {size} sınırını aşar; tarayıcınızın güvenle tutabileceğinden fazla.",
       "encrypted_entry": "Bu dosya arşivin içinde parolayla korunuyor. Parolalı ZIP dosyaları henüz desteklenmiyor.",
-      "unsupported_method": "Bu dosya desteklenmeyen bir sıkıştırma yöntemi kullanıyor (yalnızca standart ZIP yöntemi destekleniyor).",
+      "unsupported_method": "Bu dosya desteklenmeyen bir sıkıştırma yöntemi kullanıyor.",
       "qr_too_long": "Bu içerik tek bir QR kod için fazla uzun. Kısaltın veya daha düşük bir hata düzeltme seviyesi seçin.",
       "heic_unsupported": "Bu tarayıcı HEIC fotoğrafları çözemiyor. Bu sayfayı Safari'de ya da HEVC video oynatabilen bir bilgisayarda (son yılların çoğu Mac ve Windows bilgisayarı) Chrome veya Edge'de açın."
     },
@@ -2413,7 +2413,7 @@
         },
         {
           "q": "Bazı dosyaları neden açamıyorum?",
-          "a": "Parolayla korunan öğeler ve nadir sıkıştırma yöntemleri (LZMA veya BZIP2 gibi) henüz desteklenmiyor. Listede işaretlenirler."
+          "a": "Parolayla korunan dosyaları Şifreli ZIP'i aç aracı açar. Alışılmış Deflate'in yanında Deflate64, BZip2 ve LZMA ile sıkıştırılmış dosyalar da açılır; PPMd veya XZ gibi daha nadir yöntemler açılmaz ve listede işaretlenir."
         },
         {
           "q": "Dosya adları neden bozuk görünüyor?",
@@ -26176,7 +26176,7 @@
         },
         {
           "q": "Hangi 7z arşivlerini açabilir?",
-          "a": "7-Zip ve uyumlu programlarla LZMA2 (varsayılan), LZMA, Deflate veya sıkıştırmasız yapılmış arşivler; 7-Zip'in kullandığı çalıştırılabilir dosya filtreleri (BCJ, BCJ2, ARM, ARM64 ve diğerleri) ve Delta ile, katı (solid) olsun olmasın. PPMd, BZip2 ve çok parçalı arşivler (.7z.001) desteklenmez; bu dosyalar işaretlenir."
+          "a": "7-Zip ve uyumlu programlarla LZMA2 (varsayılan), LZMA, BZip2, Deflate, Deflate64 veya sıkıştırmasız yapılmış arşivler; 7-Zip'in kullandığı çalıştırılabilir dosya filtreleri (BCJ, BCJ2, ARM, ARM64 ve diğerleri) ve Delta ile, katı (solid) olsun olmasın. PPMd ve çok parçalı arşivler (.7z.001) desteklenmez; bu dosyalar işaretlenir."
         },
         {
           "q": "Neden ZIP olarak indirmeli?",

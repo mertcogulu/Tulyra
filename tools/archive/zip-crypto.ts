@@ -14,6 +14,7 @@ import { deflateSync, Inflate } from "fflate";
 import { crc32 } from "./zip-reader";
 import { archivePaths, isPrecompressed } from "./zip-writer";
 import { UNIX_ENTRY } from "./zip-entry";
+import { decodeExtraMethod, isExtraMethod } from "./zip-methods";
 
 /* ---------- AES block cipher (FIPS-197), encryption direction only ---------- */
 
@@ -382,6 +383,12 @@ function inflateTo(raw: Uint8Array, size: number): Uint8Array | null {
 function decompress(method: number, raw: Uint8Array, size: number): Uint8Array | null | "unsupported" {
   if (method === 0) return raw.length === size ? raw : null;
   if (method === 8) return inflateTo(raw, size);
+  if (isExtraMethod(method))
+    try {
+      return decodeExtraMethod(method, raw, size);
+    } catch {
+      return null;
+    }
   return "unsupported";
 }
 

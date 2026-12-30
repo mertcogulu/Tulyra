@@ -92,16 +92,16 @@ describe("listZip / extractEntry", () => {
   });
 
   it("reports encrypted entries and unknown methods without trying them", () => {
-    const z = zipSync({ "secret.txt": strToU8("x"), "lzma.bin": strToU8("y") });
+    const z = zipSync({ "secret.txt": strToU8("x"), "ppmd.bin": strToU8("y") });
     const v = new DataView(z.buffer);
     const [c1, c2] = centralOffsets(z);
     v.setUint16(c1 + 8, v.getUint16(c1 + 8, true) | 1, true);
-    v.setUint16(c2 + 10, 14, true);
-    const [enc, lzma] = listZip(z).entries;
+    v.setUint16(c2 + 10, 98, true);
+    const [enc, ppmd] = listZip(z).entries;
     expect(enc.encrypted && !enc.supported).toBe(true);
-    expect(lzma.method).toBe(14);
+    expect(ppmd).toMatchObject({ method: 98, supported: false });
     expect(code(() => extractEntry(z, enc))).toBe("encrypted_entry");
-    expect(code(() => extractEntry(z, lzma))).toBe("unsupported_method");
+    expect(code(() => extractEntry(z, ppmd))).toBe("unsupported_method");
   });
 
   it("reads non-UTF-8 names as code page 437", () => {
