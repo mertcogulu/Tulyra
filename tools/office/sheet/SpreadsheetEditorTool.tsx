@@ -1258,7 +1258,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             sheets = readOds(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true }).sheets;
           }
           next = bookFromSheets(sheets);
-        } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true }).sheets);
+        } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true, conditional: true }).sheets);
         else {
           const decoded = decodeText(bytes);
           if (!decoded.ok) throw new ToolError("wrong_format");

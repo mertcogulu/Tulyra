@@ -22761,7 +22761,7 @@
         },
         {
           "q": "Is conditional formatting kept?",
-          "a": "Rules in XLSX and ODS files are shown, printed and saved in both: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. The icon sets of Excel 2007 are drawn with our own icons; newer or unknown sets are left out of XLSX files. Choose Rules to add, change or remove them; new rules come first. Where two rules set the same thing, the one higher in the list wins: the arrows change the order, and a rule can also skip the later ones. Rules that point to other files are dropped, and copying cells doesn't copy their rules. XLS and CSV files are saved without them. In ODS files they are stored the way LibreOffice does, which Excel may not show."
+          "a": "Rules in XLSX, ODS and XLS files are shown and printed, and saved in XLSX and ODS: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. The icon sets of Excel 2007 are drawn with our own icons; newer or unknown sets are left out of XLSX files. Choose Rules to add, change or remove them; new rules come first. Where two rules set the same thing, the one higher in the list wins: the arrows change the order, and a rule can also skip the later ones. Rules that point to other files are dropped, and copying cells doesn't copy their rules. XLS and CSV files are saved without them. In ODS files they are stored the way LibreOffice does, which Excel may not show."
         },
         {
           "q": "Can I keep the header row in view while scrolling?",
@@ -27033,7 +27033,7 @@
         },
         {
           "q": "What isn't carried over?",
-          "a": "Charts, images, macros, conditional formatting, pattern fills and rotated text. Fonts, colours and borders of Excel 5/95 files aren't read either. Password-protected files must be opened and saved without a password first."
+          "a": "Charts, images, macros, pattern fills and rotated text. Fonts, colours, borders and conditional formatting of Excel 5/95 files aren't read either. Password-protected files must be opened and saved without a password first."
         },
         {
           "q": "Is my file uploaded?",
@@ -27048,7 +27048,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold, frozen first row",
         "download": "Download XLSX",
-        "note": "Converts every sheet with its values, formulas and formatting. Charts, images, macros and conditional formatting are not carried over.",
+        "note": "Converts every sheet with its values, formulas and formatting. Charts, images and macros are not carried over.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",

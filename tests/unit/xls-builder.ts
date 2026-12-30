@@ -125,3 +125,18 @@ export const xlsStyledFile = () => {
   const bound = (at: number) => rec(0x0085, w32(at), [0, 0, 6, 0], codes("Styled"));
   return writeCfb([{ name: "Workbook", data: Uint8Array.from([...globals, ...bound(globals.length + bound(0).length + 4), ...rec(0x000a), ...sheet]) }]);
 };
+
+/** A workbook whose only sheet has 1 to 6 in A1:A6, and a rule that fills the cells over 4 with red. */
+export const xlsRulesFile = () => {
+  const range = [...w16(0), ...w16(5), ...w16(0), ...w16(0)];
+  const globals = [...bof(5), ...rec(0x00e0, w16(0), w16(0), w16(1), [0x20], new Array(13).fill(0))];
+  const bound = (at: number) => rec(0x0085, w32(at), [0, 0, 1, 0], codes("S"));
+  const sheet = [
+    ...bof(0x10),
+    ...[1, 2, 3, 4, 5, 6].flatMap((v, r) => rec(0x0203, w16(r), w16(0), w16(0), f64(v))),
+    ...rec(0x01b0, w16(1), w16(2), range, w16(1), range),
+    ...rec(0x01b1, [1, 5], w16(3), w16(0), w32((0x1fffff & ~(1 << 18)) | (1 << 29)), w16(0), w32(10 << 23), int(4)),
+    ...rec(0x000a),
+  ];
+  return writeCfb([{ name: "Workbook", data: Uint8Array.from([...globals, ...bound(globals.length + bound(0).length + 4), ...rec(0x000a), ...sheet]) }]);
+};

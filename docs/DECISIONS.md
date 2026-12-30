@@ -3928,3 +3928,17 @@ The Rules panel moves a rule up or down, and has a field for Excel's "Stop If Tr
   undo, and the focus follows the rule moved.
 - Colour scales, data bars and icon sets don't have the field, as in Excel; one that has the setting in a file keeps it.
 - ODS files hold this setting only between rules for the same cells (D-206).
+
+## D-209 — Conditional formatting read from XLS files (2026-12-29)
+The spreadsheet editor shows the conditional formatting of XLS files, and XLS to XLSX carries it over.
+
+- **Format** (`tools/office/xls-conditional.ts`, own code, from the published MS-XLS): the rules Excel 97–2003 has (CONDFMT
+  and CF: comparisons and formulas) and the ones Excel 2007 and later add to the file (CONDFMT12, CF12 and CFEX: colour
+  scales, data bars, icon sets, highest and lowest values, and what kind of rule a formula was made for).
+- **Order:** Excel 97–2003 uses the first condition that holds; such conditions are read as rules that stop the next
+  ones. Where a newer Excel wrote an order and "Stop If True", those count.
+- **Simpler than the file:** colours of rules are the nearest ones of the workbook's palette, not the exact ones a newer
+  Excel may add beside them; theme colours are taken from Office 2007's theme. Pattern fills are left out.
+- **Not done:** Excel 5/95 has no conditional formatting. Saving as XLS still leaves the rules out, and the editor says so.
+- A damaged rule is left out alone; the number of rules and ranges is limited as in XLSX files.
+- Checked with records built by hand after the published format, among them its own example; not with a file saved by Excel.

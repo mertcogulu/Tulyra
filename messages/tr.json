@@ -22761,7 +22761,7 @@
         },
         {
           "q": "Koşullu biçimlendirme korunuyor mu?",
-          "a": "XLSX ve ODS dosyalarındaki kurallar gösterilir, yazdırılır ve ikisine de kaydedilir: karşılaştırmalar, formüller, metin, tarihler, boş ve hatalı hücreler, en yüksek ve en düşük değerler, ortalamanın üstü ve altı, yinelenen ve benzersiz değerler, renk ölçekleri ve veri çubukları (tek renkle çizilir). Siz yazdıkça değerlere uyar, eklenen ve silinen satır ve sütunlarla birlikte taşınırlar. Excel 2007'nin simge kümeleri kendi simgelerimizle çizilir; daha yeni ya da bilinmeyen kümeler XLSX dosyalarına yazılmaz. Kural eklemek, değiştirmek ya da kaldırmak için Kurallar'ı seçin; yeni kural en öne geçer. İki kural aynı şeyi belirlediğinde listede üstte olan geçerlidir: oklar sırayı değiştirir, bir kural sonrakileri atlayacak biçimde de ayarlanabilir. Başka dosyalara başvuran kurallar atılır ve hücre kopyalamak kurallarını kopyalamaz. XLS ve CSV dosyaları kurallar olmadan kaydedilir. ODS dosyalarında LibreOffice'in yöntemiyle saklanırlar; Excel bunları göstermeyebilir."
+          "a": "XLSX, ODS ve XLS dosyalarındaki kurallar gösterilir ve yazdırılır, XLSX ve ODS'ye kaydedilir: karşılaştırmalar, formüller, metin, tarihler, boş ve hatalı hücreler, en yüksek ve en düşük değerler, ortalamanın üstü ve altı, yinelenen ve benzersiz değerler, renk ölçekleri ve veri çubukları (tek renkle çizilir). Siz yazdıkça değerlere uyar, eklenen ve silinen satır ve sütunlarla birlikte taşınırlar. Excel 2007'nin simge kümeleri kendi simgelerimizle çizilir; daha yeni ya da bilinmeyen kümeler XLSX dosyalarına yazılmaz. Kural eklemek, değiştirmek ya da kaldırmak için Kurallar'ı seçin; yeni kural en öne geçer. İki kural aynı şeyi belirlediğinde listede üstte olan geçerlidir: oklar sırayı değiştirir, bir kural sonrakileri atlayacak biçimde de ayarlanabilir. Başka dosyalara başvuran kurallar atılır ve hücre kopyalamak kurallarını kopyalamaz. XLS ve CSV dosyaları kurallar olmadan kaydedilir. ODS dosyalarında LibreOffice'in yöntemiyle saklanırlar; Excel bunları göstermeyebilir."
         },
         {
           "q": "Kaydırırken başlık satırı görünür kalabilir mi?",
@@ -27033,7 +27033,7 @@
         },
         {
           "q": "Neler aktarılmıyor?",
-          "a": "Grafikler, görseller, makrolar, koşullu biçimlendirme, desenli dolgular ve döndürülmüş metin. Excel 5/95 dosyalarının yazı tipleri, renkleri ve kenarlıkları da okunmaz. Parola korumalı dosyalar önce açılıp parolasız kaydedilmelidir."
+          "a": "Grafikler, görseller, makrolar, desenli dolgular ve döndürülmüş metin. Excel 5/95 dosyalarının yazı tipleri, renkleri, kenarlıkları ve koşullu biçimlendirmesi de okunmaz. Parola korumalı dosyalar önce açılıp parolasız kaydedilmelidir."
         },
         {
           "q": "Dosyam yükleniyor mu?",
@@ -27048,7 +27048,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap ve sabitle",
         "download": "XLSX indir",
-        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller, makrolar ve koşullu biçimlendirme aktarılmaz.",
+        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller ve makrolar aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
