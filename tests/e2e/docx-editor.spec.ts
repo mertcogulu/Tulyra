@@ -27,6 +27,14 @@ const runs = (p: Paragraph) => p.runs.map((r) => Object.fromEntries(Object.entri
 const paragraphs = (blocks: (Paragraph | Table)[]) => blocks.filter((b): b is Paragraph => b.type === "p" && b.runs.length > 0);
 
 test.describe("Document editor", () => {
+  test("shows the text of text boxes after their paragraph", async ({ page }) => {
+    await page.goto("/en/tools/docx-visual-editor/");
+    const rtf = String.raw`{\rtf1\ansi\pard Before{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 202}}{\shptxt\pard\qc In {\b the box}\par}}{\shprslt{\*\do\dptxbx{\dptxbxtext\pard In the box\par}}}} it\par After\par}`;
+    await page.getByTestId("file-input").setInputFiles({ name: "box.rtf", mimeType: "application/rtf", buffer: Buffer.from(rtf) });
+    await expect(page.getByTestId("doc-editor").locator("p")).toHaveText(["Before it", "In the box", "After"]);
+    await expect(page.getByTestId("doc-editor").locator("p").nth(1)).toHaveCSS("text-align", "center");
+  });
+
   test("keeps the charts of a file, resized and saved as DOCX and ODT", async ({ page }) => {
     await page.goto("/en/tools/docx-visual-editor/");
     const chart: SheetChart = { type: "column", title: "Drinks", legend: "b", series: [{ values: "={5,7,6}", name: "Tea", cats: '={"Jan","Feb","Mar"}', color: "0072B2" }] };

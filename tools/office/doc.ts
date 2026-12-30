@@ -3,7 +3,7 @@
  * the main text from the piece table, character and paragraph properties from the formatted disk
  * pages, the style sheet and piece modifiers, headings, lists, tables (nested too), hyperlink
  * fields, and PNG and JPEG pictures, inline or floating. The first section's header and footer
- * (running-text.ts), footnotes and endnotes (notes.ts) are read as text; comments and text boxes are left out; hidden text and deleted tracked
+ * (running-text.ts), footnotes and endnotes (notes.ts) are read as text, and so are text boxes, after the paragraph they belong to; comments are left out; hidden text and deleted tracked
  * changes are dropped, as Word shows them with "No markup". Own code.
  */
 import { imageInfo } from "./docx-writer";
@@ -614,6 +614,8 @@ export function readDoc(data: Uint8Array): DocDocument {
   let floating: Map<number, { bytes: Uint8Array; ext: "png" | "jpeg" } | null> | null = null;
   let anchors: Map<number, number> | null = null;
   const boxes = new Map<number, [number, number]>();
+  /** The number of the shape tied to a character, once `floatingAt` has read them. */
+  const shapeAt = (cp: number) => anchors?.get(cp);
   const floatingAt = (cp: number) => {
     if (!anchors) {
       anchors = new Map();
@@ -754,6 +756,31 @@ export function readDoc(data: Uint8Array): DocDocument {
   // Before the endnotes come the footnotes, the headers and the comments.
   readNotes(46, 47, ccpText + ccpFtn + i32(wd, lwAt + 5 * 4) + i32(wd, lwAt + 7 * 4), i32(wd, lwAt + 8 * 4), true);
 
+  // Text boxes: their texts are a story after the endnotes, and PlcftxbxTxt gives where each starts and the shape it is in
+  // (FTXBXS, 22 bytes: the shape's number is at 14; one no longer in use is marked at 8). Read as paragraphs of plain text.
+  const boxTexts = new Map<number, Block[]>();
+  {
+    const [fc, lcb] = pair(56);
+    const story = [3, 4, 5, 6, 7, 8].reduce((sum, k) => sum + i32(wd, lwAt + k * 4), 0);
+    const length = i32(wd, lwAt + 9 * 4);
+    const count = lcb >= 4 && fc + lcb <= table.length ? Math.floor((lcb - 4) / 26) : 0;
+    let past = 0;
+    for (let k = 0; k < count; k++) {
+      const [from, to] = [i32(table, fc + k * 4), i32(table, fc + k * 4 + 4)];
+      if (from < past || to < from || to > length) break;
+      past = to;
+      const at = fc + (count + 1) * 4 + k * 22;
+      if (from === to || u16(table, at + 8)) continue;
+      const lines: string[] = [];
+      storyParagraphs(story + from, story + to, false, (text) => lines.push(text));
+      while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop();
+      const spid = i32(table, at + 14);
+      if (lines.length) boxTexts.set(spid, [...(boxTexts.get(spid) ?? []), ...lines.map((text): Block => ({ type: "p", heading: 0, runs: text ? [{ text }] : [] }))]);
+    }
+  }
+  // The boxes met in the paragraph being read: their text follows it.
+  let boxed: Block[] = [];
+
   // Walk the main text: paragraphs into blocks, tables by their depth.
   const body: Block[] = [];
   // Sections (PlcfSed): where each starts, and whether it starts on a new page (sprmSBkc in its
@@ -854,7 +881,9 @@ export function readDoc(data: Uint8Array): DocDocument {
     if (prm) applyPara(props, prm);
     const depth = props.itap >= 0 ? props.itap : props.inTable ? 1 : 0;
     const paraRuns = runs;
+    const texts = boxed;
     runs = [];
+    boxed = [];
     while (stack.length > depth) closeTable();
     while (stack.length < depth) stack.push({ rows: [], cells: [], blocks: [] });
     if (depth > 0) {
@@ -863,6 +892,10 @@ export function readDoc(data: Uint8Array): DocDocument {
       if (rowEnd) return endRow(level, props);
     }
     if (mark === 0x0c && !paraRuns.length) {
+      for (const b of texts) {
+        place(b);
+        container().push(b);
+      }
       if (newPage && !depth) pending = true;
       return;
     }
@@ -875,8 +908,11 @@ export function readDoc(data: Uint8Array): DocDocument {
     }
     const align = props.jc === 1 ? "center" : props.jc === 2 ? "right" : props.jc === 3 || props.jc === 4 ? "justify" : undefined;
     const para: Paragraph = { type: "p", heading, list, align, runs: paraRuns };
-    place(para, props.pageBreakBefore);
-    container().push(para);
+    // A paragraph that only holds text boxes gives way to their text.
+    (texts.length && !list && !paraRuns.length ? texts : [para, ...texts]).forEach((b, k) => {
+      place(b, k === 0 && props.pageBreakBefore);
+      container().push(b);
+    });
     if (newPage && !depth) pending = true;
     if (depth > 0) {
       const level = stack[depth - 1];
@@ -961,6 +997,11 @@ export function readDoc(data: Uint8Array): DocDocument {
         if (spec && (code === 0x01 || code === 0x08)) {
           flush();
           const img = code === 0x01 ? (pic >= 0 ? inlinePicture(dataStream, pic) : null) : floatingAt(c);
+          const spid = code === 0x08 ? shapeAt(c) : undefined;
+          if (spid !== undefined && boxTexts.has(spid)) {
+            boxed.push(...boxTexts.get(spid)!);
+            boxTexts.delete(spid);
+          }
           const shown = code === 0x01 ? inlineSize(dataStream, pic) : boxes.get(c);
           if (img) runs.push(href ? { ...addImage(img, shown), href } : addImage(img, shown));
           else if (code === 0x01 || img === null) skippedImages++;
@@ -981,8 +1022,10 @@ export function readDoc(data: Uint8Array): DocDocument {
       k = end;
     }
   }
-  if (runs.length) endParagraph(-1, 0x0d, null);
+  if (runs.length || boxed.length) endParagraph(-1, 0x0d, null);
   while (stack.length) closeTable();
+  // Boxes inside groups of shapes aren't tied to a place in the text: theirs comes last.
+  for (const texts of boxTexts.values()) body.push(...texts);
 
   // The first section's header and footer. They are stories of the header document, which follows the
   // text and the footnotes: six separators of notes, then for each section the even pages' header, the

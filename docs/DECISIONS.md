@@ -4327,3 +4327,14 @@ with their values, as in presentations (D-245). They disappeared without a word 
   chart as JSON; whatever comes back from the page, pasted or not, is checked field by field (`chartOfText`) and drawn anew.
 - In the editor charts can be resized, described, moved with the text and deleted, not changed.
 - **Left out:** the special charts D-244 leaves out, and charts in DOC and RTF files.
+
+## D-248 — Text in text boxes of documents (2026-12-30)
+Text boxes and shapes with text disappeared from opened DOCX, DOC and RTF files, and shapes from ODT files. Their text now follows the
+paragraph they belong to, as ordinary paragraphs, in the document editor and in every converter that uses these readers.
+
+- DOCX and RTF boxes keep their formatting, lists, tables and pictures; those of DOC files come as plain text. A box Word saves twice, for
+  newer and older programs, is read once. A paragraph that only holds boxes gives way to their text.
+- In DOC files boxes inside groups of shapes aren't tied to a place in the text here, so theirs comes at the end.
+- **An older mistake corrected:** a DOCX paragraph without settings of its own took the alignment and style of a text box in it.
+- **Left out:** the boxes' places, sizes, borders and fills; boxes in headers, footers and notes; and RTF drawings of Word 6 and 95.
+- Checked with files built by hand after the published formats; not with files saved by Word.

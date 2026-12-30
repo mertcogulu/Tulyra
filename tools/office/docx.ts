@@ -130,6 +130,20 @@ const utf8 = new TextDecoder();
 const PAGE_MARK = "\f";
 const on = (n: XNode | undefined) => !!n && !["0", "false", "off", "none"].includes(n.attrs["w:val"] ?? "");
 
+/** The contents of the text boxes in a drawing, in order. Word saves a box twice, for newer and older programs: the first is taken. */
+function textBoxes(drawing: XNode, out: XNode[] = []): XNode[] {
+  for (const c of elements(drawing)) {
+    if (c.name === "w:txbxContent") out.push(c);
+    else if (c.name === "mc:Fallback" && drawing.name === "mc:AlternateContent" && elements(drawing).some((x) => x.name === "mc:Choice")) {
+      if (!textBoxes({ ...drawing, children: elements(drawing).filter((x) => x.name === "mc:Choice") }).length) textBoxes(c, out);
+    } else textBoxes(c, out);
+  }
+  return out;
+}
+
+/** A drawing without what its text boxes hold, so that a picture in a box isn't taken for the drawing's own. */
+const withoutBoxes = (n: XNode): XNode => ({ ...n, children: n.children.filter((c) => typeof c === "string" || c.name !== "w:txbxContent").map((c) => (typeof c === "string" ? c : withoutBoxes(c))) });
+
 /** A colour of the document's theme, or nothing. */
 function themeColor(theme: XNode | null, name: string): string {
   const of = theme && find(theme, `a:${name}`);
@@ -299,15 +313,17 @@ export function readDocx(data: Uint8Array): DocxDocument {
     const rel = id ? rels.get(id) : undefined;
     return rel && !rel.external ? chartAt(resolve(main, rel.target)) : null;
   };
+  // The text boxes met in the paragraph being read: their text follows it.
+  let boxed: XNode[] = [];
   const runsOf = (node: XNode, out: Run[], href?: string) => {
     for (const c of elements(node)) {
       switch (c.name) {
         case "w:r": {
-          const pr = find(c, "w:rPr");
+          const pr = elements(c).find((x) => x.name === "w:rPr");
           const fmt = pr
             ? { bold: on(find(pr, "w:b")), italic: on(find(pr, "w:i")), underline: !!find(pr, "w:u") && find(pr, "w:u")!.attrs["w:val"] !== "none", strike: on(find(pr, "w:strike")) || on(find(pr, "w:dstrike")), sup: find(pr, "w:vertAlign")?.attrs["w:val"] === "superscript", sub: find(pr, "w:vertAlign")?.attrs["w:val"] === "subscript", ...runColors(pr), ...runSize(pr), ...runFont(pr, theme) }
             : {};
-          for (const r of elements(c)) {
+          for (let r of elements(c)) {
             if (r.name === "w:footnoteReference" || r.name === "w:endnoteReference") {
               const end = r.name === "w:endnoteReference";
               const note = noteRun((end ? endnotes : footnotes).get(r.attrs["w:id"] ?? "") ?? "", end);
@@ -325,6 +341,11 @@ export function readDocx(data: Uint8Array): DocxDocument {
             else if (r.name === "w:softHyphen") text = "\u00ad";
             else if (r.name === "w:sym") text = String.fromCharCode(parseInt(r.attrs["w:char"] ?? "20", 16) & 0xfff);
             else if (r.name === "w:drawing" || r.name === "w:pict" || r.name === "mc:AlternateContent") {
+              const texts = textBoxes(r);
+              if (texts.length) {
+                boxed.push(...texts);
+                r = withoutBoxes(r);
+              }
               const chart = chartOf(find(r, "c:chart")?.attrs["r:id"]);
               if (chart) {
                 const about = find(r, "wp:docPr")?.attrs;
@@ -381,7 +402,7 @@ export function readDocx(data: Uint8Array): DocxDocument {
   }
 
   const paragraph = (p: XNode): Paragraph => {
-    const pr = find(p, "w:pPr");
+    const pr = elements(p).find((x) => x.name === "w:pPr");
     const style = pr && find(pr, "w:pStyle")?.attrs["w:val"];
     let heading = style ? (headingOf.get(style) ?? 0) : 0;
     const ol = pr && find(pr, "w:outlineLvl")?.attrs["w:val"];
@@ -442,7 +463,14 @@ export function readDocx(data: Uint8Array): DocxDocument {
     out.push(b);
   };
   const placeParagraph = (c: XNode, out: Block[], cell: boolean) => {
+    const outer = boxed;
+    boxed = [];
     const para = paragraph(c);
+    const texts = boxed.flatMap((b) => {
+      const inside = blocksOf(b, [], true);
+      return inside.some((x) => x.type === "table" || x.runs.some((r) => r.image || r.note || r.text.trim())) ? inside : [];
+    });
+    boxed = outer;
     const pr = elements(c).find((x) => x.name === "w:pPr");
     const own = pr && elements(pr).find((x) => x.name === "w:pageBreakBefore");
     const style = pr && find(pr, "w:pStyle")?.attrs["w:val"];
@@ -450,7 +478,10 @@ export function readDocx(data: Uint8Array): DocxDocument {
     const marks = para.runs.filter((r) => r.text === PAGE_MARK).length;
     if (!marks || cell) {
       para.runs = para.runs.filter((r) => r.text !== PAGE_MARK);
-      place(out, para, cell, before);
+      // A paragraph that only holds text boxes gives way to their text.
+      const alone = texts.length > 0 && !para.list && !para.runs.some((r) => r.image || r.note || r.text.trim());
+      if (!alone) place(out, para, cell, before);
+      texts.forEach((b, k) => place(out, b, cell, alone && k === 0 && before));
     } else {
       // Text before the first break stays; each later part starts a new page. An empty part between
       // two breaks is an empty page; a break at the end starts the page of the next block.
@@ -464,6 +495,8 @@ export function readDocx(data: Uint8Array): DocxDocument {
         if (k === 0) {
           if (runs.length) place(out, q, cell, before);
           else if (before) pending = true;
+          // Boxes before the first break stay on its page, as on a cover.
+          for (const b of texts) place(out, b, cell);
         } else if (runs.length || k < parts.length - 1) place(out, q, cell, true);
         else pending = true;
       });

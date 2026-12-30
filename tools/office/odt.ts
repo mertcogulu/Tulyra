@@ -266,7 +266,20 @@ export function readOdt(data: Uint8Array): DocxDocument {
           case "text:change":
           case "text:change-start":
           case "text:change-end":
+            return;
           case "draw:custom-shape":
+          case "draw:rect":
+          case "draw:ellipse":
+          case "draw:circle":
+          case "draw:polygon":
+          case "draw:polyline":
+          case "draw:regular-polygon":
+          case "draw:path":
+          case "draw:line":
+          case "draw:connector":
+          case "draw:caption":
+            // Text in a shape follows the paragraph, as that of frames.
+            after.push(...convert(x));
             return;
           default:
             for (const c of x.children) inline(c, f);

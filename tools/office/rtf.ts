@@ -5,7 +5,8 @@
  * \pn bullets, tables (with horizontal merges) and PNG/JPEG pictures. Text is
  * decoded with the document code page or the font's charset; \u escapes give
  * Unicode. The first section's header and footer are read as text (running-text.ts);
- * so are footnotes and endnotes (notes.ts). Comments and other destinations are skipped. Own code.
+ * so are footnotes and endnotes (notes.ts), and the text of text boxes follows the
+ * paragraph they belong to. Comments and other destinations are skipped. Own code.
  */
 import { imageInfo } from "./docx-writer";
 import { pictureSize } from "./picture-size";
@@ -20,7 +21,7 @@ import { halfPoints, liftBody, liftBodySize } from "./text-size";
 type Format = Omit<Run, "text" | "image">;
 
 interface State {
-  dest: "text" | "skip" | "fonttbl" | "stylesheet" | "info" | "title" | "pict" | "fldinst" | "list" | "listlevel" | "listoverride" | "pn" | "running" | "note";
+  dest: "text" | "skip" | "fonttbl" | "stylesheet" | "info" | "title" | "pict" | "fldinst" | "list" | "listlevel" | "listoverride" | "pn" | "running" | "note" | "shape";
   b: boolean;
   i: boolean;
   ul: boolean;
@@ -85,7 +86,7 @@ const SKIP = new Set([
   "object", "objdata", "nonshppict", "themedata", "colorschememapping", "datastore", "latentstyles", "rsidtbl", "generator", "xmlnstbl", "mmathPr", "pgdsctbl", "revtbl", "filetbl",
   "userprops", "docvar", "bkmkstart", "bkmkend", "xe", "tc", "listtext", "pntext", "pntxta", "pntxtb", "author", "operator", "company", "subject", "keywords", "comment", "doccomm",
   "creatim", "revtim", "printim", "buptim", "hlinkbase", "fchars", "lchars", "wgrffmtfilter", "passwordhash", "protusertbl", "aftnsep", "aftnsepc", "aftncn", "ftnsep", "ftnsepc", "ftncn",
-  "template", "listpicture", "ud", "background", "shpinst", "sp", "sn", "sv", "blipuid", "panose", "falt", "fname", "listname", "leveltext", "levelnumbers", "stylesheetx",
+  "template", "listpicture", "ud", "background", "sp", "sn", "sv", "blipuid", "panose", "falt", "fname", "listname", "leveltext", "levelnumbers", "stylesheetx",
 ]);
 const SYMBOLS: Record<string, string> = { bullet: "•", endash: "–", emdash: "—", lquote: "‘", rquote: "’", ldblquote: "“", rdblquote: "”", enspace: "\u2002", emspace: "\u2003", qmspace: "\u2005", zwj: "\u200d", zwnj: "\u200c", ltrmark: "\u200e", rtlmark: "\u200f" };
 
@@ -109,7 +110,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
   let title = "";
   let skippedImages = 0;
 
-  const blocks: Block[] = [];
+  let blocks: Block[] = [];
   let table: Table | null = null;
   let row: Table["rows"][number]["cells"] = [];
   let cell: Block[] = [];
@@ -119,6 +120,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
 
   let st: State = { dest: "text", b: false, i: false, ul: false, strike: false, sup: false, sub: false, font: 0, uc: 1, style: 0, outline: -1, intbl: false, ls: 0, ilvl: 0 };
   const stack: State[] = [];
+  // The text of the text boxes in the paragraph being read, which follows it; and what was being read around each open box.
+  let boxed: Block[] = [];
+  const around: { depth: number; resume: () => void }[] = [];
   // Per-group scratch for destinations that complete when the group closes.
   let fontEntry = { id: -1, charset: -1, name: "" };
   let styleEntry = { id: 0, outline: -1, name: "", para: true };
@@ -320,16 +324,22 @@ export function readRtf(data: Uint8Array): DocxDocument {
   };
   const endPar = () => {
     const p = finishParagraph();
+    const texts = boxed;
+    boxed = [];
     if (st.intbl) {
       if (p) cell.push(p);
+      cell.push(...texts);
       return;
     }
     closeTable();
     if (p) place(p, st.pagebb);
+    texts.forEach((b, k) => place(b, !p && k === 0 && st.pagebb));
   };
   const endCell = () => {
     const p = finishParagraph();
     if (p) cell.push(p);
+    cell.push(...boxed);
+    boxed = [];
     table ??= { type: "table", rows: [] };
     const def = cellDefs[row.length + row.reduce((s, c) => s + c.span - 1, 0)];
     if (def === "cont" && row.length) row[row.length - 1]!.span++;
@@ -338,7 +348,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
   };
   const endRow = () => {
     flushBytes();
-    if (runs.some((r) => r.text || r.image || r.note)) endCell();
+    if (boxed.length || runs.some((r) => r.text || r.image || r.note)) endCell();
     table ??= { type: "table", rows: [] };
     if (row.length) table.rows.push({ cells: row });
     row = [];
@@ -358,6 +368,39 @@ export function readRtf(data: Uint8Array): DocxDocument {
     st.ilvl = 0;
     st.pnBullet = undefined;
     st.pagebb = undefined;
+  };
+
+  /** A text box in a shape: its text is read as a small document of its own. */
+  const openBox = () => {
+    flushBytes();
+    const saved = { blocks, table, row, cell, cellDefs, pendingMerge, runs, boxed, breakPending, sectionBreak };
+    around.push({
+      depth: stack.length,
+      resume: () => {
+        if (boxed.length || runs.some((r) => r.text.trim() || r.image || r.note)) endPar();
+        closeTable();
+        const read = blocks;
+        ({ blocks, table, row, cell, cellDefs, pendingMerge, runs, boxed, breakPending, sectionBreak } = saved);
+        for (const b of read) {
+          delete b.pageBreak;
+          boxed.push(b);
+        }
+      },
+    });
+    blocks = [];
+    table = null;
+    row = [];
+    cell = [];
+    cellDefs = [];
+    pendingMerge = null;
+    runs = [];
+    boxed = [];
+    breakPending = sectionBreak = false;
+    st.dest = "text";
+    st.href = undefined;
+    st.field = undefined;
+    resetChar();
+    resetPara();
   };
 
   const control = (word: string, param: number | null, star: boolean) => {
@@ -385,6 +428,13 @@ export function readRtf(data: Uint8Array): DocxDocument {
         pict = noPict();
         return;
       case "shppict":
+        return;
+      case "shpinst":
+        st.dest = st.dest === "text" || st.dest === "shape" ? "shape" : "skip";
+        return;
+      case "shptxt":
+        if (st.dest === "shape") openBox();
+        else st.dest = "skip";
         return;
       case "field":
         st.field = { inst: "" };
@@ -464,6 +514,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
       st.dest = "skip";
       return;
     }
+    if (st.dest === "shape") return;
     if (st.dest === "running" && runningControl(word, param)) return;
     if (st.dest === "note" && noteControl(word)) return;
     // Table definitions.
@@ -708,6 +759,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
       flushBytes();
       skipChars = 0;
       const closing = st;
+      if (around.length && around[around.length - 1]!.depth === stack.length) around.pop()!.resume();
       const parent = stack.pop();
       depthGuard--;
       // Complete the destination this group held.
@@ -829,7 +881,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
       }
       continue;
     }
-    if (st.dest === "skip" || st.dest === "list" || st.dest === "listlevel" || st.dest === "listoverride") continue;
+    if (st.dest === "skip" || st.dest === "shape" || st.dest === "list" || st.dest === "listlevel" || st.dest === "listoverride") continue;
     if (c === 0x09) {
       flushBytes();
       addText("\t");
@@ -840,7 +892,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
     }
   }
   flushBytes();
-  if (runs.some((r) => r.text.trim() || r.image || r.note)) endPar();
+  // Boxes left open by a cut file keep their text.
+  while (around.length) around.pop()!.resume();
+  if (boxed.length || runs.some((r) => r.text.trim() || r.image || r.note)) endPar();
   closeTable();
 
   // Paragraph spacing: strip the trailing spaces RTF writers put before \par.
