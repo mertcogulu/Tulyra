@@ -1318,6 +1318,11 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.getByTestId("sheet-page-note")).toHaveCount(0);
     const ods = readOds(new Uint8Array(readFileSync((await downloadResult(page, "page.ods")).path)), { page: true }).sheets[0]!.page;
     expect(ods).toEqual(saved);
+    await page.getByTestId("sheet-format").selectOption("xls");
+    const xls = readXls(new Uint8Array(readFileSync((await downloadResult(page, "page.xls")).path)), { page: true }).sheets[0]!.page;
+    expect(xls).toEqual(saved);
+    await page.getByTestId("sheet-format").selectOption("csv");
+    await expect(page.getByTestId("sheet-page-note")).toBeVisible();
     await page.getByTestId("sheet-print-area-clear").click();
     await expect(page.getByTestId("sheet-print-area")).toHaveText("Prints all cells in use.");
   });

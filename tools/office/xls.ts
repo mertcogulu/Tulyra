@@ -6,6 +6,8 @@
  * and times as ISO text when their number format shows a date, TRUE/FALSE and error codes as
  * written. Formulas give their last calculated values (the stored result), and with `formulas` their text too.
  */
+import type { SheetPage } from "./sheet-page";
+import { pageRecords, printNameRecords, readPrintName, XlsPage } from "./xls-page";
 import { firstShown, tidyStates } from "./tabs";
 import { INDEXED_COLORS, linkLook, tidyLink, tidyStyle, tidyStyles, withLink, withNotes, type StyleGrid } from "./cell-style";
 import { roundWidth, tidyWidths } from "./col-width";
@@ -161,7 +163,7 @@ const some = <K extends keyof Sheet>(key: K, value: Sheet[K] | undefined) => (va
 
 /** `formulas`: also return each cell's formula, as it is typed (Excel 97 and later), and `styles` the sheets' formatting: cell formats, links,
  * notes, merged cells, column widths, row heights, hidden lines and frozen panes (from Excel 5/95 files without fonts, colours and borders). */
-export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: boolean; /** Conditional formatting, with styles (Excel 97 and later). */ conditional?: boolean } = {}): XlsBook {
+export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: boolean; /** Conditional formatting, with styles (Excel 97 and later). */ conditional?: boolean; /** How the sheets are printed. */ page?: boolean } = {}): XlsBook {
   const cfb = readCfb(data);
   if (cfb.read("EncryptedPackage")) throw new ToolError("encrypted");
   const stream = cfb.read("Workbook") ?? cfb.read("Book");
@@ -187,6 +189,8 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
   const places: { book: number; first: number; last: number }[] = [];
   const names: XlsLinks["names"] = [];
   const withFormulas = !!o.formulas && biff === 8;
+  /** What each sheet prints, by its place. */
+  const printNames = new Map<number, Pick<SheetPage, "areas" | "titleRows" | "titleCols">>();
   for (const r of records(stream, first.at + 4 + first.data.length)) {
     if (sstParts && r.type === 0x003c) {
       sstParts.push(r.data);
@@ -219,7 +223,11 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
       const name = biff === 8 ? biff8String(d, 6, 1).text : latin(d, 7, d[6]!, decoder);
       sheetsAt.push({ name, at: u32(d, 0), type: d[5]!, state: d[4]! & 3 });
     } else if (r.type === 0x00fc) sstParts = [d];
-    else if (withFormulas) {
+    if (o.page && biff === 8 && r.type === 0x0018) {
+      const name = readPrintName(d);
+      if (name) printNames.set(name.sheet, { ...printNames.get(name.sheet), ...name.page });
+    }
+    if (withFormulas) {
       if (r.type === 0x01ae && d.length >= 4) books.push({ own: u16(d, 2) === 0x0401, addIn: u16(d, 2) === 0x3a01, names: [] });
       else if (r.type === 0x0023 && d.length >= 8) books.at(-1)?.names.push(biff8String(d, 6, 1).text);
       else if (r.type === 0x0017 && d.length >= 2) for (let i = 0; i < u16(d, 0) && 8 + i * 6 <= d.length; i++) places.push({ book: u16(d, 2 + i * 6), first: u16(d, 4 + i * 6), last: u16(d, 6 + i * 6) });
@@ -272,7 +280,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
   let cells = 0;
   let room = MAX_GRID;
   const read = new Set<number>();
-  for (const s of sheetsAt) {
+  for (const [place, s] of sheetsAt.entries()) {
     // Two sheets are never in the same place.
     if (s.type !== 0 || s.at >= stream.length || read.has(s.at)) {
       info.skippedSheets++;
@@ -312,6 +320,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
         cellXf.set(row, first);
       }
     };
+    const page = o.page ? new XlsPage() : null;
     const found: { row: number; col: number; tokens: XlsTokens }[] = [];
     // Formulas several cells share (null: an array formula over several cells, which keep their values), by their first cell.
     const common = new Map<string, { tokens: XlsTokens; array: boolean } | null>();
@@ -331,6 +340,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
         continue;
       }
       if (r.type === 0x000a) break;
+      page?.add(r.type, d, biff === 8 ? (x) => biff8String(x, 0, 2).text : undefined);
       if (o.styles && biff === 8) notes.add(r.type, d);
       if (rules && XLS_CONDITIONAL.has(r.type)) {
         rules.add(r.type, d);
@@ -499,6 +509,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
         ...some("merges", tidyMerges(merges, XLS_MAX_ROWS, XLS_MAX_COLS)),
       } satisfies Partial<Sheet>);
     }
+    Object.assign(sheet, some("page", page?.list(printNames.get(place))));
     sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format", { detail: "no worksheets" });
@@ -645,10 +656,11 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   const drafts = sheets.map((sheet, si) => {
     const b = new Out();
     b.record(0x0809, fields([["u16", 0x0600], ["u16", 0x0010], ["u16", 0x0dbb], ["u16", 0x07cc], ["u32", 0], ["u32", 6]]));
-    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze, conditional = [] } = o.styles ? sheet.from : ({} as Partial<Sheet>);
+    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze, conditional = [], page } = o.styles ? sheet.from : ({} as Partial<Sheet>);
     const width = Math.min(XLS_MAX_COLS, styles.reduce((w, r) => Math.max(w, r.length), sheet.rows.reduce((w, r) => Math.max(w, r.length), 0)));
     const length = Math.min(XLS_MAX_ROWS, Math.max(sheet.rows.length, styles.length));
     const [noRows, noCols] = [new Set(hiddenRows), new Set(hiddenCols)];
+    if (page) for (const [type, body] of pageRecords(page, (s) => xlString(s, 2))) b.record(type, body);
     for (let c = 0; c < Math.min(XLS_MAX_COLS, Math.max(widths.length, (hiddenCols.at(-1) ?? -1) + 1)); c++)
       if (widths[c] || noCols.has(c)) b.record(0x007d, pack([2, c], [2, c], [2, Math.round((widths[c] || 8.43) * 256)], [2, 15], [2, noCols.has(c) ? 1 : 0], [2, 0]));
     b.record(0x0200, fields([["u32", 0], ["u32", length], ["u16", 0], ["u16", width], ["u16", 0]]));
@@ -734,6 +746,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     boundAt.push(g.length + 4);
     g.record(0x0085, fields([["u32", 0], ["u8", hides && s.from.state ? (s.from.state === "hidden" ? 1 : 2) : 0], ["u8", 0], xlString(s.name, 1)]));
   }
+  if (o.styles) for (const [type, body] of printNameRecords(sheets.map((s) => s.from.page))) g.record(type, body);
   writeSst(g, strings, total);
   g.record(0x000a, new Uint8Array(0));
   const globals = g.bytes();
