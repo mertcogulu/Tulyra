@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readXlsx, writeXlsx } from "../../tools/office/xlsx";
-import { displayValue, evaluate, FUNCTIONS, parseFormula, type EvalContext, type Scalar } from "../../tools/office/sheet/formula";
+import { displayValue, evaluate, FUNCTIONS, parseFormula, wildTest, type EvalContext, type Scalar } from "../../tools/office/sheet/formula";
 import { fileFormula, MORE, typedFormula } from "../../tools/office/sheet/functions";
 import { bookFromSheets, Calculator, literalCell, xlsxSheets } from "../../tools/office/sheet/model";
 
@@ -202,6 +202,27 @@ describe("more spreadsheet functions", () => {
     ["=WORKDAY(DATE(2024,3,1),1,DATE(2024,3,4))=DATE(2024,3,5)", "TRUE"],
     ["=WORKDAY(DATE(2024,3,4),-1)=DATE(2024,3,1)", "TRUE"],
   ])("dates: %s gives %s", (f, want) => expect(calc(f)).toBe(want));
+
+  it("finds wildcards in good time, whatever a file asks for", () => {
+    const text = `REPT("a",30000)`;
+    const start = performance.now();
+    expect(calc(`=SEARCH("${"*a".repeat(120)}*b",${text})`)).toBe("#VALUE!");
+    expect(calc(`=COUNTIF(A2:A6,"${"*a".repeat(60)}*b")`)).toBe("0");
+    expect(calc(`=XMATCH("${"a*".repeat(100)}b",A2:A6,2)`)).toBe("#N/A");
+    expect(calc(`=SEARCH("${"*a".repeat(400)}",${text})`)).toBe("#VALUE!");
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(calc('=SEARCH("*b?","aabcab")')).toBe("1");
+    expect(calc('=SEARCH("b*a","aabcab")')).toBe("3");
+    expect(calc('=SEARCH("",  "abc")')).toBe("1");
+    const match = (p: string, t: string) => wildTest(p)(t);
+    for (const [p, t, want] of [["a*a", "a", false], ["a*a", "aa", true], ["*", "", true], ["a**b", "ab", true], ["?", "", false], ["*a?c*", "xxabcabd", true], ["ab*bc", "abc", false], ["~**", "*x", true], ["İ?", "İa", true], ["(a+)+", "(A+)+", true]] as const) expect(match(p, t), `${p} ${t}`).toBe(want);
+  });
+
+  it("gives an error for number formats no program shows", () => {
+    expect(calc(`=TEXT(1,"0.${"0".repeat(101)}")`)).toBe("#VALUE!");
+    expect(calc(`=TEXT(1,"0${"%".repeat(200)}${",".repeat(200)}")`)).toBe("#VALUE!");
+    expect(calc('=TEXT(0.5,"0.000000000000000000000000000000")')).toBe("0.500000000000000000000000000000");
+  });
 
   it("works out loans and savings", () => {
     near("=PMT(0.08/12,10,10000)", -1037.0321, 4);

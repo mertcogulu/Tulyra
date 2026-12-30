@@ -5,7 +5,7 @@
  * than the file format. Own code.
  */
 import { formatNumber } from "../num-format";
-import { arg, compare, criterion, dateSerial, err, isError, matrixArg, num, numbers, numberText, roundTo, serialDate, text, toBool, toNumber, wildcard, type EvalContext, type FormulaError, type Matrix, type Node, type Scalar } from "./formula";
+import { arg, compare, criterion, dateSerial, err, isError, matrixArg, num, numbers, numberText, roundTo, serialDate, sizeOf, text, toBool, toNumber, wildTest, type EvalContext, type FormulaError, type Matrix, type Node, type Scalar } from "./formula";
 
 type Value = Scalar | Matrix;
 type Fn = (args: Node[], ctx: EvalContext) => Value;
@@ -31,9 +31,7 @@ const finite = (x: number): number => (Number.isFinite(x) ? x : fail("#NUM!"));
 /** An argument's values with its size as written: a range's empty end is not in `m`. */
 function area(args: Node[], i: number, ctx: EvalContext): { m: Matrix; rows: number; cols: number } {
   const m = ok(matrixArg(args, i, ctx));
-  const node = args[i]!;
-  if (node.t === "range") return { m, rows: Math.abs(node.to.row - node.from.row) + 1, cols: Math.abs(node.to.col - node.from.col) + 1 };
-  return { m, rows: m.length, cols: m[0]?.length ?? 0 };
+  return { m, ...sizeOf(m) };
 }
 
 /** The cells that meet every condition (range, criterion pairs from `first` on), and how many past the used cells do. */
@@ -116,12 +114,12 @@ const equal = (a: Scalar, b: Scalar) => !isError(a) && (a === null || b === null
 /** Where XLOOKUP and XMATCH find the key: its place in a row or column, or -1. */
 function xfind(key: Scalar, line: Scalar[], how: number, backwards: boolean): number {
   if (![0, -1, 1, 2].includes(how)) fail("#VALUE!");
-  const pattern = how === 2 && typeof key === "string" ? new RegExp(`^${wildcard(key)}$`, "i") : null;
+  const pattern = how === 2 && typeof key === "string" ? wildTest(key) : null;
   let best = -1;
   for (let k = 0; k < line.length; k++) {
     const i = backwards ? line.length - 1 - k : k;
     const v = line[i]!;
-    if (pattern ? typeof v === "string" && pattern.test(v) : equal(v, key)) return i;
+    if (pattern ? typeof v === "string" && pattern(v) : equal(v, key)) return i;
     if (Math.abs(how) !== 1 || v === null || typeof v !== typeof key || isError(v)) continue;
     // The next smaller (-1) or larger (1) value, when the key itself isn't there.
     if (Math.sign(compare(v, key)) === how && (best < 0 || Math.sign(compare(line[best]!, v)) === how)) best = i;
@@ -173,7 +171,19 @@ const place =
     const node = args[0];
     if (!node) return ctx.at ? ctx.at[axis] + 1 : err("#VALUE!");
     if (node.t === "ref") return node.ref[axis] + 1;
-    if (node.t === "range") return Math.min(node.from[axis], node.to[axis]) + 1;
+    if (node.t === "range") {
+      const [from, to] = [Math.min(node.from[axis], node.to[axis]), Math.max(node.from[axis], node.to[axis])];
+      const used = ctx.extent(node.from.sheet ?? ctx.sheet);
+      if (!used) return err("#REF!");
+      // Each row's or column's number; of a long range (whole columns), only as far as the sheet goes.
+      const size = to - from + 1;
+      const length = size > 100_000 ? Math.max(1, Math.min(size, used[axis === "row" ? "rows" : "cols"] - from)) : size;
+      if (size === 1) return from + 1;
+      const numbers = Array.from({ length }, (_, i) => from + i + 1);
+      const m: Matrix = axis === "row" ? numbers.map((x) => [x]) : [numbers];
+      if (length < size) m.size = axis === "row" ? { rows: size, cols: 1 } : { rows: 1, cols: size };
+      return m;
+    }
     return node.t === "err" ? err(node.v) : err("#VALUE!");
   };
 

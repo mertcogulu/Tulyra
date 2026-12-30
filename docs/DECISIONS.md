@@ -3794,4 +3794,17 @@ Before, a formula the editor could not read, `=SUM(A:A)` among them, was saved a
 - **Anything else** (tables' names, other files, lists of areas, names that stay) keeps the value from the file, which
   is shown, counts in other formulas and is saved in the formula's place: without its table or name, the formula
   would give an error in Excel or make the file look damaged. The status line says so. Typing in the cell ends this.
-- Not done: array formulas (`{=…}`) are still read as ordinary ones.
+- Array formulas followed in D-198.
+
+## D-198 — Calculating with whole ranges (2026-12-29)
+Formulas such as `=SUMPRODUCT((A2:A9="x")*B2:B9)` and `=MAX(IF(A2:A9="x",B2:B9))` gave #VALUE!; now they are worked out.
+
+- **How:** operators, and functions that take one value, are worked out for each cell of a range or typed array
+  (`{1,2;3,4}`); single rows, columns and values are repeated, and missing places give #N/A, as in Excel.
+- **Saving:** a formula that Excel would work out differently is saved as an array formula of its cell, which Excel
+  shows in braces. Array formulas over several cells are opened as values, since only their first cell has the formula.
+- **Limits:** a result of several values in one cell shows #VALUE!. Ranges over 100,000 cells are worked out only as
+  far as the sheet is used, so blanks past its end are not counted there; very large arrays give #NUM!.
+- **Safety:** text with wildcards is matched by own code in place of regular expressions, whose time a file's
+  formula could make grow without end, and number formats asking for more than 30 decimals no longer stop the page.
+- Checked with unit tests worked out by hand; not compared in Excel itself.
