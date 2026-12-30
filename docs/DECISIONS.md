@@ -3895,3 +3895,14 @@ A panel ("Rules") lists the sheet's rules and adds, changes and removes them, ea
 - **New rules come first**, as in Excel. The order can't be changed otherwise; rules the panel has no fields for (icon
   sets, dates, percentages) can only be removed.
 - Values typed are numbers, dates or text, or formulas; formulas that can't be read are refused, since they would break the file.
+
+## D-206 — Conditional formatting in ODS files (2026-12-29)
+The rules of D-204 are read from and saved in ODS files too, and carried over by XLSX to ODS and ODS to XLSX.
+
+- **Format** (`tools/office/odf-conditional.ts`, own code): LibreOffice's `calcext:conditional-formats`, an extension of
+  OpenDocument. Excel is not known to read it. The older `style:map` of OpenDocument itself is neither read nor written.
+- **Order:** LibreOffice uses the first condition that holds in a block. Such conditions are read as rules that stop the
+  next ones, and rules that stop are written in one block when they are for the same cells.
+- **Not written:** averages with standard deviations and reversed icon sets, which the format has no words for. Date
+  conditions of LibreOffice are not read.
+- Checked by reading written files back and with XML written by hand after LibreOffice's; not opened in LibreOffice.

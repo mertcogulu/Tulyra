@@ -16,6 +16,8 @@ import { lengthToWidth, tidyWidths, widthToLength } from "./col-width";
 import { fileRowHeight, heightToLength, lengthToHeight } from "./row-height";
 import { ordered, rowMerges, tidyMerges, type MergedRange } from "./merges";
 import { cssColor } from "./text-color";
+import { anchorOf, mapRule } from "./conditional";
+import { odfConditionalXml, readOdfConditional } from "./odf-conditional";
 import { NUMBER_STYLES, odfCode, odfNumberStyles } from "./odf-number";
 import { isDateCode, isPlainDateCode } from "./num-format";
 import { odfText } from "./odt";
@@ -163,7 +165,7 @@ function cellLook(st: XNode, base: CellStyle, numberFormat: (name: string) => st
   return out;
 }
 
-export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean } = {}): XlsxBook {
+export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boolean; freeze?: boolean; hidden?: boolean; styles?: boolean; merges?: boolean; formulas?: boolean; /** Conditional formatting, with styles. */ conditional?: boolean } = {}): XlsxBook {
   let entries: ZipEntry[];
   try {
     entries = listZip(data, { maxEntries: 50_000 }).entries;
@@ -205,6 +207,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
   // With o.styles: cell styles by name, from content.xml's automatic styles and styles.xml's named
   // ones, each over its parent's.
   const cellStyles = new Map<string, XNode>();
+  const byDisplayName = new Map<string, string>();
   const numberStyles = new Map<string, XNode>();
   const text: TextBase = { faces: new Map() };
   if (o.styles) {
@@ -227,7 +230,10 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       }
     for (const group of [named, find(root, "office:automatic-styles")])
       for (const st of group ? elements(group) : []) {
-        if (st.name === "style:style" && st.attrs["style:family"] === "table-cell") cellStyles.set(st.attrs["style:name"] ?? "", st);
+        if (st.name === "style:style" && st.attrs["style:family"] === "table-cell") {
+          cellStyles.set(st.attrs["style:name"] ?? "", st);
+          if (st.attrs["style:display-name"]) byDisplayName.set(st.attrs["style:display-name"], st.attrs["style:name"] ?? "");
+        }
         else if (NUMBER_STYLES.has(st.name)) numberStyles.set(st.attrs["style:name"] ?? "", st);
       }
   }
@@ -371,6 +377,20 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       const grid = rows.map((row) => row.map(() => ""));
       for (const f of formulas) if (grid[f.row]) grid[f.row]![f.col] = inline ? inline(f.formula, sheets.length, f.row, f.col) : f.formula;
       sheet.formulas = grid;
+    }
+    if (o.conditional) {
+      const rules = readOdfConditional(table, (name) => {
+        const own = byDisplayName.get(name) ?? name;
+        const look = lookOf(own);
+        // Black is a colour of its own here: it may go over a cell's.
+        const props = cellStyles.get(own) && elements(cellStyles.get(own)!).find((p) => p.name === "style:text-properties");
+        return props && cssColor(props.attrs["fo:color"] ?? "") === "000000" ? { ...look, color: "000000" } : look;
+      });
+      if (rules)
+        sheet.conditional = rules.map((rule) => {
+          const { row, col } = anchorOf(rule.ranges);
+          return inline ? mapRule(rule, (f) => inline(f, sheets.length, row, col)) : rule;
+        });
     }
     const freeze = frozen.get(sheet.name);
     if (freeze) sheet.freeze = freeze;
@@ -602,6 +622,19 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     return `<table:table-cell${named("", look)} office:value-type="string">${text}</table:table-cell>`;
   };
 
+  /** The named styles conditional formatting gives cells, which go in styles.xml with the number styles they use. */
+  const ruleLooks = new Map<string, { name: string; xml: string }>();
+  const ruleStyle = (look: CellStyle) => {
+    const key = styleKey(look);
+    let entry = ruleLooks.get(key);
+    if (!entry) {
+      const name = `Rule${ruleLooks.size + 1}`;
+      const number = look.numFmt ? odfNumberStyles(look.numFmt, `${name}N`) : null;
+      entry = { name, xml: (number ?? "") + lookXml({ name, look, data: number ? `${name}N` : "", header: false }) };
+      ruleLooks.set(key, entry);
+    }
+    return entry.name;
+  };
   const frozenTables: [string, Freeze][] = [];
   const tables = sheets
     .map((sheet, sheetIndex) => {
@@ -664,12 +697,12 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       const name = sheetName(sheet.name, used);
       const freeze = sheet.freeze && tidyFreeze(sheet.freeze);
       if (freeze) frozenTables.push([name, freeze]);
-      return `<table:table table:name="${esc(name)}">${cols}${rows || "<table:table-row><table:table-cell/></table:table-row>"}</table:table>`;
+      return `<table:table table:name="${esc(name)}">${cols}${rows || "<table:table-row><table:table-cell/></table:table-row>"}${sheet.conditional ? odfConditionalXml(sheet.conditional, name, ruleStyle, esc) : ""}</table:table>`;
     })
     .join("");
 
   const NS =
-    'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.3"';
+    'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" office:version="1.3"';
   const dataStyles =
     '<number:date-style style:name="N1"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/></number:date-style>' +
     '<number:date-style style:name="N2"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/><number:text> </number:text><number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/></number:date-style>' +
@@ -686,7 +719,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const content = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content ${NS}>${faceDecls}<office:automatic-styles>${dataStyles}${[...numberStyles.values()].map((v) => v?.xml ?? "").join("")}${automatic}</office:automatic-styles><office:body><office:spreadsheet>${tables}</office:spreadsheet></office:body></office:document-content>`;
   const styles = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-styles ${NS}><office:styles><style:default-style style:family="table-cell"><style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/></style:default-style><style:style style:name="Default" style:family="table-cell"/></office:styles></office:document-styles>`;
+<office:document-styles ${NS}><office:styles><style:default-style style:family="table-cell"><style:text-properties style:font-name="Liberation Sans" fo:font-size="10pt"/></style:default-style><style:style style:name="Default" style:family="table-cell"/>${[...ruleLooks.values()].map((r) => r.xml).join("")}</office:styles></office:document-styles>`;
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta ${NS}><office:meta><meta:generator>Tulyra</meta:generator></office:meta></office:document-meta>`;
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>

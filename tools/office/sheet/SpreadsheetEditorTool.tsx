@@ -1251,7 +1251,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true }).sheets;
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
-            sheets = readOds(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true }).sheets;
+            sheets = readOds(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true }).sheets;
           }
           next = bookFromSheets(sheets);
         } else if (bytes[0] === 0xd0 && bytes[1] === 0xcf) next = bookFromSheets(readXls(bytes, { formulas: true, styles: true }).sheets);
@@ -2713,7 +2713,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             {ui.limitXls}
           </p>
         )}
-        {saveFormat !== "xlsx" && book.sheets.some((s) => s.conditional) && (
+        {(saveFormat === "xls" || saveFormat === "csv") && book.sheets.some((s) => s.conditional) && (
           <p className="text-muted text-xs" data-testid="sheet-conditional-note">
             {ui.conditionalNote}
           </p>

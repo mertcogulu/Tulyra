@@ -22761,7 +22761,7 @@
         },
         {
           "q": "Koşullu biçimlendirme korunuyor mu?",
-          "a": "XLSX dosyalarındaki kurallar gösterilir, yazdırılır ve XLSX olarak kaydedilir: karşılaştırmalar, formüller, metin, tarihler, boş ve hatalı hücreler, en yüksek ve en düşük değerler, ortalamanın üstü ve altı, yinelenen ve benzersiz değerler, renk ölçekleri ve veri çubukları (tek renkle çizilir). Siz yazdıkça değerlere uyar, eklenen ve silinen satır ve sütunlarla birlikte taşınırlar. Simge kümeleri kaydedilir ama çizilmez. Kural eklemek, değiştirmek ya da kaldırmak için Kurallar'ı seçin; yeni kural en öne geçer. Başka dosyalara başvuran kurallar atılır ve hücre kopyalamak kurallarını kopyalamaz. ODS, XLS ve CSV dosyaları kurallar olmadan kaydedilir."
+          "a": "XLSX ve ODS dosyalarındaki kurallar gösterilir, yazdırılır ve ikisine de kaydedilir: karşılaştırmalar, formüller, metin, tarihler, boş ve hatalı hücreler, en yüksek ve en düşük değerler, ortalamanın üstü ve altı, yinelenen ve benzersiz değerler, renk ölçekleri ve veri çubukları (tek renkle çizilir). Siz yazdıkça değerlere uyar, eklenen ve silinen satır ve sütunlarla birlikte taşınırlar. Simge kümeleri kaydedilir ama çizilmez. Kural eklemek, değiştirmek ya da kaldırmak için Kurallar'ı seçin; yeni kural en öne geçer. Başka dosyalara başvuran kurallar atılır ve hücre kopyalamak kurallarını kopyalamaz. XLS ve CSV dosyaları kurallar olmadan kaydedilir. ODS dosyalarında LibreOffice'in yöntemiyle saklanırlar; Excel bunları göstermeyebilir."
         },
         {
           "q": "Kaydırırken başlık satırı görünür kalabilir mi?",
@@ -22970,7 +22970,7 @@
         "printTooLarge": "Bu, tek seferde yazdırmak için çok fazla: en çok {max} hücre seçip seçimi yazdırın.",
         "printHelp": "Kağıttan geniş bir tablo yarı boyuta kadar küçültülür; daha genişse sütunları birkaç sayfaya bölünür. Dondurulmuş satırlar her sayfanın üstünde yinelenir. PDF için yazıcı olarak “PDF olarak kaydet”i seçin.",
         "limitXls": ".xls biçimi sayfa başına en fazla 65.536 satır, 256 sütun ve hücre başına 32.767 karakter tutar: fazlası dışarıda kalır. Her şeyi korumak için .xlsx seçin.",
-        "conditionalNote": "Koşullu biçimlendirme yalnızca .xlsx dosyalarında korunur: bu biçim onsuz kaydedilir.",
+        "conditionalNote": "Koşullu biçimlendirme yalnızca .xlsx ve .ods dosyalarında korunur: bu biçim onsuz kaydedilir.",
         "note": "Açılan dosyalardaki grafikler korunmaz: düzenleyici değerleri, formülleri, sütun genişliklerini, satır yüksekliklerini, gizli satır ve sütunları, dondurulmuş bölmeleri, bağlantıları, notları, birleştirilmiş hücreleri ve yazı tipleri ile boyutları dahil değiştirebildiği biçimlendirmeyi korur.",
         "functionsTitle": "Kullanabileceğiniz işlevler ({count})",
         "functionsHelp": "Formüller = ile başlar, örneğin =SUM({example}). Bağımsız değişkenler arasında virgül veya noktalı virgül kullanın.",
@@ -23477,7 +23477,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar, koşullu biçimlendirme ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Eski .xls dosyalarını açabilir mi?",
@@ -23492,7 +23492,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap",
         "download": "ODS indir",
-        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller, makrolar ve koşullu biçimlendirme aktarılmaz.",
+        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller ve makrolar aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
@@ -23536,7 +23536,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar, koşullu biçimlendirme ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Boyut sınırı var mı?",
@@ -23551,7 +23551,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap",
         "download": "XLSX indir",
-        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller, makrolar ve koşullu biçimlendirme aktarılmaz.",
+        "note": "Her sayfayı değerleri, formülleri ve biçimlendirmesiyle dönüştürür. Grafikler, görseller ve makrolar aktarılmaz.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
