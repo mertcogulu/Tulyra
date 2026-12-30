@@ -14,8 +14,9 @@ import type { FileInputSpec } from "@/lib/registry/types";
 import { recordRecent } from "@/lib/storage/local-prefs";
 import { sanitizeFileName } from "@/lib/validation/files";
 import { CopyButton } from "@/tools/math/fields";
+import { uuidFrom } from "@/tools/office/epub-package";
 import type { ToolUiProps } from "@/tools/types";
-import { classify, type QrContent } from "./qr-content";
+import { classify, eventFile, type QrContent } from "./qr-content";
 import { decodeQr, type QrFound } from "./qr-decode";
 import { readPicture, saveText as save, usePastedImage } from "./scan-image";
 
@@ -111,7 +112,6 @@ function Details({ c, ui, text, stem }: { c: QrContent; ui: Ui; text: string; st
         </div>
       );
     case "event": {
-      const ics = /^BEGIN:VCALENDAR/i.test(text.trim()) ? text.trim() : `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Tulyra//QR code reader//EN\r\n${text.trim()}\r\nEND:VCALENDAR`;
       return (
         <div className="space-y-2">
           <dl className="space-y-1.5">
@@ -120,7 +120,7 @@ function Details({ c, ui, text, stem }: { c: QrContent; ui: Ui; text: string; st
             <Field label={ui.eventEnd!} value={c.end} />
             <Field label={ui.eventPlace!} value={c.location} />
           </dl>
-          <button type="button" className={linkClass} onClick={() => save(ics.replace(/\r?\n/g, "\r\n") + "\r\n", sanitizeFileName(`${c.summary || stem}.ics`, ".ics", "event"), "text/calendar")} data-testid="qr-save-ics">
+          <button type="button" className={linkClass} onClick={() => save(eventFile(text, uuidFrom(text), new Date()), sanitizeFileName(`${c.summary || stem}.ics`, ".ics", "event"), "text/calendar")} data-testid="qr-save-ics">
             <Download size={16} aria-hidden="true" /> {ui.saveEvent}
           </button>
         </div>

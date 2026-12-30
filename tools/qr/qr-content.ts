@@ -159,3 +159,40 @@ export function classify(text: string): QrContent {
   }
   return { kind: "text" };
 }
+
+/**
+ * The calendar file of an event code. Codes hold as little as they can, but in a file every event needs a UID and a DTSTAMP
+ * (RFC 5545, 3.6.1), so events without them get these.
+ */
+export function eventFile(text: string, uid: string, stamp: Date): string {
+  const t = text.trim();
+  const lines = (/^BEGIN:VCALENDAR/i.test(t) ? t : `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Tulyra//QR code reader//EN\n${t}\nEND:VCALENDAR`).split(/\r\n|\r|\n/);
+  const out: string[] = [];
+  let start = -1;
+  let inner = 0;
+  let has = new Set<string>();
+  let events = 0;
+  for (const line of lines) {
+    const name = /^[A-Za-z-]+/.exec(line)?.[0].toUpperCase();
+    if (start < 0 && /^BEGIN:VEVENT\s*$/i.test(line)) {
+      out.push(line);
+      start = out.length;
+      has = new Set();
+      continue;
+    }
+    if (start >= 0) {
+      if (!inner && /^END:VEVENT\s*$/i.test(line)) {
+        events++;
+        const add: string[] = [];
+        if (!has.has("UID")) add.push(`UID:${uid}${events > 1 ? `-${events}` : ""}`);
+        if (!has.has("DTSTAMP")) add.push(`DTSTAMP:${stamp.toISOString().replace(/[-:]|\.\d+/g, "")}`);
+        out.splice(start, 0, ...add);
+        start = -1;
+      } else if (name === "BEGIN") inner++;
+      else if (name === "END") inner = Math.max(0, inner - 1);
+      else if (!inner && name) has.add(name);
+    }
+    out.push(line);
+  }
+  return out.join("\r\n") + "\r\n";
+}

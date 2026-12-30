@@ -73,6 +73,7 @@ test.describe("QR code reader", () => {
     expect(saved.name).toBe("Launch party.ics");
     const ics = await readFile(saved.path, "utf8");
     expect(ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")).toBe(true);
+    expect(ics).toMatch(/\r\nBEGIN:VEVENT\r\nUID:[0-9a-f-]{36}\r\nDTSTAMP:\d{8}T\d{6}Z\r\n/);
     expect(ics).toContain("\r\nSUMMARY:Launch party\r\nDTSTART:20270115T190000\r\n");
     expect(ics.endsWith("END:VEVENT\r\nEND:VCALENDAR\r\n")).toBe(true);
 

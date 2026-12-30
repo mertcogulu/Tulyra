@@ -24930,6 +24930,10 @@
           "a": "VP8 video, Vorbis and DTS sound and subtitle tracks have no place in MP4 without conversion: such tracks are left out and the result lists them. A file whose video is VP8, common in WebM recordings, is refused here: WebM to MP4 encodes it again."
         },
         {
+          "q": "Why doesn't the MP4 play on my Mac or iPhone?",
+          "a": "The picture keeps its format, and Apple's players don't play VP9, common in WebM files, inside an MP4. Use WebM to MP4 instead: it encodes the picture again as H.264 where your browser can."
+        },
+        {
           "q": "Does it work with screen recordings from Chrome?",
           "a": "Yes. Chrome records H.264 into MKV and WebM in a form MP4 doesn't accept as it is (start codes, with the settings inside the stream); the tool rewrites only that framing, not the picture."
         },

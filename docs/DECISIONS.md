@@ -4431,3 +4431,12 @@ decomposed one (NFKD). Passwords with "ı", "€" or "你", which don't decompos
 - **With restrictions:** this would lift them on every device, so it isn't done, and the warning is shown only then.
 - **Unlock PDF:** also tries the decomposed form and the text as typed, for files of other programs.
 - **Checked with PDFKit on macOS:** the framework itself, not the Preview, Safari or iPhone apps.
+
+## D-257 — The files of the browser tests opened with other programs (2026-12-30)
+The browser tests leave the files they download behind: about 400, made by the real tools. They were opened with PDFKit, AVFoundation, sips,
+7-Zip, xmllint and ModelIO. PDFs, pictures (AVIF and WebP too), sound, H.264 video, archives, Office packages and 3D models were fine.
+
+- **QR code reader:** the event file it saves had no UID and DTSTAMP when the code had none, though RFC 5545 requires both. They are added;
+  the UID comes from the code's text, so saving the same code twice gives the same event.
+- **MKV to MP4:** a VP9 picture is copied as it is, and AVFoundation refuses it in an MP4. The page now says so and names WebM to MP4.
+- **Not opened:** WebM, MKV and AVI, which macOS can't read; browsers play them in the tests.

@@ -24930,6 +24930,10 @@
           "a": "VP8 görüntü, Vorbis ve DTS ses ile altyazı izlerinin dönüştürülmeden MP4'te yeri yoktur: bu izler dışarıda bırakılır ve sonuçta listelenir. Görüntüsü VP8 olan dosyalar (WebM kayıtlarında yaygındır) burada kabul edilmez: WebM'den MP4'e aracı onları yeniden kodlar."
         },
         {
+          "q": "MP4 dosyası Mac'imde veya iPhone'umda neden oynamıyor?",
+          "a": "Görüntü kendi biçimini korur ve Apple'ın oynatıcıları, WebM dosyalarında yaygın olan VP9'u MP4 içinde oynatmaz. Bunun yerine WebM'den MP4'e aracını kullanın: tarayıcınız yapabiliyorsa görüntüyü H.264 olarak yeniden kodlar."
+        },
+        {
           "q": "Chrome ekran kayıtlarıyla çalışır mı?",
           "a": "Evet. Chrome, H.264'ü MKV ve WebM'e MP4'ün olduğu gibi kabul etmediği bir biçimde kaydeder (başlangıç kodları, ayarlar akışın içinde); araç yalnızca bu çerçevelemeyi yeniden yazar, görüntüye dokunmaz."
         },
