@@ -14,7 +14,7 @@ import { zipSync } from "fflate";
 import { imageSize } from "@/tools/audio/tags";
 import type { Block, Paragraph, Run } from "./docx";
 import { DEFAULT_PAGE, textWidth, type PageSetup } from "./page-setup";
-import type { DocNote } from "./notes";
+import { initialsOf, type DocNote } from "./notes";
 import { edgeOf, segments, tabsOf, tidyRunning, type RunningLine, type RunningText } from "./running-text";
 import { WORD_HIGHLIGHT } from "./text-color";
 
@@ -119,7 +119,9 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
   // Notes: a part of footnotes and one of endnotes, their ids from 1 after the two separators.
   const notes: Record<"footnote" | "endnote", DocNote[]> = { footnote: [], endnote: [] };
   const NOTE_STYLE = { footnote: "Footnote", endnote: "Endnote" };
+  const comments: DocNote[] = [];
   const runXml = (r: Run) => {
+    if (r.note?.comment) return `<w:r><w:commentReference w:id="${comments.push(r.note) - 1}"/></w:r>`;
     if (r.note) {
       const kind = r.note.end ? "endnote" : "footnote";
       notes[kind].push(r.note);
@@ -258,6 +260,15 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
 <w:${kind}s ${NS}>${separator(-1, "separator", "separator")}${separator(0, "continuationSeparator", "continuationSeparator")}${items.join("")}</w:${kind}s>`;
   };
   for (const kind of noteKinds) rels.push(`<Relationship Id="rId${relId++}" Type="${REL}/${kind}s" Target="${kind}s.xml"/>`);
+  if (comments.length) rels.push(`<Relationship Id="rId${relId++}" Type="${REL}/comments" Target="comments.xml"/>`);
+  const commentsXml = () => {
+    const items = comments.map((n, i) => {
+      const { author = "", date } = n.comment!;
+      const paras = n.text.split("\n").map((t, k) => `<w:p>${k ? "" : "<w:r><w:annotationRef/></w:r>"}${t ? `<w:r>${textRuns(t)}</w:r>` : ""}</w:p>`);
+      return `<w:comment w:id="${i}" w:author="${esc(clean(author))}"${date ? ` w:date="${esc(date)}Z"` : ""} w:initials="${esc(clean(initialsOf(author)))}">${paras.join("")}</w:comment>`;
+    });
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:comments ${NS}>${items.join("")}</w:comments>`;
+  };
   const noteStyles = noteKinds
     .map(
       (kind) =>
@@ -290,7 +301,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
   const enc = new TextEncoder();
   const text: Record<string, string> = {
     "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${chartTypes("word", chartCount)}${[...usedKinds].map((k) => `<Default Extension="${k === "jpeg" ? "jpg" : k}" ContentType="${IMAGE_TYPES[k]}"/>`).join("")}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${runningParts.map((p) => `<Override PartName="/word/${p.name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.kind}+xml"/>`).join("")}${noteKinds.map((k) => `<Override PartName="/word/${k}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${k}s+xml"/>`).join("")}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${chartTypes("word", chartCount)}${[...usedKinds].map((k) => `<Default Extension="${k === "jpeg" ? "jpg" : k}" ContentType="${IMAGE_TYPES[k]}"/>`).join("")}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${runningParts.map((p) => `<Override PartName="/word/${p.name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.kind}+xml"/>`).join("")}${noteKinds.map((k) => `<Override PartName="/word/${k}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${k}s+xml"/>`).join("")}${comments.length ? '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>' : ""}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
     "word/document.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -300,6 +311,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
     "word/styles.xml": styles,
     ...Object.fromEntries(runningParts.map((p) => [`word/${p.name}`, p.xml])),
     ...Object.fromEntries(noteKinds.map((k) => [`word/${k}s.xml`, noteXml(k)])),
+    ...(comments.length ? { "word/comments.xml": commentsXml() } : {}),
     "word/numbering.xml": numbering,
     "docProps/core.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${o.title ? `<dc:title>${esc(clean(o.title))}</dc:title>` : ""}</cp:coreProperties>`,

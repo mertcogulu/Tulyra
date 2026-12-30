@@ -22542,7 +22542,7 @@
         },
         {
           "q": "Dipnot ekleyebilir miyim?",
-          "a": "Evet. İmleci numaranın geleceği yere koyup Dipnot ekle'yi kullanın veya Ctrl+Alt+F'ye (Mac'te Cmd+Option+F) basın; notu yazın ve dipnot ya da sonnot seçin. Notlar kendiliğinden numaralanır ve sayfanın altında listelenir; değiştirmek veya kaldırmak için numaraya ya da listedeki nota tıklayın. Açtığınız DOCX, ODT, DOC ve RTF dosyalarının notları metin olarak korunur; DOCX ve ODT dosyalarına gerçek dipnot ve sonnot olarak kaydedilir. Yazdırırken veya web sayfası ya da düz metin kaydederken bütün notlar belgenin sonuna gelir."
+          "a": "Evet. İmleci numaranın geleceği yere koyup Dipnot ekle'yi kullanın veya Ctrl+Alt+F'ye (Mac'te Cmd+Option+F) basın; notu yazın ve dipnot ya da sonnot seçin. Notlar kendiliğinden numaralanır ve sayfanın altında listelenir; değiştirmek veya kaldırmak için numaraya ya da listedeki nota tıklayın. Açtığınız DOCX, ODT, DOC ve RTF dosyalarının notları metin olarak korunur; DOCX ve ODT dosyalarına gerçek dipnot ve sonnot olarak kaydedilir. Yazdırırken veya web sayfası ya da düz metin kaydederken bütün notlar belgenin sonuna gelir. Yorum eklemek için aynı yerden Yorum'u seçin: açtığınız dosyaların yorumları yazarlarıyla listelenir ve DOCX ile ODT dosyalarına kaydedilir; yazdırılan sayfalara, web sayfalarına ve düz metne girmez."
         },
         {
           "q": "Belgeyi PDF olarak kaydedebilir miyim?",
@@ -22550,7 +22550,7 @@
         },
         {
           "q": "Açtığım dosyalardan neler korunur?",
-          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları, dipnot ve sonnotların metni ve boyutlarıyla birlikte PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar ve gizli metin gösterilmez ve kaydedilmez, izlenen değişiklikler kabul edilmiş sayılır; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Metin kutularındaki ve şekillerdeki yazılar, bağlı oldukları paragraftan sonra normal paragraf olur. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır. Yaygın grafikler değerleriyle korunur ve boyutlandırılabilir; özel olanlar (radar, borsa, yüzey ve benzerleri) dışarıda kalır. Tablolar birleşik hücrelerini korur, satır ve sütun eklenip silinirken de. DOCX ve ODT dosyalarındaki formüller metin olarak gelir; üsler ve alt simgeler korunur."
+          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları, dipnot ve sonnotların metni ve boyutlarıyla birlikte PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme ile gizli metin gösterilmez ve kaydedilmez, izlenen değişiklikler kabul edilmiş sayılır; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Metin kutularındaki ve şekillerdeki yazılar, bağlı oldukları paragraftan sonra normal paragraf olur. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır. Yaygın grafikler değerleriyle korunur ve boyutlandırılabilir; özel olanlar (radar, borsa, yüzey ve benzerleri) dışarıda kalır. Tablolar birleşik hücrelerini korur, satır ve sütun eklenip silinirken de. DOCX ve ODT dosyalarındaki formüller metin olarak gelir; üsler ve alt simgeler korunur."
         },
         {
           "q": "Hangi biçimlerde kaydedebilirim?",
@@ -22626,6 +22626,7 @@
         "note_place": "Notun yeri",
         "note_foot": "Dipnot (sayfanın altında)",
         "note_end": "Sonnot (belgenin sonunda)",
+        "note_comment": "Yorum (belgeyi düzenleyenler için)",
         "note_insert": "Notu ekle",
         "note_save": "Notu kaydet",
         "note_remove": "Notu kaldır",
@@ -22690,7 +22691,7 @@
         "download": "İndir",
         "print": "Yazdır veya PDF kaydet",
         "printNote": "Belgeyi tek başına, yukarıdaki kağıda ve kenar boşluklarıyla yazdırır. PDF için yazıcı olarak “PDF olarak kaydet”i seçin.",
-        "note": "Sayfa, dosyanın içereceğini gösterir: metnin yazı tipleri, boyutları ve notları; yorumlar olmadan; üst ve alt bilgi yukarıda ayarlanır.",
+        "note": "Sayfa, dosyanın içereceğini gösterir: metnin yazı tipleri, boyutları, notları ve yorumları (yorumlar yazdırılmaz); üst ve alt bilgi yukarıda ayarlanır.",
         "defaultName": "belge",
         "running": "Üst bilgi, alt bilgi ve sayfa numaraları",
         "header_left": "Üst bilgi, sol",
@@ -23635,7 +23636,7 @@
         },
         {
           "q": "Neler korunmuyor?",
-          "a": "Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar ve izlenen değişiklikler. Birebir kopya için LibreOffice'te DOCX olarak kaydedin. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur. DOCX ve ODT dosyalarındaki formüller metin olarak gelir; üsler ve alt simgeler korunur."
+          "a": "Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme ile izlenen değişiklikler. Birebir kopya için LibreOffice'te DOCX olarak kaydedin. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur. DOCX ve ODT dosyalarındaki formüller metin olarak gelir; üsler ve alt simgeler korunur."
         },
         {
           "q": ".ott şablonları veya .fodt dosyalarıyla çalışır mı?",
@@ -23653,7 +23654,7 @@
         "points": "{n} pt",
         "download": "DOCX indir",
         "skipped": "{n} görsel PNG, JPEG veya GIF dışında bir biçimde olduğu için dışarıda bırakıldı.",
-        "note": "Başlıklar, paragraflar, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, iç içe listeler, tablolar, PNG, JPEG, GIF görseller, kâğıt boyutu, kenar boşlukları, üst ve alt bilgi metni, dipnotlar ve sonnotlar aktarılır. Yorumlar aktarılmaz.",
+        "note": "Başlıklar, paragraflar, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, iç içe listeler, tablolar, PNG, JPEG, GIF görseller, kâğıt boyutu, kenar boşlukları, üst ve alt bilgi metni, dipnotlar ve sonnotlar aktarılır. Yorumlar yazarlarıyla aktarılır.",
         "err_wrong_format": "{name} bir ODT dosyası değil.",
         "err_legacy": "{name} eski ikili Word 97–2003 (.doc) dosyası. Önce DOC'tan DOCX'e aracıyla dönüştürün.",
         "err_encrypted": "{name} parolayla korunuyor. Önce parolayı kaldırın.",
@@ -23688,7 +23689,7 @@
         },
         {
           "q": "Neler korunmuyor?",
-          "a": "Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar ve izlenen değişiklikler (eklemeler kabul edilmiş sayılır). EMF veya TIFF gibi başka biçimlerdeki görseller dışarıda bırakılır ve sayılır. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur. DOCX ve ODT dosyalarındaki formüller metin olarak gelir; üsler ve alt simgeler korunur."
+          "a": "Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme ile izlenen değişiklikler (eklemeler kabul edilmiş sayılır). EMF veya TIFF gibi başka biçimlerdeki görseller dışarıda bırakılır ve sayılır. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur. DOCX ve ODT dosyalarındaki formüller metin olarak gelir; üsler ve alt simgeler korunur."
         },
         {
           "q": "Sonucu hangi programlar açar?",
@@ -23706,7 +23707,7 @@
         "points": "{n} pt",
         "download": "ODT indir",
         "skipped": "{n} görsel PNG, JPEG veya GIF dışında bir biçimde olduğu için dışarıda bırakıldı.",
-        "note": "Başlıklar, paragraflar, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, iç içe listeler, tablolar, PNG, JPEG, GIF görseller, kâğıt boyutu, kenar boşlukları, üst ve alt bilgi metni, dipnotlar ve sonnotlar aktarılır. Yorumlar aktarılmaz.",
+        "note": "Başlıklar, paragraflar, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, iç içe listeler, tablolar, PNG, JPEG, GIF görseller, kâğıt boyutu, kenar boşlukları, üst ve alt bilgi metni, dipnotlar ve sonnotlar aktarılır. Yorumlar yazarlarıyla aktarılır.",
         "err_wrong_format": "{name} bir Word (DOCX) dosyası değil.",
         "err_legacy": "{name} eski ikili Word 97–2003 (.doc) dosyası. Önce DOC'tan DOCX'e aracıyla dönüştürün.",
         "err_encrypted": "{name} parolayla korunuyor. Önce parolayı kaldırın.",
@@ -23741,7 +23742,7 @@
         },
         {
           "q": "Neler korunmuyor?",
-          "a": "Renkler, üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar ve çizim nesneleri. Bölümlerin, ilk sayfanın ya da sol ve sağ sayfaların kendi üst bilgisi varsa tüm belgede tek bir tanesi kullanılır. Windows meta dosyası veya bit eşlem olarak saklanan resimler dışarıda bırakılır."
+          "a": "Renkler, üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme ile çizim nesneleri. Bölümlerin, ilk sayfanın ya da sol ve sağ sayfaların kendi üst bilgisi varsa tüm belgede tek bir tanesi kullanılır. Windows meta dosyası veya bit eşlem olarak saklanan resimler dışarıda bırakılır."
         },
         {
           "q": "Hangi programlar RTF yazar?",
@@ -23759,7 +23760,7 @@
         "points": "{n} pt",
         "download": "DOCX indir",
         "skipped": "{n} resim PNG veya JPEG dışında bir biçimde olduğu için dışarıda bırakıldı.",
-        "note": "Paragraflar, başlık stilleri, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, yazı tipleri, yazı boyutları, bağlantılar, listeler, tablolar, PNG ve JPEG resimler, kâğıt boyutu, kenar boşlukları, üst ve alt bilgi metni, dipnotlar ve sonnotlar aktarılır. Renkler ve yorumlar aktarılmaz.",
+        "note": "Paragraflar, başlık stilleri, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, yazı tipleri, yazı boyutları, bağlantılar, listeler, tablolar, PNG ve JPEG resimler, kâğıt boyutu, kenar boşlukları, üst ve alt bilgi metni, dipnotlar ve sonnotlar aktarılır. Yorumlar yazarlarıyla gelir. Renkler aktarılmaz.",
         "err_wrong_format": "{name} bir RTF dosyası değil.",
         "err_legacy": "{name} eski ikili Word 97–2003 (.doc) dosyası. Önce DOC'tan DOCX'e aracıyla dönüştürün.",
         "err_encrypted": "{name} parolayla korunuyor. Önce parolayı kaldırın.",
@@ -27464,7 +27465,7 @@
         },
         {
           "q": "Neler korunmuyor?",
-          "a": "Yazı tipleri, renkler, üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme ve yorumlar. Metin kutularındaki yazılar, bağlı oldukları paragraftan sonra biçimsiz paragraflar olarak korunur. Bölümlerin, ilk sayfanın ya da sol ve sağ sayfaların kendi üst bilgisi varsa tüm belgede tek bir tanesi kullanılır. Gizli metin alınmaz; izlenen değişiklikler kabul edilmiş sayılır. Windows meta dosyası ya da bit eşlem olarak saklanan resimler alınmaz ve sayılır."
+          "a": "Yazı tipleri, renkler, üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme. Yorumlar yazarlarıyla gelir. Metin kutularındaki yazılar, bağlı oldukları paragraftan sonra biçimsiz paragraflar olarak korunur. Bölümlerin, ilk sayfanın ya da sol ve sağ sayfaların kendi üst bilgisi varsa tüm belgede tek bir tanesi kullanılır. Gizli metin alınmaz; izlenen değişiklikler kabul edilmiş sayılır. Windows meta dosyası ya da bit eşlem olarak saklanan resimler alınmaz ve sayılır."
         },
         {
           "q": "Parolalı dosyalar ne olacak?",
@@ -27482,7 +27483,7 @@
         "points": "{n} pt",
         "download": "DOCX indir",
         "skipped": "{n} resim PNG veya JPEG dışında bir biçimde olduğu için dışarıda bırakıldı.",
-        "note": "Paragraflar, başlıklar, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, bağlantılar, listeler, tablolar, PNG ve JPEG resimler, kâğıt boyutu, kenar boşlukları, üst ve alt bilgi metni, dipnotlar, sonnotlar ve metin kutularındaki yazılar aktarılır. Yazı tipleri, renkler ve yorumlar aktarılmaz.",
+        "note": "Paragraflar, başlıklar, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, bağlantılar, listeler, tablolar, PNG ve JPEG resimler, kâğıt boyutu, kenar boşlukları, üst ve alt bilgi metni, dipnotlar, sonnotlar ve metin kutularındaki yazılar aktarılır. Yorumlar yazarlarıyla gelir. Yazı tipleri ve renkler aktarılmaz.",
         "err_wrong_format": "{name} bir Word 97–2003 (.doc) dosyası değil.",
         "err_old": "{name}, Word 6 ya da Word 95 ile kaydedilmiş; bu araç o eski biçimi okumuyor. Dosyayı Word'de veya LibreOffice'te açıp .docx olarak kaydedin.",
         "err_encrypted": "{name} parolayla korunuyor. Önce parolayı kaldırın.",

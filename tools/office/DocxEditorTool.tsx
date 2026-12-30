@@ -57,7 +57,7 @@ import { findInBlocks, locate } from "./doc-find";
 import { docxToText } from "./docx";
 import { writeDocx } from "./docx-writer";
 import { writeOdt } from "./odt";
-import { MAX_DOC_NOTE, noteMarkHtml, noteNumber, noteRun, numberNotes, type DocNote } from "./notes";
+import { commentRun, MAX_DOC_NOTE, noteMarkHtml, noteNumber, noteRun, numberNotes, type DocNote } from "./notes";
 import { MAX_PART, PARTS, runningCss, type RunningText } from "./running-text";
 import { DOCUMENT_FONT, tidyFont } from "./text-font";
 import { FONT_SIZE_STEPS } from "./text-size";
@@ -201,7 +201,14 @@ function textBlocks(root: HTMLElement): Text[][] {
 }
 
 const noteMarks = (page: HTMLElement) => [...page.querySelectorAll<HTMLElement>("img[data-note]")];
-const readNote = (mark: HTMLElement): DocNote => ({ text: mark.dataset.note ?? "", ...(mark.dataset.noteEnd === undefined ? {} : { end: true }) });
+const readNote = (mark: HTMLElement): DocNote => ({
+  text: mark.dataset.note ?? "",
+  ...(mark.dataset.comment !== undefined
+    ? { comment: { ...(mark.dataset.comment ? { author: mark.dataset.comment } : {}), ...(mark.dataset.commentDate ? { date: mark.dataset.commentDate } : {}) } }
+    : mark.dataset.noteEnd === undefined
+      ? {}
+      : { end: true }),
+});
 /** The page's notes in order; their marks get the numbers they have now. */
 const readNotes = (page: HTMLElement) => {
   const marks = noteMarks(page);
@@ -473,7 +480,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     const page = editorRef.current!;
     const at = mark ? noteMarks(page).indexOf(mark) : -1;
     setNoteLabel(at < 0 ? null : numberNotes(readNotes(page))[at]!.label);
-    setNoteDraft(mark ? readNote(mark) : { text: "", ...(noteDraft.end ? { end: true } : {}) });
+    setNoteDraft(mark ? readNote(mark) : { text: "", ...(noteDraft.end ? { end: true } : noteDraft.comment ? { comment: {} } : {}) });
     setPanel("note");
     // Already open for another note: the field is there to take the focus.
     noteRef.current?.focus();
@@ -487,7 +494,8 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     sel.addRange(range);
   };
   const applyNote = () => {
-    const note = noteRun(noteDraft.text, noteDraft.end)?.note;
+    const by = noteDraft.comment;
+    const note = (by ? commentRun(noteDraft.text, by.author, by.date) : noteRun(noteDraft.text, noteDraft.end))?.note;
     if (!note) return;
     const mark = noteMark.current;
     if (mark && editorRef.current!.contains(mark)) selectNode(mark);
@@ -1200,12 +1208,13 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
                 <select
                   className="input min-h-9 w-auto text-sm"
                   aria-label={ui.note_place}
-                  value={noteDraft.end ? "end" : "foot"}
-                  onChange={(e) => setNoteDraft({ text: noteDraft.text, ...(e.target.value === "end" ? { end: true } : {}) })}
+                  value={noteDraft.comment ? "comment" : noteDraft.end ? "end" : "foot"}
+                  onChange={(e) => setNoteDraft({ text: noteDraft.text, ...(e.target.value === "end" ? { end: true } : e.target.value === "comment" ? { comment: {} } : {}) })}
                   data-testid="doc-note-kind"
                 >
                   <option value="foot">{ui.note_foot}</option>
                   <option value="end">{ui.note_end}</option>
+                  <option value="comment">{ui.note_comment}</option>
                 </select>
                 <button type="submit" className="btn btn-primary min-h-9 px-3" disabled={!noteDraft.text.trim()} data-testid="doc-note-apply">
                   {noteLabel ? ui.note_save : ui.note_insert}
@@ -1320,7 +1329,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
               <h3 className="mb-1 font-semibold">{ui.note_list}</h3>
               <ul className="space-y-1">
                 {numberNotes(notes).map((n, i) => (
-                  <li key={`${n.end ? "e" : "f"}${n.label}`}>
+                  <li key={`${n.comment ? "c" : n.end ? "e" : "f"}${n.label}`}>
                     <button
                       type="button"
                       className="hover:bg-surface-2 flex min-h-8 w-full gap-2 rounded px-1 py-1 text-start"
@@ -1328,7 +1337,10 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
                       title={format(ui.note_edit!, { number: n.label })}
                     >
                       <span className="text-muted min-w-5 tabular-nums">{n.label}</span>
-                      <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">{n.text}</span>
+                      <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">
+                        {n.comment?.author && <b>{n.comment.author}: </b>}
+                        {n.text}
+                      </span>
                     </button>
                   </li>
                 ))}

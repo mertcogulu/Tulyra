@@ -15,7 +15,7 @@ import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
 import { imageInfo } from "./docx-writer";
 import { mimeOf, sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
-import { blocksNoteText, noteRun, roman } from "./notes";
+import { blocksNoteText, commentRun, noteRun, roman } from "./notes";
 import { lengthPoints, textWidth, tidyPage, type PageSetup } from "./page-setup";
 import { edgeOf, joinLines, lineOf, rowLine, segments, tabsOf, tidyRunning, type RunningLine, type RunningText, type TabStop } from "./running-text";
 import { cssColor } from "./text-color";
@@ -290,7 +290,17 @@ export function readOdt(data: Uint8Array): DocxDocument {
             if (box) after.push(...convert(box));
             return;
           }
-          case "office:annotation":
+          case "office:annotation": {
+            const saved = [pending, started, cellDepth] as const;
+            cellDepth++;
+            const text = blocksNoteText(convert({ ...x, children: elements(x).filter((c) => c.name.startsWith("text:")) }));
+            [pending, started, cellDepth] = saved;
+            const about = (name: string) => elements(x).find((c) => c.name === name);
+            const [by, on] = [about("dc:creator"), about("dc:date")];
+            const comment = commentRun(text, by && textOf(by), on && textOf(on).trim());
+            if (comment) p.runs.push(comment);
+            return;
+          }
           case "office:annotation-end":
           case "text:tracked-changes":
           case "text:soft-page-break":
@@ -650,6 +660,11 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
     let out = "";
     let i = 0;
     const one = (r: Run) => {
+      if (r.note?.comment) {
+        const { author, date } = r.note.comment;
+        const paras = clean(r.note.text).split("\n").map((t) => `<text:p>${odfText(t)}</text:p>`);
+        return `<office:annotation>${author ? `<dc:creator>${esc(clean(author))}</dc:creator>` : ""}${date ? `<dc:date>${esc(date)}</dc:date>` : ""}${paras.join("")}</office:annotation>`;
+      }
       if (r.note) {
         const kind = r.note.end ? "endnote" : "footnote";
         const n = r.note.end ? ++endN : ++footN;

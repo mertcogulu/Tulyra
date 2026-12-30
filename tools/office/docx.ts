@@ -4,7 +4,7 @@
  * word/document.xml with its styles, numbering and relationships. Converts to
  * plain text or clean semantic HTML, and lists the embedded media. Own code.
  * Headers and footers are read as text (running-text.ts), and so are footnotes
- * and endnotes (notes.ts); comments and text boxes are left out. Deleted tracked changes are dropped and
+ * and endnotes and comments (notes.ts); the text of text boxes follows its paragraph. Deleted tracked changes are dropped and
  * insertions kept, as Word shows them with "No markup".
  */
 import { wordEquation } from "./equations";
@@ -15,7 +15,7 @@ import { chartShelf } from "./sheet-pictures";
 import { ownSizes, pictureSize, sizeOfAttrs, type PictureSize } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
-import { noteRun, numberNotes, notesOf, type DocNote } from "./notes";
+import { commentRun, noteRun, numberNotes, notesOf, type DocNote } from "./notes";
 import { tidyPage, twips, type PageSetup } from "./page-setup";
 import { joinLines, lineOf, pageField, rowLine, tidyRunning, type Part, type RunningLine, type RunningText, type TabStop } from "./running-text";
 import { hexColor, WORD_HIGHLIGHT } from "./text-color";
@@ -325,6 +325,7 @@ export function readDocx(data: Uint8Array): DocxDocument {
   // Footnotes and endnotes by their ids (separators, which have a type of their own, left out).
   const footnotes = new Map<string, string>();
   const endnotes = new Map<string, string>();
+  const comments = new Map<string, Run>();
   const ownSize = ownSizes(read);
   const chartAt = chartShelf(
     read,
@@ -363,6 +364,11 @@ export function readDocx(data: Uint8Array): DocxDocument {
               out.push(note);
               // A mark of the writer's own follows in the same run: notes are numbered here instead.
               if (["1", "true", "on"].includes(r.attrs["w:customMarkFollows"] ?? "")) break;
+              continue;
+            }
+            if (r.name === "w:commentReference") {
+              const comment = comments.get(r.attrs["w:id"] ?? "");
+              if (comment) out.push({ ...comment });
               continue;
             }
             let text = "";
@@ -436,6 +442,18 @@ export function readDocx(data: Uint8Array): DocxDocument {
     }
     // Set once all are read, so a note that refers to a note can't hold one.
     for (const [id, text] of read) notes.set(id, text);
+  }
+
+  {
+    const rel = [...rels.values()].find((r) => !r.external && r.type?.endsWith("/comments"));
+    const doc = xml(rel ? resolve(main, rel.target) : resolve(main, "comments.xml"));
+    const read = new Map<string, Run>();
+    for (const c of doc ? elements(find(doc, "w:comments") ?? doc) : []) {
+      if (c.name !== "w:comment") continue;
+      const run = commentRun(findAll(c, "w:p").map((p) => runsOf(p, []).map((r) => (r.text === PAGE_MARK ? "\n" : r.text)).join("")).join("\n"), c.attrs["w:author"], c.attrs["w:date"]);
+      if (run) read.set(c.attrs["w:id"] ?? "", run);
+    }
+    for (const [id, run] of read) comments.set(id, run);
   }
 
   const paragraph = (p: XNode): Paragraph => {
@@ -699,9 +717,9 @@ export interface TextOptions {
 
 export function docxToText(doc: DocxDocument, o: TextOptions = { listMarkers: true }): string {
   const lines: string[] = [];
-  const notes = o.notes ? numberNotes(notesOf(doc.blocks)) : [];
+  const notes = o.notes ? numberNotes(notesOf(doc.blocks).filter((n) => !n.comment)) : [];
   let note = 0;
-  const runText = (runs: Run[]) => runs.map((r) => (r.note && notes.length ? `[${notes[note++]!.label}]` : r.text)).join("");
+  const runText = (runs: Run[]) => runs.map((r) => (r.note && !r.note.comment && notes.length ? `[${notes[note++]!.label}]` : r.text)).join("");
   const counters = new Map<string, number[]>();
   const walk = (blocks: Block[], inTable = false) => {
     for (const b of blocks) {

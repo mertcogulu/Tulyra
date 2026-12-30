@@ -4373,3 +4373,14 @@ now come as text (`tools/office/equations.ts`), in the document editor and in th
   brackets where the order would be lost: (a+b)/c, √(x+1), [a, b; c, d].
 - Read from Word's own equations (Office Math) and from the MathML of OpenDocument objects.
 - **Left out:** saving them as equations again; those of DOC files (Equation Editor objects) and RTF files; and accents over several letters.
+
+## D-252 — Comments of documents (2026-12-30)
+Comments were left out of opened documents, so saving a file from the editor lost them. They are now read from DOCX, ODT, RTF and DOC
+files with their writers (and dates, in DOCX and ODT), listed below the page with the notes, and saved as comments in DOCX and ODT files,
+by the converters to those formats too.
+
+- A comment is a third kind of note (`tools/office/notes.ts`), so it is written, changed and removed in the same panel, numbered #1, #2, #3.
+- They stay out of printed pages, web pages and plain text, where they could be shared by mistake.
+- **Left out:** the stretch of text a comment was about (it stands at one place, as a note does), answers as answers (they become comments
+  of their own), whether a comment was resolved, and a writer's name for new comments, which would have to be asked for.
+- Checked by reading written files back and with files built by hand; not opened in Word or LibreOffice.

@@ -3,7 +3,7 @@
  * the main text from the piece table, character and paragraph properties from the formatted disk
  * pages, the style sheet and piece modifiers, headings, lists, tables (nested too), hyperlink
  * fields, and PNG and JPEG pictures, inline or floating. The first section's header and footer
- * (running-text.ts), footnotes and endnotes (notes.ts) are read as text, and so are text boxes, after the paragraph they belong to; comments are left out; hidden text and deleted tracked
+ * (running-text.ts), footnotes and endnotes (notes.ts) are read as text, and so are text boxes, after the paragraph they belong to; comments come with their writers; hidden text and deleted tracked
  * changes are dropped, as Word shows them with "No markup". Own code.
  */
 import { tableRows, type FileCell } from "./table-grid";
@@ -12,7 +12,7 @@ import { pictureSize } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
 import { readCfb } from "./cfb";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
-import { MAX_DOC_NOTE, noteRun } from "./notes";
+import { commentRun, MAX_DOC_NOTE, noteRun } from "./notes";
 import { joinLines, lineOf, pageField, rowLine, tidyRunning, type Part, type RunningLine, type RunningText } from "./running-text";
 import { tidyPage, twips, type PageSetup } from "./page-setup";
 
@@ -758,6 +758,34 @@ export function readDoc(data: Uint8Array): DocDocument {
   // Before the endnotes come the footnotes, the headers and the comments.
   readNotes(46, 47, ccpText + ccpFtn + i32(wd, lwAt + 5 * 4) + i32(wd, lwAt + 7 * 4), i32(wd, lwAt + 8 * 4), true);
 
+  // Comments, a story after the headers: PlcfandRef gives their places, each with the number of its writer (at 20 of 30 bytes)
+  // among the names one after another in GrpXstAtnOwners.
+  {
+    const [fcRef, lcbRef] = pair(4);
+    const [fcTxt, lcbTxt] = pair(5);
+    const [fcBy, lcbBy] = pair(36);
+    const names: string[] = [];
+    for (let at = fcBy; fcBy + lcbBy <= table.length && at + 2 <= fcBy + lcbBy; ) {
+      const n = u16(table, at);
+      if (at + 2 + n * 2 > fcBy + lcbBy) break;
+      names.push(String.fromCharCode(...Array.from({ length: Math.min(n, 200) }, (_, k) => u16(table, at + 2 + k * 2))));
+      at += 2 + n * 2;
+    }
+    if (lcbRef >= 38 && lcbTxt >= 8 && fcRef + lcbRef <= table.length && fcTxt + lcbTxt <= table.length) {
+      const story = [3, 4, 5, 6].reduce((sum, k) => sum + i32(wd, lwAt + k * 4), 0);
+      const length = i32(wd, lwAt + 7 * 4);
+      const count = Math.min(Math.floor((lcbRef - 4) / 34), Math.floor(lcbTxt / 4) - 1);
+      let past = 0;
+      for (let k = 0; k < count; k++) {
+        const [from, to] = [i32(table, fcTxt + k * 4), i32(table, fcTxt + k * 4 + 4)];
+        if (from < past || to < from || to > length) break;
+        past = to;
+        const lines: string[] = [];
+        if (from < to) storyParagraphs(story + from, story + to, false, (text) => lines.push(text), MAX_DOC_NOTE);
+        notes.set(i32(table, fcRef + k * 4), commentRun(lines.join("\n"), names[u16(table, fcRef + (count + 1) * 4 + k * 30 + 20)]));
+      }
+    }
+  }
   // Text boxes: their texts are a story after the endnotes, and PlcftxbxTxt gives where each starts and the shape it is in
   // (FTXBXS, 22 bytes: the shape's number is at 14; one no longer in use is marked at 8). Read as paragraphs of plain text.
   const boxTexts = new Map<number, Block[]>();

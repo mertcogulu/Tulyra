@@ -6,7 +6,7 @@
  * decoded with the document code page or the font's charset; \u escapes give
  * Unicode. The first section's header and footer are read as text (running-text.ts);
  * so are footnotes and endnotes (notes.ts), and the text of text boxes follows the
- * paragraph they belong to. Comments and other destinations are skipped. Own code.
+ * paragraph they belong to. Comments come with their writer. Other destinations are skipped. Own code.
  */
 import { tableRows, type FileCell } from "./table-grid";
 import { imageInfo } from "./docx-writer";
@@ -15,14 +15,14 @@ import { ToolError } from "@/lib/validation/errors";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run } from "./docx";
 import { tidyPage, twips } from "./page-setup";
 import { tidyFont } from "./text-font";
-import { noteRun } from "./notes";
+import { commentRun, noteRun } from "./notes";
 import { joinLines, lineOf, pageField, rowLine, tidyRunning, type Part, type TabStop, type RunningLine } from "./running-text";
 import { halfPoints, liftBody, liftBodySize } from "./text-size";
 
 type Format = Omit<Run, "text" | "image">;
 
 interface State {
-  dest: "text" | "skip" | "fonttbl" | "stylesheet" | "info" | "title" | "pict" | "fldinst" | "list" | "listlevel" | "listoverride" | "pn" | "running" | "note" | "shape";
+  dest: "text" | "skip" | "fonttbl" | "stylesheet" | "info" | "title" | "pict" | "fldinst" | "list" | "listlevel" | "listoverride" | "pn" | "running" | "note" | "shape" | "author";
   b: boolean;
   i: boolean;
   ul: boolean;
@@ -86,7 +86,7 @@ const RUNNING: Record<string, "header" | "footer"> = { header: "header", headerr
 const TAB_KINDS: Record<string, Part> = { tqc: "center", tqr: "right" };
 /** Destinations whose content is not document text. */
 const SKIP = new Set([
-  "colortbl", "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "annotation", "atnid", "atnauthor", "atrfstart", "atrfend",
+  "colortbl", "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "atnid", "atrfstart", "atrfend",
   "object", "objdata", "nonshppict", "themedata", "colorschememapping", "datastore", "latentstyles", "rsidtbl", "generator", "xmlnstbl", "mmathPr", "pgdsctbl", "revtbl", "filetbl",
   "userprops", "docvar", "bkmkstart", "bkmkend", "xe", "tc", "listtext", "pntext", "pntxta", "pntxtb", "author", "operator", "company", "subject", "keywords", "comment", "doccomm",
   "creatim", "revtim", "printim", "buptim", "hlinkbase", "fchars", "lchars", "wgrffmtfilter", "passwordhash", "protusertbl", "aftnsep", "aftnsepc", "aftncn", "ftnsep", "ftnsepc", "ftncn",
@@ -198,6 +198,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
       case "note":
         note.text += text;
         return;
+      case "author":
+        author += text;
+        return;
       case "fldinst":
         if (st.field) st.field.inst += text;
         return;
@@ -268,7 +271,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
     }
   };
   // The footnote or endnote being read; its number stands where its group is in the text.
-  let note = { text: "", end: false };
+  let note = { text: "", end: false, comment: false };
+  // The writer of the comment that follows (\atnauthor).
+  let author = "";
   /** Control words inside a note; false for those that work as in the text. */
   const noteControl = (word: string): boolean => {
     if (word === "f" || word === "uc") return false;
@@ -506,7 +511,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
         return;
       default:
     }
-    if (word === "footnote") {
+    if (word === "footnote" || word === "annotation") {
       if (st.dest !== "text") {
         st.dest = "skip";
         return;
@@ -514,7 +519,13 @@ export function readRtf(data: Uint8Array): DocxDocument {
       flushBytes();
       st.dest = "note";
       st.nt = true;
-      note = { text: "", end: false };
+      note = { text: "", end: false, comment: word === "annotation" };
+      return;
+    }
+    if (word === "atnauthor" && st.dest === "text") {
+      flushBytes();
+      st.dest = "author";
+      author = "";
       return;
     }
     if (RUNNING[word] && firstSection && st.dest === "text") {
@@ -798,7 +809,8 @@ export function readRtf(data: Uint8Array): DocxDocument {
       // Complete the destination this group held.
       const unseen = !!(parent?.hidden || parent?.deleted);
       if (closing.dest === "note" && parent?.dest === "text") {
-        const run = noteRun(note.text, note.end);
+        const run = note.comment ? commentRun(note.text, author) : noteRun(note.text, note.end);
+        if (note.comment) author = "";
         if (run && !unseen) runs.push(run);
       } else if (closing.dest === "running" && parent?.dest !== "running") {
         if (line.text) endLine();
@@ -875,7 +887,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
           continue;
         }
         const v = parseInt(hex, 16);
-        if (!Number.isNaN(v) && (st.dest === "text" || st.dest === "fonttbl" || st.dest === "stylesheet" || st.dest === "title" || st.dest === "running" || st.dest === "note" || st.dest === "fldinst")) pending.push(v);
+        if (!Number.isNaN(v) && (st.dest === "text" || st.dest === "fonttbl" || st.dest === "stylesheet" || st.dest === "title" || st.dest === "running" || st.dest === "note" || st.dest === "author" || st.dest === "fldinst")) pending.push(v);
         continue;
       }
       if (skipChars > 0) {

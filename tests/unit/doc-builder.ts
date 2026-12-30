@@ -56,6 +56,8 @@ export interface TDoc {
   /** Footnotes and endnotes: the CP of each one's mark in the text, and its paragraphs. */
   footnotes?: { cp: number; paras: TP[] }[];
   endnotes?: { cp: number; paras: TP[] }[];
+  /** Comments: the CP of each one's mark, its writer and its paragraphs. */
+  comments?: { cp: number; author: string; paras: TP[] }[];
   /** Text boxes: the shape each is in, and its paragraphs. */
   textBoxes?: { spid: number; paras: TP[] }[];
   /** Where the footnotes' texts start and end, for damaged files (else worked out). */
@@ -146,7 +148,7 @@ function fkpPages(runs: FkpRun[], para: boolean): { pages: Uint8Array[]; fcs: nu
 export function buildDoc(d: TDoc): Uint8Array {
   // Characters, with the character properties and the paragraph each belongs to.
   const chars: { code: number; chpx: Bytes; para: number }[] = [];
-  const all = [...d.paras, ...(d.footnotes ?? []).flatMap((f) => f.paras), ...(d.stories ?? []).flat(), ...(d.endnotes ?? []).flatMap((f) => f.paras), ...(d.textBoxes ?? []).flatMap((b) => b.paras)];
+  const all = [...d.paras, ...(d.footnotes ?? []).flatMap((f) => f.paras), ...(d.stories ?? []).flat(), ...(d.comments ?? []).flatMap((c) => c.paras), ...(d.endnotes ?? []).flatMap((f) => f.paras), ...(d.textBoxes ?? []).flatMap((b) => b.paras)];
   all.forEach((p, i) => {
     for (const r of p.runs) {
       const [text, chpx] = typeof r === "string" ? [r, []] : r;
@@ -234,6 +236,13 @@ export function buildDoc(d: TDoc): Uint8Array {
   };
   putNotes(d.footnotes, 2, 3);
   putNotes(d.endnotes, 46, 47);
+  if (d.comments) {
+    const starts = [0];
+    for (const c of d.comments) starts.push(starts[starts.length - 1]! + lengthOf(c.paras));
+    put(4, [...[...d.comments.map((c) => c.cp), n].flatMap(le32), ...d.comments.flatMap((_, k) => [...new Array(20).fill(0), ...le16(k), ...new Array(8).fill(0)])]);
+    put(5, [...starts, starts[starts.length - 1]! + 1].flatMap(le32));
+    put(36, d.comments.flatMap((c) => [...le16(c.author.length), ...utf16le(c.author)]));
+  }
   if (d.textBoxes) {
     const starts = [0];
     for (const b of d.textBoxes) starts.push(starts[starts.length - 1]! + lengthOf(b.paras));
@@ -266,11 +275,12 @@ export function buildDoc(d: TDoc): Uint8Array {
   fib.set(le16(14), 32);
   fib.set(le16(22), 62);
   fib.set(le32(textEnd), 64);
-  fib.set(le32(n - headerChars - noteChars(d.footnotes) - noteChars(d.endnotes) - boxChars), 64 + 12);
+  fib.set(le32(n - headerChars - noteChars(d.footnotes) - noteChars(d.endnotes) - boxChars - noteChars(d.comments)), 64 + 12);
   fib.set(le32(noteChars(d.footnotes)), 64 + 16);
   fib.set(le32(noteChars(d.endnotes)), 64 + 32);
   fib.set(le32(headerChars), 64 + 20);
   fib.set(le32(boxChars), 64 + 36);
+  fib.set(le32(noteChars(d.comments)), 64 + 28);
   fib.set(le16(93), 152);
   for (const [k, [fc, lcb]] of pairs) fib.set([...le32(fc), ...le32(lcb)], 154 + k * 8);
   const wd = new Uint8Array(sepxAt + sepx.length);

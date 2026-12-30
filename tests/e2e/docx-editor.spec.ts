@@ -672,6 +672,47 @@ test.describe("Document editor", () => {
     await expect(page.getByTestId("doc-skip-first")).toBeChecked();
   });
 
+  test("adds and changes comments, saving them in DOCX and ODT but not in web pages, text and print", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.print = () => undefined;
+    });
+    await page.goto("/en/tools/docx-visual-editor/");
+    const comment = { author: "Ann", date: "2026-03-04T05:06:07" };
+    const file = writeDocx([{ type: "p", heading: 0, runs: [{ text: "Draft" }, { text: "", note: { text: "Too short?", comment } }] }], new Map(), { font: "Arial", size: 11 });
+    await page.getByTestId("file-input").setInputFiles({ name: "draft.docx", mimeType: DOCX_MIME, buffer: Buffer.from(file) });
+    const editor = page.getByTestId("doc-editor");
+    const list = page.getByTestId("doc-notes").getByRole("listitem");
+    await expect(list).toHaveText(["#1Ann: Too short?"]);
+
+    // Changing a comment keeps its writer; a new one has none.
+    await list.getByRole("button").click();
+    await expect(page.getByTestId("doc-note-kind")).toHaveValue("comment");
+    await page.getByTestId("doc-note-text").fill("Longer, please");
+    await page.getByTestId("doc-note-apply").click();
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" text");
+    await page.getByTestId("doc-note").click();
+    await page.getByTestId("doc-note-text").fill("Mine");
+    await page.getByTestId("doc-note-kind").selectOption("comment");
+    await page.getByTestId("doc-note-apply").click();
+    await expect(list).toHaveText(["#1Ann: Longer, please", "#2Mine"]);
+
+    const expected = [{ text: "Draft" }, { text: "", note: { text: "Longer, please", comment } }, { text: " text" }, { text: "", note: { text: "Mine", comment: {} } }];
+    expect(runs(paragraphs(readDocx(new Uint8Array(readFileSync((await downloadResult(page, "draft.docx")).path))).blocks)[0]!)).toEqual(expected);
+    await page.getByTestId("doc-format").selectOption("odt");
+    expect(runs(paragraphs(readOdt(new Uint8Array(readFileSync((await downloadResult(page, "draft.odt")).path))).blocks)[0]!)).toEqual(expected);
+    for (const kind of ["html", "txt"]) {
+      await page.getByTestId("doc-format").selectOption(kind);
+      const saved = readFileSync((await downloadResult(page, `draft.${kind}`)).path, "utf8");
+      expect(saved).toContain("Draft text");
+      expect(saved).not.toMatch(/Longer|Mine|Ann/);
+    }
+    await page.getByTestId("doc-print").click();
+    await expect(page.getByTestId("doc-print-copy")).toHaveText("Draft text");
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  });
+
   test("adds, changes and removes footnotes and endnotes, keeping them in DOCX, ODT, HTML, text and print", async ({ page }) => {
     await page.addInitScript(() => {
       window.print = () => undefined;
