@@ -3,7 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { rangeRef, type MergedRange } from "../../tools/office/merges";
 import { readOds } from "../../tools/office/ods";
-import { xlsFile } from "../unit/xls-builder";
+import { readXls } from "../../tools/office/xls";
+import { xlsFile, xlsStyledFile } from "../unit/xls-builder";
 import { readXlsx, writeXlsx } from "../../tools/office/xlsx";
 import { assertNoFileUpload, downloadResult, recordRequests } from "./helpers";
 
@@ -242,6 +243,24 @@ test.describe("Spreadsheet editor", () => {
     await expect(cell(page, "C1")).toHaveText("5x");
     await clickCell(page, "B2");
     await expect(page.getByTestId("sheet-formula")).toHaveValue("=A2*10");
+
+    // Formatting is shown, and kept in a file saved as XLSX.
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await page.getByTestId("file-input").setInputFiles({ name: "styled.xls", mimeType: "application/vnd.ms-excel", buffer: Buffer.from(xlsStyledFile()) });
+    await expect(page.getByTestId("sheet-opened")).toHaveText("styled.xls opened: 1 sheet(s).");
+    await expect(cell(page, "A1")).toHaveCSS("color", "rgb(18, 52, 86)");
+    await expect(page.getByTestId("sheet-merged-A1").first()).toHaveCSS("background-color", "rgb(255, 255, 153)");
+    // The merged title reaches over the edge of the frozen column: its text goes on there, once for screen readers.
+    await expect(page.getByTestId("sheet-across-tr-A1")).toHaveText("Title");
+    await expect(page.getByRole("gridcell", { name: "A1 Title" })).toHaveCount(1);
+    await expect(cell(page, "A3")).toHaveText("50.00%");
+    const { path } = await downloadResult(page, "styled.xlsx");
+    const all = { styles: true, merges: true, freeze: true, hidden: true };
+    const [saved] = readXlsx(new Uint8Array(readFileSync(path)), all).sheets;
+    const [opened] = readXls(xlsStyledFile(), all).sheets;
+    expect(saved!.styles![0]![0]).toEqual(opened!.styles![0]![0]);
+    expect(saved!.styles![2]![0]).toEqual(opened!.styles![2]![0]);
+    expect([saved!.merges, saved!.freeze, saved!.hiddenRows, saved!.hiddenCols]).toEqual([opened!.merges, opened!.freeze, opened!.hiddenRows, opened!.hiddenCols]);
   });
 
   test("sorts the rows around a cell by a column, keeping the header and row formulas, and undoes it", async ({ page }) => {

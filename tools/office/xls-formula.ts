@@ -68,7 +68,7 @@ const MAX_DEPTH = 8;
 
 /** A reader of a workbook's formulas; it stops giving them when a file asks for too much work. */
 export function xlsFormulas(links: XlsLinks): (tokens: XlsTokens, row: number, col: number, shared?: boolean) => string | null {
-  let work = 20_000_000;
+  let work = 200_000_000;
   let chars = 100_000_000;
 
   function decode({ rgce: d, extra: x }: XlsTokens, row: number, col: number, relative: boolean, inName: number): string {
@@ -88,7 +88,8 @@ export function xlsFormulas(links: XlsLinks): (tokens: XlsTokens, row: number, c
       return at;
     };
     const push = (text: string, called?: string) => {
-      if (text.length > MAX_FORMULA) throw new Unreadable();
+      // Text counts as work too, also in formulas that turn out to be damaged.
+      if (text.length > MAX_FORMULA || (work -= text.length) < 0) throw new Unreadable();
       stack.push({ text, called });
     };
     const pop = () => {
@@ -119,6 +120,7 @@ export function xlsFormulas(links: XlsLinks): (tokens: XlsTokens, row: number, c
       push(`${name}(${args.join(",")})`);
     };
     const string = (bytes: Uint8Array, take: (n: number) => number, chars16: number) => {
+      if (chars16 > MAX_FORMULA || (work -= chars16) < 0) throw new Unreadable();
       const high = bytes[take(1)]! & 1;
       const at = take(chars16 * (high ? 2 : 1));
       let s = "";
