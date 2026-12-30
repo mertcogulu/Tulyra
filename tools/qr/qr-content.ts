@@ -68,6 +68,13 @@ const decode = (s: string) => {
   }
 };
 
+/** An address and its fields, as in "mailto:a@b.com?subject=Hi". Unlike in web forms, a "+" is a plus sign (RFC 6068). */
+function addressAndFields(s: string): { address: string; field: (name: string) => string } {
+  const q = s.indexOf("?");
+  const pairs = q < 0 ? [] : s.slice(q + 1).split("&").map((p) => [p.split("=")[0]!.toLowerCase(), p.slice(p.indexOf("=") + 1)]);
+  return { address: decode(q < 0 ? s : s.slice(0, q)), field: (name) => decode(pairs.find(([k]) => k === name)?.[1] ?? "") };
+}
+
 /** vCard and iCalendar text escapes: \n, \, \; and \\. */
 const unescapeText = (s: string) => s.replace(/\\([nN,;\\])/g, (_, c: string) => (c === "n" || c === "N" ? "\n" : c));
 
@@ -94,7 +101,7 @@ function contentLines(text: string): { name: string; value: string }[] {
     .map((line) => {
       const colon = line.indexOf(":");
       if (colon < 0) return null;
-      const name = line.slice(0, colon).split(";")[0]!.toUpperCase();
+      const name = line.slice(0, colon).split(";")[0]!.replace(/^[\w-]+\./, "").toUpperCase(); // without the group of "item1.TEL"
       return { name, value: line.slice(colon + 1) };
     })
     .filter((l): l is { name: string; value: string } => !!l);
@@ -115,9 +122,8 @@ export function classify(text: string): QrContent {
     return { kind: "wifi", ssid: f.get("S")?.[0] ?? "", password: f.get("P")?.[0] ?? "", security: f.get("T")?.[0] || "nopass", hidden: /^true$/i.test(f.get("H")?.[0] ?? "") };
   }
   if (/^mailto:/i.test(t)) {
-    const [to, query = ""] = t.slice(7).split("?");
-    const params = new URLSearchParams(query);
-    return { kind: "email", to: decode(to ?? ""), subject: params.get("subject") ?? "", body: params.get("body") ?? "" };
+    const { address, field } = addressAndFields(t.slice(7));
+    return { kind: "email", to: address, subject: field("subject"), body: field("body") };
   }
   if (/^MATMSG:/i.test(t)) {
     const f = fields(t.slice(7));
@@ -130,8 +136,8 @@ export function classify(text: string): QrContent {
     return { kind: "sms", number: colon < 0 ? rest : rest.slice(0, colon), message: colon < 0 ? "" : rest.slice(colon + 1) };
   }
   if (/^sms:/i.test(t)) {
-    const [number, query = ""] = t.slice(4).split("?");
-    return { kind: "sms", number: decode(number ?? ""), message: new URLSearchParams(query).get("body") ?? "" };
+    const { address, field } = addressAndFields(t.slice(4));
+    return { kind: "sms", number: address, message: field("body") };
   }
   const geo = /^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i.exec(t);
   if (geo) {

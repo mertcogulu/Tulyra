@@ -108,7 +108,7 @@ export function formatHeaders(p: ParsedHeaders, o: FormatOptions): string {
     case "text":
       return [...(p.startLine ? [p.startLine] : []), ...list.map((h) => `${h.name}: ${h.value}`)].join("\n");
     case "json": {
-      const obj: Record<string, string | string[]> = {};
+      const obj = Object.create(null) as Record<string, string | string[]>;
       for (const h of list) {
         const prev = obj[h.name];
         obj[h.name] = prev === undefined ? h.value : Array.isArray(prev) ? [...prev, h.value] : [prev, h.value];
@@ -121,9 +121,9 @@ export function formatHeaders(p: ParsedHeaders, o: FormatOptions): string {
         .map((h) => `-H ${shellQuote(`${h.name}: ${h.value}`)}`)
         .join(" \\\n");
     case "fetch": {
-      // fetch() combines repeated names with ", " (Set-Cookie can't be set from fetch anyway).
-      const obj: Record<string, string> = {};
-      for (const h of list.filter((x) => !x.name.startsWith(":"))) obj[h.name] = obj[h.name] === undefined ? h.value : `${obj[h.name]}, ${h.value}`;
+      // fetch() combines repeated names with ", ", cookies with "; " (Set-Cookie can't be set from fetch anyway).
+      const obj = Object.create(null) as Record<string, string>;
+      for (const h of list.filter((x) => !x.name.startsWith(":"))) obj[h.name] = obj[h.name] === undefined ? h.value : `${obj[h.name]}${/^cookie$/i.test(h.name) ? "; " : ", "}${h.value}`;
       return `headers: ${JSON.stringify(obj, null, 2)}`;
     }
   }

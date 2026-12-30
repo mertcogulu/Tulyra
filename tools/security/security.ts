@@ -265,9 +265,18 @@ export interface CspPolicy {
 
 const SOURCE = /^(?:\*|'(?:self|none|unsafe-inline|unsafe-eval|strict-dynamic|wasm-unsafe-eval|unsafe-hashes|report-sample)'|'(?:nonce-[A-Za-z0-9+/_-]+=*|sha(?:256|384|512)-[A-Za-z0-9+/_-]+=*)'|[a-z][a-z0-9+.-]*:|(?:[a-z][a-z0-9+.-]*:\/\/)?(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::(?:\d{1,5}|\*))?(?:\/[^\s;,]*)?)$/i;
 
-export const validSource = (s: string) => SOURCE.test(s);
+/** Characters that could end a quoted value, or start a variable or block, in a server's configuration. */
+const UNSAFE = /["\\$`{}]|[^\x20-\x7e]/;
+export const validSource = (s: string) => SOURCE.test(s) && !UNSAFE.test(s);
 
 export type CspWarning = "unsafe_inline_script" | "unsafe_eval" | "no_object_src" | "no_base_uri" | "wildcard" | "none_mixed" | "meta_ignored" | "no_default";
+
+/** Directives of an imported policy that are kept although the builder has no field for them. */
+const EXTRA = new Set(["script-src-elem", "script-src-attr", "style-src-elem", "style-src-attr", "sandbox", "report-to", "require-trusted-types-for", "trusted-types", "fenced-frame-src", "webrtc", "block-all-mixed-content"]);
+export const safeExtra = (directive: string) => EXTRA.has(directive.split(" ")[0]!) && !UNSAFE.test(directive);
+
+/** For a value in double quotes in nginx or Apache configuration. */
+const quoted = (s: string) => s.replace(/[\\"]/g, "\\$&");
 
 export function buildCsp(p: CspPolicy): { header: string; invalid: string[]; warnings: CspWarning[] } {
   const parts: string[] = [];
@@ -295,10 +304,11 @@ export function buildCsp(p: CspPolicy): { header: string; invalid: string[]; war
   if (!obj || !(obj.length === 1 && obj[0] === "'none'")) warnings.add("no_object_src");
   if (!p.directives["base-uri"]?.length) warnings.add("no_base_uri");
   if (!p.directives["default-src"]?.length) warnings.add("no_default");
-  if (p.extra) parts.push(...p.extra);
+  for (const e of p.extra ?? []) if (safeExtra(e)) parts.push(e);
+    else invalid.push(e);
   if (p.upgradeInsecure) parts.push("upgrade-insecure-requests");
   const report = p.reportUri.trim();
-  if (report && /^(https:\/\/|\/)\S+$/.test(report)) parts.push(`report-uri ${report}`);
+  if (report && /^(https:\/\/|\/)[^\s;,]+$/.test(report) && !UNSAFE.test(report)) parts.push(`report-uri ${report}`);
   else if (report) invalid.push(report);
   if (p.directives["frame-ancestors"]?.length || report) warnings.add("meta_ignored");
   return { header: parts.join("; "), invalid, warnings: [...warnings] };
@@ -329,7 +339,7 @@ export function cspSnippets(header: string) {
     .split("; ")
     .filter((d) => !/^(frame-ancestors|report-uri|sandbox)\b/.test(d))
     .join("; ");
-  const q = header.replace(/"/g, '\\"');
+  const q = quoted(header);
   return {
     header: `Content-Security-Policy: ${header}`,
     meta: `<meta http-equiv="Content-Security-Policy" content="${metaSafe.replace(/"/g, "&quot;")}">`,
@@ -409,7 +419,7 @@ export function buildPermissionsPolicy(rules: Partial<Record<Permission, Permiss
     }
   }
   const value = header.join(", ");
-  const q = value.replace(/"/g, '\\"');
+  const q = quoted(value);
   return {
     value,
     invalid,

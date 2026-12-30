@@ -214,6 +214,7 @@ const RANGES: [Family, string, number, AddressKind][] = [
   [6, "64:ff9b::", 96, "nat64"],
   [6, "2001::", 32, "teredo"],
   [6, "2001:db8::", 32, "documentation"],
+  [6, "3fff::", 20, "documentation"], // RFC 9637
   [6, "2002::", 16, "6to4"],
   [6, "fc00::", 7, "unique-local"],
   [6, "fe80::", 10, "link-local"],

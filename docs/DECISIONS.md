@@ -4707,3 +4707,13 @@ All other number fields of the site were checked and already did.
   with one name the first counts, as in browsers; a directive without sources is 'none'.
 - **Passwords:** common words are found with Turkish letters too ("şifre123"). **Resistors:** "4k700" is 4700 Ω in every language.
   **Resume:** the minus of "-20%" isn't a bullet. **User agents:** names that end in "bot" are bots, except Cubot phones.
+
+## D-288 — Corrections in URL, web and QR content tools (2026-12-30)
+- **Addresses:** "example.com:8080" and "localhost:3000" were read as schemes, and "örnek.com" was refused; all three get https://. A "+" is a
+  space only in the query. A lone "?" no longer gives "??". igsh, ysclid and srsltid are click identifiers.
+- **Canonical address:** the parameters that stay are kept as written; before, "a%20b" became "a+b" and "flag" became "flag=".
+- **QR codes:** mail and message texts keep "+" and "?" (RFC 6068); contact cards with grouped lines ("item1.TEL") show their numbers.
+- **CSP import:** only known directives are kept, without quotes, backslashes, `$` or braces, so a pasted policy can't write its own lines into
+  the nginx and Apache snippets; the rest is listed as left out. Backslashes are escaped in both.
+- **Others:** "+90 (0)532…" links to +90532…; regex group names may have any letters; repeated Cookie headers are joined with "; "; 3fff::/20
+  is a documentation block (RFC 9637).

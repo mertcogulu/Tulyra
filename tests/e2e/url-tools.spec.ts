@@ -15,6 +15,9 @@ test.describe("URL tools", () => {
     await expect(page.getByText("No scheme was given, so https:// is assumed.")).toBeVisible();
     await expect(page.getByTestId("url-Port")).toHaveText("443 (default)");
     await expect(page.getByRole("heading", { name: "1 query parameter" })).toBeVisible();
+    await page.getByTestId("url-input").fill("example.org:8080/C++/");
+    await expect(page.getByTestId("url-Port")).toHaveText("8080");
+    await expect(page.getByTestId("url-segments").locator("li")).toHaveText(["C++"]);
     await page.getByTestId("url-input").fill("not a url");
     await expect(page.getByText("This doesn't look like a valid URL.")).toBeVisible();
     // The link is parsed, never fetched.

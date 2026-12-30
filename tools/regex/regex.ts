@@ -60,7 +60,7 @@ export function runRegex(pattern: string, flags: string, text: string, replaceme
     const m = re.exec(text);
     if (m) add(m);
   }
-  const names = [...new Set([...re.source.matchAll(/\(\?<([A-Za-z_$][\w$]*)>/g)].map((x) => x[1]))];
+  const names = [...new Set([...re.source.matchAll(/\(\?<([\p{ID_Start}$_][\p{ID_Continue}$]*)>/gu)].map((x) => x[1]))];
   return {
     matches,
     truncated,

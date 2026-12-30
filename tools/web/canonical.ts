@@ -1,5 +1,6 @@
 /** Builds one canonical form of a URL: scheme, host, path, query and fragment normalised. */
 import { trackerInfo } from "@/tools/url/tracking";
+import { queryParams } from "@/tools/url/url";
 
 export interface CanonicalOptions {
   https: boolean;
@@ -59,8 +60,9 @@ export function canonicalize(raw: string, o: CanonicalOptions): CanonicalResult 
     path = path.replace(INDEX, "/");
     changes.push("index");
   }
-  if (o.lowerPath && path !== path.toLowerCase()) {
-    path = path.toLowerCase();
+  if (o.lowerPath && path.replace(/%[0-9A-F]{2}/g, "") !== path.replace(/%[0-9A-F]{2}/g, "").toLowerCase()) {
+    // Percent-codes stay in capitals, the form RFC 3986 recommends.
+    path = path.toLowerCase().replace(/%[0-9a-f]{2}/g, (m) => m.toUpperCase());
     changes.push("lower");
   }
   const last = path.split("/").pop() ?? "";
@@ -73,21 +75,21 @@ export function canonicalize(raw: string, o: CanonicalOptions): CanonicalResult 
     changes.push("slash_added");
   }
   u.pathname = path;
-  const params = [...u.searchParams.entries()];
+  const params = queryParams(u.search);
   let kept = params;
   if (o.query === "all" && params.length) {
     kept = [];
     changes.push("query");
   } else if (o.query === "tracking") {
-    kept = params.filter(([k]) => !trackerInfo(k));
+    kept = params.filter((p) => !trackerInfo(p.key));
     if (kept.length !== params.length) changes.push("tracking");
   }
   if (o.sortQuery && kept.length > 1) {
-    const sorted = [...kept].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const sorted = [...kept].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     if (sorted.some((p, i) => p !== kept[i])) changes.push("sorted");
     kept = sorted;
   }
-  if (kept.length !== params.length || changes.includes("sorted")) u.search = kept.length ? "?" + new URLSearchParams(kept).toString() : "";
+  if (kept.length !== params.length || changes.includes("sorted")) u.search = kept.length ? "?" + kept.map((p) => p.raw).join("&") : "";
   if (u.hash) {
     u.hash = "";
     changes.push("fragment");

@@ -27,6 +27,7 @@ import {
   humanDuration,
   isEncrypted,
   parseCsp,
+  safeExtra,
   passwordStrength,
   PERMISSIONS,
   type Attack,
@@ -539,9 +540,9 @@ export function CspBuilderTool({ slug, messages }: ToolUiProps) {
             {format(ui.invalid as string, { items: r.invalid.join(", ") })}
           </p>
         )}
-        {extra.length > 0 && (
+        {extra.some(safeExtra) && (
           <p className="text-sm" data-testid="csp-extra">
-            {format(ui.extra as string, { items: extra.join("; ") })}
+            {format(ui.extra as string, { items: extra.filter(safeExtra).join("; ") })}
           </p>
         )}
         {r.warnings.length > 0 && (

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { eitherDay, nextRuns, parseCron } from "@/tools/dev/cron";
 import { isoUtc, parseTimeInput } from "@/tools/dev/timestamp";
 import { parseSI } from "@/tools/engineering/electrical";
-import { buildCsp, parseCsp, passwordStrength } from "@/tools/security/security";
+import { buildCsp, cspSnippets, parseCsp, passwordStrength } from "@/tools/security/security";
 import { bullets, listItems } from "@/tools/student/resume";
 import { parseUserAgent } from "@/tools/web/user-agent";
 
@@ -32,6 +32,14 @@ describe("an imported Content-Security-Policy", () => {
   it("keeps every directive, the first of two, and an empty list as nothing allowed", () => {
     const p = parseCsp("default-src 'self'; script-src; script-src-elem 'self'; sandbox allow-scripts; img-src a.com; img-src b.com");
     expect(buildCsp(p).header).toBe("default-src 'self'; script-src 'none'; img-src a.com; script-src-elem 'self'; sandbox allow-scripts");
+  });
+  it("can't write anything else into a server's configuration", () => {
+    for (const bad of ['sandbox a\\" always; return 301 https://evil.example', "sandbox $host", "sandbox {", "made-up x", "report-to a\u0007b", 'img-src https://a.com/\\"x', "img-src https://a.com/$host"]) {
+      const r = buildCsp(parseCsp(`default-src 'self'; ${bad}`));
+      expect([r.header, r.invalid.length > 0]).toEqual(["default-src 'self'", true]);
+    }
+    expect(buildCsp({ directives: { "default-src": ["'self'"] }, upgradeInsecure: false, reportUri: '/r\\"x' }).header).toBe("default-src 'self'");
+    expect(cspSnippets('a \\" b').nginx).toBe('add_header Content-Security-Policy "a \\\\\\" b" always;');
   });
 });
 

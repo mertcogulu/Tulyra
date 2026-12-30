@@ -68,7 +68,7 @@ export function isSectionEmpty(s: ResumeSection): boolean {
 export function contactHref(line: string): string | null {
   const t = line.trim();
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) return `mailto:${t}`;
-  if (/^\+?[\d\s().-]{7,}$/.test(t)) return `tel:${t.replace(/[^\d+]/g, "")}`;
+  if (/^\+?[\d\s().-]{7,}$/.test(t)) return `tel:${(t.startsWith("+") ? t.replace("(0)", "") : t).replace(/[^\d+]/g, "")}`;
   if (/^https?:\/\/\S+$/i.test(t)) return t;
   if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(t)) return `https://${t}`;
   return null;

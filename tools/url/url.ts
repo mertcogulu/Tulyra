@@ -6,15 +6,16 @@
 /** utm_* plus well-known click and mailing identifiers. Deliberately conservative. */
 const TRACKING = new Set([
   "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "ttclid", "li_fat_id",
-  "igshid", "mc_cid", "mc_eid", "_ga", "_gl", "_hsenc", "_hsmi", "mkt_tok", "oly_anon_id", "oly_enc_id", "vero_id", "wickedid", "rb_clickid", "s_cid",
+  "igshid", "igsh", "ysclid", "srsltid", "mc_cid", "mc_eid", "_ga", "_gl", "_hsenc", "_hsmi", "mkt_tok", "oly_anon_id", "oly_enc_id", "vero_id", "wickedid", "rb_clickid", "s_cid",
 ]);
 
 export const isUtmParam = (key: string) => key.toLowerCase().startsWith("utm_");
 export const isTrackingParam = (key: string) => isUtmParam(key) || TRACKING.has(key.toLowerCase());
 
-function decode(part: string): string {
+/** Percent-decodes; "+" is a space only in queries, elsewhere it is a plus sign ("/C++/"). */
+function decode(part: string, query = false): string {
   try {
-    return decodeURIComponent(part.replace(/\+/g, " "));
+    return decodeURIComponent(query ? part.replace(/\+/g, " ") : part);
   } catch {
     return part;
   }
@@ -24,16 +25,11 @@ function decode(part: string): string {
 export function toUrl(input: string): { url: URL; addedScheme: boolean } | null {
   const text = input.trim();
   if (!text || /\s/.test(text)) return null;
+  // Looked for first: the parser would take "example.com:8080" for an address of the scheme "example.com:".
+  const bare = /^(?:[\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)+(?::\d+)?|localhost:\d+)(?:[/?#]|$)/iu.test(text);
   try {
-    return { url: new URL(text), addedScheme: false };
+    return { url: new URL(bare ? `https://${text}` : text), addedScheme: bare };
   } catch {
-    if (/^[\w-]+(\.[\w-]+)+(:\d+)?([/?#]|$)/.test(text)) {
-      try {
-        return { url: new URL(`https://${text}`), addedScheme: true };
-      } catch {
-        return null;
-      }
-    }
     return null;
   }
 }
@@ -53,8 +49,8 @@ export function queryParams(search: string): QueryParam[] {
     .filter(Boolean)
     .map((raw) => {
       const eq = raw.indexOf("=");
-      const key = decode(eq < 0 ? raw : raw.slice(0, eq));
-      return { key, value: eq < 0 ? "" : decode(raw.slice(eq + 1)), raw, tracking: isTrackingParam(key) };
+      const key = decode(eq < 0 ? raw : raw.slice(0, eq), true);
+      return { key, value: eq < 0 ? "" : decode(raw.slice(eq + 1), true), raw, tracking: isTrackingParam(key) };
     });
 }
 
@@ -91,7 +87,7 @@ export function parseUrl(input: string): ParsedUrl | null {
     effectivePort: url.port || DEFAULT_PORTS[url.protocol] || "",
     origin: url.origin === "null" ? "" : url.origin,
     pathname: url.pathname,
-    segments: url.pathname.split("/").filter(Boolean).map(decode),
+    segments: url.pathname.split("/").filter(Boolean).map((s) => decode(s)),
     params: queryParams(url.search),
     hash: decode(url.hash.replace(/^#/, "")),
   };
@@ -99,7 +95,8 @@ export function parseUrl(input: string): ParsedUrl | null {
 
 /** Rebuild a URL from its parts with a new list of raw query pieces. */
 function withQuery(url: URL, raw: string[]): string {
-  const base = url.href.slice(0, url.href.length - url.search.length - url.hash.length);
+  // A lone "?" or "#" is in href but not in search or hash.
+  const base = url.href.replace(/[?#].*$/, "");
   return base + (raw.length ? `?${raw.join("&")}` : "") + url.hash;
 }
 

@@ -53,7 +53,8 @@ export function emailHref(email: string): string | null {
 /** tel: link target: a leading + and the digits, or null if there are fewer than 3 digits. */
 export function phoneHref(phone: string): string | null {
   const p = phone.trim();
-  const digits = p.replace(/\D/g, "");
+  // "+90 (0)532…": the zero in brackets is only dialled inside the country.
+  const digits = (p.startsWith("+") ? p.replace(/\(0\)/, "") : p).replace(/\D/g, "");
   if (digits.length < 3 || /[^\d\s+().\-/]/.test(p)) return null;
   return `tel:${p.startsWith("+") ? "+" : ""}${digits}`;
 }
@@ -62,7 +63,7 @@ export function phoneHref(phone: string): string | null {
 export function websiteHref(site: string): string | null {
   const s = site.trim();
   if (!s || /\s/.test(s)) return null;
-  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`;
+  const withScheme = /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(s) ? s : `https://${s}`;
   try {
     const u = new URL(withScheme);
     if ((u.protocol !== "https:" && u.protocol !== "http:") || !u.hostname.includes(".")) return null;
