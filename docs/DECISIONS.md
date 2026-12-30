@@ -4744,3 +4744,16 @@ All other number fields of the site were checked and already did.
 - **SQL:** many different $tags$ without a partner took quadratic time.
 - **Checked** with more than a million random broken inputs for CSS, SQL, HTML, JavaScript, YAML, Markdown and XML: no crash, no hang. The XML
   formatter was compared with libxml2 on 503 files that ship with macOS: no difference.
+
+## D-292 — HTML is read by the browsers' rules (2026-12-30)
+The security review of D-291 found that an end tag was read up to its first ">", even inside a quoted value. Text the browser takes for a value
+was then taken for markup, and dropping a "comment" from it could turn it into live markup. The same was possible in other ways, so the reader
+behind the HTML formatter and minifier now follows the HTML standard's tokenizer.
+- Quotes count only at the start of a value, in start and end tags. Only the five ASCII spaces part attributes. "<!-->", "--!>", "<!x" and "</ x"
+  end where browsers end them. Titles, iframes, noscript, xmp and the "<!-- <script>" case of scripts are read as text; pre as markup kept as is.
+- A dropped comment leaves "<!---->" where the texts around it would join to a tag or an entity ("<<!-- -->img").
+- In SVG and MathML a title or style holds markup. If one with "<" in it stands in such a page, comments with quotes or brackets stay.
+- `<a href=foo/>` lost the slash of its address.
+- **Checked:** about 170,000 random and hostile texts, minified and formatted, were parsed by Chromium and compared with the original for new event
+  handlers; 42,000 of them element by element. What differs is white space in unclosed elements. Of 400 HTML pages on this Mac 399 give the same
+  elements and text; the other differs in white space around wrongly nested tags.

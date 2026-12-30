@@ -29,7 +29,7 @@ type HtmlToken =
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
 /** Elements whose content is kept byte for byte. */
-const RAW = new Set(["script", "style", "pre", "textarea"]);
+const RAW = new Set(["script", "style", "pre", "textarea", "iframe", "noembed", "noframes", "noscript", "xmp", "plaintext"]);
 /** Elements that start and end a line of their own: spaces next to them never show. All others are treated as part of the text. */
 const BLOCK = new Set("address article aside blockquote body caption center col colgroup dd details dialog dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html legend li main menu nav ol optgroup option p param pre search section source summary table tbody td tfoot th thead title tr track ul".split(" "));
 /** Elements that show nothing: the text before and after them meets. */
@@ -51,17 +51,121 @@ const P_CLOSERS = new Set(["address", "article", "aside", "blockquote", "details
 
 const lineAt = (src: string, i: number) => src.slice(0, i).split("\n").length;
 
+/** What HTML counts as white space; a non-breaking space in a value is part of it. */
+const WS = "[ \\t\\n\\f\\r]";
+const isWs = (c: string | undefined) => c === " " || c === "\n" || c === "\t" || c === "\r" || c === "\f";
+
 /** Splits "a=1 b='x y' c" into raw attribute strings, keeping each value's quotes; text that isn't clean attributes stays one piece. */
 function splitAttrs(s: string): string[] {
   const out: string[] = [];
-  const re = /([^\s"'=<>/]+|\/)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g;
+  const re = /([^ \t\n\f\r"'=<>/]+|\/)(?:[ \t\n\f\r]*=[ \t\n\f\r]*("[^"]*"|'[^']*'|[^ \t\n\f\r"'>]+))?/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(s))) {
     if (m[1] === "/") continue;
     out.push(m[2] !== undefined ? `${m[1]}=${m[2]}` : m[1]!);
   }
-  const whole = s.replace(/\/\s*$/, "").trim();
-  return out.join("").replace(/\s+/g, "") === whole.replace(/\s+/g, "") ? out : [whole];
+  const whole = trimSpaces(s);
+  return out.join("").replace(SPACES, "") === whole.replace(SPACES, "") ? out : [whole];
+}
+
+/**
+ * The end of a tag whose name ends at `i`, read as browsers do: a quote counts only at the start of a value, so in <a "> the tag ends
+ * at the first ">". Reading it otherwise, text in a value could be taken for markup, and changed until it is markup. -1: no end.
+ */
+function tagEnd(src: string, i: number): { end: number; selfClosing: boolean } {
+  for (;;) {
+    while (isWs(src[i]) || (src[i] === "/" && src[i + 1] !== ">")) i++;
+    if (i >= src.length) return { end: -1, selfClosing: false };
+    if (src[i] === "/") return { end: i + 1, selfClosing: true };
+    if (src[i] === ">") return { end: i, selfClosing: false };
+    // A name; "=" may be its first character.
+    i++;
+    while (i < src.length && !isWs(src[i]) && src[i] !== "/" && src[i] !== ">" && src[i] !== "=") i++;
+    let k = i;
+    while (isWs(src[k])) k++;
+    if (src[k] !== "=") continue;
+    i = k + 1;
+    while (isWs(src[i])) i++;
+    const q = src[i];
+    if (q === '"' || q === "'") {
+      const close = src.indexOf(q, i + 1);
+      if (close < 0) return { end: -1, selfClosing: false };
+      i = close + 1;
+    } else while (i < src.length && !isWs(src[i]) && src[i] !== ">") i++;
+  }
+}
+
+/** Where the text of a script, style and the like ends: the "</" of its end tag, or the end of the source. */
+function rawEnd(src: string, from: number, name: string): number {
+  if (name === "plaintext") return src.length;
+  if (name === "pre") {
+    // Its content is markup like any other, kept as it is.
+    let i = from;
+    while (i < src.length) {
+      const t = tokenAt(src, i);
+      if (t.token?.kind === "close" && t.token.name.toLowerCase() === "pre") return i;
+      i = t.end;
+      const inner = t.token?.kind === "open" ? t.token.name.toLowerCase() : "";
+      if (inner !== "pre" && (RAW.has(inner) || inner === "title")) i = rawEnd(src, i, inner);
+    }
+    return src.length;
+  }
+  if (name !== "script") {
+    const re = new RegExp(`</${name}(?=${WS}|[/>])`, "gi");
+    re.lastIndex = from;
+    return re.exec(src)?.index ?? src.length;
+  }
+  // "<!-- <script>" in a script hides the next end tag.
+  const re = /<!--|-->|<\/?script(?=[ \t\n\f\r/>])/gi;
+  re.lastIndex = from;
+  let hidden = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src))) {
+    if (m[0] === "<!--") {
+      if (!hidden) hidden = 1;
+      re.lastIndex = m.index + 2;
+    } else if (m[0] === "-->") hidden = 0;
+    else if (m[0][1] !== "/") hidden = hidden ? 2 : 0;
+    else if (hidden === 2) hidden = 1;
+    else return m.index;
+  }
+  return src.length;
+}
+
+const TAG_NAME = /<(\/?)([a-zA-Z][^ \t\n\f\r/>]*)/y;
+
+/** The token at `i`; without `token` it is text. */
+function tokenAt(src: string, i: number): { token?: HtmlToken; end: number } {
+  if (src[i] !== "<") {
+    const next = src.indexOf("<", i);
+    return { end: next < 0 ? src.length : next };
+  }
+  if (src.startsWith("<!--", i)) {
+    // "<!-->" and "<!--->" are whole comments, and "--!>" ends one too.
+    const short = /^-?>/.exec(src.slice(i + 4, i + 6));
+    let end = short ? i + 4 + short[0].length : -1;
+    if (!short) {
+      const re = /--!?>/g;
+      re.lastIndex = i + 4;
+      if (re.exec(src)) end = re.lastIndex;
+    }
+    if (end < 0) throw new HtmlSyntaxError("unclosed_comment", lineAt(src, i));
+    return { token: { kind: "comment", text: src.slice(i, end) }, end };
+  }
+  // "<!x", "<?x" and "</ x" run to the next ">".
+  if (src[i + 1] === "!" || src[i + 1] === "?" || (src[i + 1] === "/" && i + 2 < src.length && !/[a-z]/i.test(src[i + 2]!))) {
+    const end = src.indexOf(">", i);
+    if (end < 0) throw new HtmlSyntaxError("unclosed_tag", lineAt(src, i));
+    return { token: { kind: "doctype", text: src.slice(i, end + 1).replace(SPACES, " ") }, end: end + 1 };
+  }
+  TAG_NAME.lastIndex = i;
+  const tag = TAG_NAME.exec(src);
+  if (!tag) return { end: i + 1 };
+  const { end, selfClosing } = tagEnd(src, TAG_NAME.lastIndex);
+  if (end < 0) throw new HtmlSyntaxError("unclosed_tag", lineAt(src, i));
+  const name = tag[2]!;
+  if (tag[1]) return { token: { kind: "close", name }, end: end + 1 };
+  return { token: { kind: "open", name, attrs: splitAttrs(src.slice(i + tag[0].length, selfClosing ? end - 1 : end)), selfClosing }, end: end + 1 };
 }
 
 export function tokenizeHtml(src: string): HtmlToken[] {
@@ -73,66 +177,20 @@ export function tokenizeHtml(src: string): HtmlToken[] {
     text = "";
   };
   while (i < src.length) {
-    const c = src[i];
-    if (c !== "<") {
-      const next = src.indexOf("<", i);
-      text += src.slice(i, next < 0 ? src.length : next);
-      i = next < 0 ? src.length : next;
-      continue;
-    }
-    if (src.startsWith("<!--", i)) {
-      const endAt = src.indexOf("-->", i + 4);
-      if (endAt < 0) throw new HtmlSyntaxError("unclosed_comment", lineAt(src, i));
-      flush();
-      out.push({ kind: "comment", text: src.slice(i, endAt + 3) });
-      i = endAt + 3;
-      continue;
-    }
-    if (/^<![a-z]/i.test(src.slice(i, i + 3)) || src.startsWith("<?", i)) {
-      const endAt = src.indexOf(">", i);
-      if (endAt < 0) throw new HtmlSyntaxError("unclosed_tag", lineAt(src, i));
-      flush();
-      out.push({ kind: "doctype", text: src.slice(i, endAt + 1).replace(/\s+/g, " ") });
-      i = endAt + 1;
-      continue;
-    }
-    const tag = /^<(\/?)([a-zA-Z][^\s/>]*)/.exec(src.slice(i, i + 200));
-    if (!tag) {
-      text += "<";
-      i++;
-      continue;
-    }
-    // Find the closing ">" outside quotes.
-    let j = i + tag[0].length;
-    let quote = "";
-    for (; j < src.length; j++) {
-      const ch = src[j];
-      if (quote) {
-        if (ch === quote) quote = "";
-      } else if (ch === '"' || ch === "'") quote = ch;
-      else if (ch === ">") break;
-    }
-    if (j >= src.length) throw new HtmlSyntaxError("unclosed_tag", lineAt(src, i));
-    flush();
-    const inner = src.slice(i + tag[0].length, j);
-    const name = tag[2]!;
-    if (tag[1]) out.push({ kind: "close", name });
+    const { token, end } = tokenAt(src, i);
+    if (!token) text += src.slice(i, end);
     else {
-      out.push({ kind: "open", name, attrs: splitAttrs(inner), selfClosing: /\/\s*$/.test(inner) });
-      const lower = name.toLowerCase();
-      if (RAW.has(lower)) {
-        // Raw content runs to the matching close tag.
-        const re = new RegExp(`</${lower}(?:[\\s/][^>]*)?>`, "i");
-        const rest = src.slice(j + 1);
-        const m = re.exec(rest);
-        const content = m ? rest.slice(0, m.index) : rest;
-        if (content) out.push({ kind: "text", text: content });
-        if (m) out.push({ kind: "close", name: rest.slice(m.index + 2, m.index + 2 + lower.length) });
-        i = j + 1 + (m ? m.index + m[0].length : rest.length);
-        continue;
-      }
+      flush();
+      out.push(token);
     }
-    i = j + 1;
+    i = end;
+    if (token?.kind !== "open") continue;
+    const lower = token.name.toLowerCase();
+    if (!RAW.has(lower) && lower !== "title") continue;
+    // The content runs to the matching end tag, whatever is in it.
+    const stop = rawEnd(src, i, lower);
+    if (stop > i) out.push({ kind: "text", text: src.slice(i, stop) });
+    i = stop;
   }
   flush();
   return out;
@@ -291,8 +349,15 @@ export interface HtmlMinifyOptions {
   minifyStyles: boolean;
 }
 
+/** Whether a script, style, title or the like has "<" in its text. */
+function holdsMarkup(list: HtmlNode[]): boolean {
+  return list.some((n) => n.type === "element" && (((RAW.has(n.lower) && n.lower !== "pre") || n.lower === "title") ? n.children.some((c) => c.type === "text" && c.text.includes("<")) : holdsMarkup(n.children)));
+}
+
 export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
   const nodes = parseHtml(src);
+  // In SVG and MathML a style or title holds markup, unlike in HTML. Where one does, "comments" may be part of a value: only plain ones go.
+  const doubtful = /<(?:svg|math)[ \t\n\f\r/>]/i.test(src) && holdsMarkup(nodes);
   function out(list: HtmlNode[], parentRaw: boolean, edge: boolean): string {
     let s = "";
     list.forEach((n, i) => {
@@ -309,11 +374,13 @@ export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
         s += t;
       } else if (n.type === "comment") {
         // Conditional comments carry markup for old browsers; licence comments start with <!--!.
-        if (!o.removeComments || /^<!--\[if|^<!--!/.test(n.text)) s += n.text;
+        if (!o.removeComments || /^<!--\[if|^<!--!/.test(n.text) || (doubtful && /["'<>]/.test(n.text.slice(4, -3)))) s += n.text;
+        // Without the comment, the texts around it might become a tag or an entity.
+        else if (/(?:<[/!?]?|&#?\w*)$/.test(s.slice(-40))) s += "<!---->";
       } else if (n.type === "doctype" || n.type === "stray") s += n.text;
       else {
         s += openTag(n);
-        if (n.lower === "style" && o.minifyStyles) {
+        if (n.lower === "style" && o.minifyStyles && !doubtful) {
           const css = n.children.map((c) => (c.type === "text" ? c.text : "")).join("");
           try {
             const small = minifyCss(css, { keepLicense: true, removeEmpty: true });
