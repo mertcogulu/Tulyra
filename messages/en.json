@@ -22095,7 +22095,7 @@
         "stats": "{paragraphs} paragraphs · {words} words · {tables} tables · {images} images",
         "listMarkers": "Add “•” and “1.” in front of list items",
         "embedImages": "Embed images in the HTML file (one self-contained file)",
-        "note": "Headers, footers, footnotes and comments are not part of the main text and are left out. The text of text boxes follows the paragraph they belong to. Tracked changes are shown as accepted.",
+        "note": "Headers, footers, footnotes and comments are not part of the main text and are left out. The text of text boxes follows the paragraph they belong to. Tracked changes are shown as accepted, and hidden text is left out.",
         "empty": "This document has no text.",
         "download": "Download",
         "copy": "Copy text",
@@ -22153,7 +22153,7 @@
         "stats": "{paragraphs} paragraphs · {words} words · {tables} tables · {images} images",
         "listMarkers": "Add “•” and “1.” in front of list items",
         "embedImages": "Embed images in the HTML file (one self-contained file)",
-        "note": "Headers, footers, footnotes and comments are not part of the main text and are left out. The text of text boxes follows the paragraph they belong to. Tracked changes are shown as accepted.",
+        "note": "Headers, footers, footnotes and comments are not part of the main text and are left out. The text of text boxes follows the paragraph they belong to. Tracked changes are shown as accepted, and hidden text is left out.",
         "empty": "This document has no text.",
         "download": "Download",
         "copy": "Copy text",
@@ -22550,7 +22550,7 @@
         },
         {
           "q": "What is kept from the files I open?",
-          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers, the text of footnotes and endnotes, and PNG, JPEG or GIF pictures with their size. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers, footers and notes, comments and tracked changes are not shown and are not saved, so keep the original if you need them. The text in text boxes and shapes becomes ordinary paragraphs after the one they belong to. Word 97–2003 (.doc) files are opened without their fonts and sizes. Common charts are kept with their values and can be resized; special ones (radar, stock, surface and the like) are left out. Tables keep their merged cells, also when rows and columns are added or removed."
+          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers, the text of footnotes and endnotes, and PNG, JPEG or GIF pictures with their size. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers, footers and notes, comments and hidden text are not shown and are not saved, and tracked changes count as accepted, so keep the original if you need them. The text in text boxes and shapes becomes ordinary paragraphs after the one they belong to. Word 97–2003 (.doc) files are opened without their fonts and sizes. Common charts are kept with their values and can be resized; special ones (radar, stock, surface and the like) are left out. Tables keep their merged cells, also when rows and columns are added or removed."
         },
         {
           "q": "Which formats can I save?",

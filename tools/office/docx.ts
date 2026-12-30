@@ -132,9 +132,12 @@ const utf8 = new TextDecoder();
 const PAGE_MARK = "\f";
 const on = (n: XNode | undefined) => !!n && !["0", "false", "off", "none"].includes(n.attrs["w:val"] ?? "");
 
+/** Whether properties say that a row or a paragraph's mark was deleted, or moved away, with changes tracked. */
+const isDeleted = (pr: XNode | undefined): boolean => !!pr && elements(pr).some((x) => x.name === "w:del" || x.name === "w:moveFrom");
+
 /** The rows of a table, or the cells of a row, those in content controls included. */
 const partsOf = (n: XNode, name: string): XNode[] =>
-  elements(n).flatMap((c) => (c.name === name ? [c] : c.name === "w:sdt" || c.name === "w:sdtContent" || c.name === "w:customXml" || c.name === "w:ins" ? partsOf(c, name) : []));
+  elements(n).flatMap((c) => (c.name === name ? [c] : c.name === "w:sdt" || c.name === "w:sdtContent" || c.name === "w:customXml" || c.name === "w:ins" || c.name === "w:moveTo" ? partsOf(c, name) : []));
 
 /** The contents of the text boxes in a drawing, in order. Word saves a box twice, for newer and older programs: the first is taken. */
 function textBoxes(drawing: XNode, out: XNode[] = []): XNode[] {
@@ -220,6 +223,8 @@ export function readDocx(data: Uint8Array): DocxDocument {
   const sizeOf = new Map<string, number | undefined>();
   const fontOf = new Map<string, string | undefined>();
   const breaksBefore = new Set<string>();
+  // Styles whose text is hidden ("Hidden" in Word's font settings).
+  const hiddenStyles = new Set<string>();
   let defaultStyle: string | undefined;
   let defaultSize = 10;
   let defaultFont: string | undefined;
@@ -289,6 +294,16 @@ export function readDocx(data: Uint8Array): DocxDocument {
       return based ? breakBefore(based, seen + 1) : undefined;
     };
     for (const id of styles.keys()) if (breakBefore(id)) breaksBefore.add(id);
+    const styleHides = (id: string, seen = 0): boolean => {
+      const s = styles.get(id);
+      if (!s || seen > 10) return false;
+      const rPr = elements(s).find((c) => c.name === "w:rPr");
+      const own = rPr && elements(rPr).find((c) => c.name === "w:vanish");
+      if (own) return on(own);
+      const based = find(s, "w:basedOn")?.attrs["w:val"];
+      return based ? styleHides(based, seen + 1) : false;
+    };
+    for (const id of styles.keys()) if (styleHides(id)) hiddenStyles.add(id);
   }
 
   // Numbering: numId → abstract list → format per level.
@@ -321,11 +336,21 @@ export function readDocx(data: Uint8Array): DocxDocument {
   };
   // The text boxes met in the paragraph being read: their text follows it.
   let boxed: XNode[] = [];
+  // Whether the style of the paragraph being read hides its text.
+  let hiddenPara = false;
+  /** Whether a run is hidden: by its own setting, or by one of its two styles (both together show it, as in Word). */
+  const isHidden = (pr: XNode | undefined): boolean => {
+    const own = pr && elements(pr).find((x) => x.name === "w:vanish");
+    if (own) return on(own);
+    const styled = pr && elements(pr).find((x) => x.name === "w:rStyle")?.attrs["w:val"];
+    return hiddenPara !== (!!styled && hiddenStyles.has(styled));
+  };
   const runsOf = (node: XNode, out: Run[], href?: string) => {
     for (const c of elements(node)) {
       switch (c.name) {
         case "w:r": {
           const pr = elements(c).find((x) => x.name === "w:rPr");
+          if (isHidden(pr)) break;
           const fmt = pr
             ? { bold: on(find(pr, "w:b")), italic: on(find(pr, "w:i")), underline: !!find(pr, "w:u") && find(pr, "w:u")!.attrs["w:val"] !== "none", strike: on(find(pr, "w:strike")) || on(find(pr, "w:dstrike")), sup: find(pr, "w:vertAlign")?.attrs["w:val"] === "superscript", sub: find(pr, "w:vertAlign")?.attrs["w:val"] === "subscript", ...runColors(pr), ...runSize(pr), ...runFont(pr, theme) }
             : {};
@@ -379,6 +404,7 @@ export function readDocx(data: Uint8Array): DocxDocument {
           break;
         }
         case "w:ins":
+        case "w:moveTo":
         case "w:smartTag":
         case "w:fldSimple":
         case "w:customXml":
@@ -423,7 +449,9 @@ export function readDocx(data: Uint8Array): DocxDocument {
     }
     const jc = pr && find(pr, "w:jc")?.attrs["w:val"];
     const align = jc === "center" ? "center" : jc === "right" || jc === "end" ? "right" : jc === "both" || jc === "distribute" ? "justify" : undefined;
+    hiddenPara = hiddenStyles.has(style ?? defaultStyle ?? "");
     const runs = runsOf(p, []);
+    hiddenPara = false;
     // Text without a size or font of its own has its paragraph style's (headings keep their heading style's).
     if (!heading) {
       const size = (style ? sizeOf.get(style) : undefined) ?? (defaultStyle ? sizeOf.get(defaultStyle) : undefined) ?? defaultSize;
@@ -479,6 +507,14 @@ export function readDocx(data: Uint8Array): DocxDocument {
     boxed = outer;
     const pr = elements(c).find((x) => x.name === "w:pPr");
     const own = pr && elements(pr).find((x) => x.name === "w:pageBreakBefore");
+    // A paragraph with nothing to show whose mark is hidden or deleted as well isn't there; one that ends a section stays.
+    const mark = pr && elements(pr).find((x) => x.name === "w:rPr");
+    if (!para.runs.length && !texts.length && !newPageAfter.has(c)) {
+      hiddenPara = hiddenStyles.has((pr && find(pr, "w:pStyle")?.attrs["w:val"]) || defaultStyle || "");
+      const gone = isDeleted(mark) || isHidden(mark);
+      hiddenPara = false;
+      if (gone) return;
+    }
     const style = pr && find(pr, "w:pStyle")?.attrs["w:val"];
     const before = started && (own ? on(own) : !!style && breaksBefore.has(style));
     const marks = para.runs.filter((r) => r.text === PAGE_MARK).length;
@@ -514,7 +550,7 @@ export function readDocx(data: Uint8Array): DocxDocument {
     for (const c of elements(node)) {
       if (c.name === "w:p") placeParagraph(c, out, cell);
       else if (c.name === "w:tbl") {
-        const rows = partsOf(c, "w:tr").map((tr) =>
+        const rows = partsOf(c, "w:tr").filter((tr) => !isDeleted(elements(tr).find((x) => x.name === "w:trPr"))).map((tr) =>
           partsOf(tr, "w:tc").map((tc): FileCell => {
             const pr = elements(tc).find((x) => x.name === "w:tcPr");
             const of = (name: string) => (pr ? elements(pr).find((x) => x.name === name) : undefined);
@@ -612,7 +648,7 @@ function docxRunning(sect: XNode, styles: Map<string, XNode>, part: (relId: stri
           if (!token) walk(c);
           else if (!hidden()) out += token;
         } else if (c.name === "w:sdt") walk(find(c, "w:sdtContent") ?? c);
-        else if (c.name === "w:hyperlink" || c.name === "w:ins" || c.name === "w:smartTag" || c.name === "w:customXml") walk(c);
+        else if (c.name === "w:hyperlink" || c.name === "w:ins" || c.name === "w:moveTo" || c.name === "w:smartTag" || c.name === "w:customXml") walk(c);
       }
     };
     walk(p);

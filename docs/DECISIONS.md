@@ -4353,3 +4353,14 @@ other columns. They are now read from DOCX, ODT, RTF, DOC and HTML, shown in the
   tied to hidden or deleted text of a DOC file was shown at the end.
 - **Left out:** merging and splitting cells in the editor, column widths, and borders and fills of cells.
 - Checked by reading written files back and with files built by hand; not opened in Word or LibreOffice.
+
+## D-250 — Hidden and tracked text of documents (2026-12-30)
+Text that Word or LibreOffice doesn't show stays out of opened DOCX, RTF and ODT files, as it already did for DOC files: it appeared
+in the editor and in every converted file, where its writer may not have expected it.
+
+- Hidden text by its own setting or by its style; in ODT files also hidden sections, and text and paragraphs hidden by a condition, as it
+  stood when the file was saved. Notes, pictures and text boxes in hidden text go with it.
+- Tracked changes count as accepted throughout: text deleted in RTF files no longer comes back, deleted rows of DOCX tables are left out, and
+  text moved in a DOCX file, which was lost at both places, stands at its new one.
+- A paragraph whose text and mark are both hidden or deleted leaves no empty line.
+- **Left out:** joining two paragraphs when only the mark between them was deleted, and conditions of styles.

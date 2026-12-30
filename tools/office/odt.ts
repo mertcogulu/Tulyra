@@ -37,10 +37,15 @@ interface StyleInfo {
   /** Names a page style (style:master-page-name), which starts a new page. Not inherited. */
   master?: boolean;
   masterName?: string;
+  /** Hides its text (text:display). */
+  hidden?: boolean;
 }
 
 /** Whether a break property starts a new page ("page", or ODF 1.3's "even-page" and "odd-page"). */
 const pageBreakOf = (v: string | undefined) => (v === undefined ? undefined : /page$/.test(v));
+
+/** Whether a style hides its text; undefined when it doesn't say (or leaves it to a condition). */
+const hiddenBy = (display: string | undefined) => (display === "none" ? true : display === "true" ? false : undefined);
 
 /** A style's text properties; `faces` gives the family of each declared font face. */
 function textProps(n: XNode | undefined, faces?: Map<string, string>): Format {
@@ -132,6 +137,7 @@ export function readOdt(data: Uint8Array): DocxDocument {
             breakAfter: pageBreakOf(breaks?.attrs["fo:break-after"]),
             master: !!s.attrs["style:master-page-name"],
             masterName: s.attrs["style:master-page-name"] || undefined,
+            hidden: hiddenBy(find(s, "style:text-properties")?.attrs["text:display"]),
           });
         } else if (s.name === "text:list-style") {
           const levels = new Map<number, boolean>();
@@ -156,7 +162,7 @@ export function readOdt(data: Uint8Array): DocxDocument {
     const s = styles.get(name);
     if (!s) return { fmt: {} };
     const p = style(s.parent, depth + 1);
-    const r: StyleInfo = { fmt: { ...p.fmt, ...s.fmt }, align: s.align ?? p.align, listStyle: s.listStyle ?? p.listStyle, breakBefore: s.breakBefore ?? p.breakBefore, breakAfter: s.breakAfter ?? p.breakAfter, master: s.master };
+    const r: StyleInfo = { fmt: { ...p.fmt, ...s.fmt }, align: s.align ?? p.align, listStyle: s.listStyle ?? p.listStyle, breakBefore: s.breakBefore ?? p.breakBefore, breakAfter: s.breakAfter ?? p.breakAfter, master: s.master, hidden: s.hidden ?? p.hidden };
     resolved.set(name, r);
     return r;
   };
@@ -180,6 +186,8 @@ export function readOdt(data: Uint8Array): DocxDocument {
     const blocks: Block[] = [];
     const paragraph = (n: XNode, heading: number, list?: Paragraph["list"]) => {
       const st = style(n.attrs["text:style-name"]);
+      // Hidden by its style, or by a field in it whose condition held when the file was saved.
+      if (st.hidden || elements(n).some((c) => c.name === "text:hidden-paragraph" && c.attrs["text:is-hidden"] === "true")) return;
       const p: Paragraph = { type: "p", heading, runs: [] };
       if (list) p.list = list;
       if (st.align) p.align = st.align;
@@ -207,10 +215,15 @@ export function readOdt(data: Uint8Array): DocxDocument {
             push("\n", f);
             return;
           case "text:span": {
-            const g = { ...f, ...style(x.attrs["text:style-name"]).fmt };
+            const st = style(x.attrs["text:style-name"]);
+            if (st.hidden) return;
+            const g = { ...f, ...st.fmt };
             for (const c of x.children) inline(c, g);
             return;
           }
+          case "text:hidden-text":
+            if (x.attrs["text:is-hidden"] !== "true") push(textOf(x), f);
+            return;
           case "text:a": {
             const href = (x.attrs["xlink:href"] ?? "").trim();
             const g: Format = /^(https?:|mailto:)/i.test(href) ? { ...f, href } : f;
@@ -367,6 +380,11 @@ export function readOdt(data: Uint8Array): DocxDocument {
           }
           break;
         }
+        case "text:section":
+          // Hidden always, or by a condition that held when the file was saved.
+          if (n.attrs["text:display"] === "none" || n.attrs["text:is-hidden"] === "true") break;
+          blocks.push(...convert(n, listCtx));
+          break;
         case "text:table-of-content-source":
         case "text:alphabetical-index-source":
         case "text:sequence-decls":

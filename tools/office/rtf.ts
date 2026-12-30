@@ -30,6 +30,9 @@ interface State {
   sup: boolean;
   sub: boolean;
   font: number;
+  /** Hidden (\v), or deleted with changes tracked (\deleted). */
+  hidden?: boolean;
+  deleted?: boolean;
   /** Text size in half points (\fs), when the file sets one; text without one is 12 points. */
   fs?: number;
   uc: number;
@@ -164,6 +167,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
   };
   function addText(text: string) {
     if (!text) return;
+    if ((st.hidden || st.deleted) && (st.dest === "text" || st.dest === "note" || st.dest === "running")) return;
     switch (st.dest) {
       case "text": {
         const f = fmt();
@@ -446,7 +450,7 @@ export function readRtf(data: Uint8Array): DocxDocument {
         st.dest = st.dest === "text" || st.dest === "shape" ? "shape" : "skip";
         return;
       case "shptxt":
-        if (st.dest === "shape") openBox();
+        if (st.dest === "shape" && !st.hidden && !st.deleted) openBox();
         else st.dest = "skip";
         return;
       case "field":
@@ -528,6 +532,15 @@ export function readRtf(data: Uint8Array): DocxDocument {
       return;
     }
     if (st.dest === "shape") return;
+    if ((word === "v" || word === "deleted") && (st.dest === "text" || st.dest === "note" || st.dest === "running")) {
+      flushBytes();
+      st[word === "v" ? "hidden" : "deleted"] = on;
+      return;
+    }
+    if (word === "plain") {
+      flushBytes();
+      st.hidden = st.deleted = false;
+    }
     if (st.dest === "running" && runningControl(word, param)) return;
     if (st.dest === "note" && noteControl(word)) return;
     // Table definitions.
@@ -783,9 +796,10 @@ export function readRtf(data: Uint8Array): DocxDocument {
       const parent = stack.pop();
       depthGuard--;
       // Complete the destination this group held.
+      const unseen = !!(parent?.hidden || parent?.deleted);
       if (closing.dest === "note" && parent?.dest === "text") {
         const run = noteRun(note.text, note.end);
-        if (run) runs.push(run);
+        if (run && !unseen) runs.push(run);
       } else if (closing.dest === "running" && parent?.dest !== "running") {
         if (line.text) endLine();
         if (line.cells.length) running[line.into].push(rowLine(line.cells));
@@ -794,7 +808,9 @@ export function readRtf(data: Uint8Array): DocxDocument {
       else if (closing.dest === "pn" && parent && parent.dest !== "pn") parent.pnBullet = closing.pnBullet;
       else if (closing.dest === "pict" && parent?.dest !== "pict") {
         const bytes = pict.bin ?? Uint8Array.from(pict.hex);
-        if (parent?.dest === "text" && !((pict.kind === "png" || pict.kind === "jpeg") && bytes.length > 8)) skippedImages++;
+        if (unseen) {
+          // A hidden picture isn't one that was left out.
+        } else if (parent?.dest === "text" && !((pict.kind === "png" || pict.kind === "jpeg") && bytes.length > 8)) skippedImages++;
         else if (parent?.dest === "text") {
           const path = `rtf/image${media.size + 1}.${pict.kind === "jpeg" ? "jpg" : "png"}`;
           media.set(path, bytes);

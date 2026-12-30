@@ -22095,7 +22095,7 @@
         "stats": "{paragraphs} paragraf · {words} sözcük · {tables} tablo · {images} görsel",
         "listMarkers": "Liste öğelerinin başına “•” ve “1.” ekle",
         "embedImages": "Görselleri HTML dosyasına göm (tek, bağımsız dosya)",
-        "note": "Üst bilgi, alt bilgi, dipnot ve yorumlar ana metnin parçası değildir ve alınmaz. Metin kutularındaki yazılar, bağlı oldukları paragraftan sonra gelir. İzlenen değişiklikler kabul edilmiş olarak gösterilir.",
+        "note": "Üst bilgi, alt bilgi, dipnot ve yorumlar ana metnin parçası değildir ve alınmaz. Metin kutularındaki yazılar, bağlı oldukları paragraftan sonra gelir. İzlenen değişiklikler kabul edilmiş olarak gösterilir, gizli metin alınmaz.",
         "empty": "Bu belgede metin yok.",
         "download": "İndir",
         "copy": "Metni kopyala",
@@ -22153,7 +22153,7 @@
         "stats": "{paragraphs} paragraf · {words} sözcük · {tables} tablo · {images} görsel",
         "listMarkers": "Liste öğelerinin başına “•” ve “1.” ekle",
         "embedImages": "Görselleri HTML dosyasına göm (tek, bağımsız dosya)",
-        "note": "Üst bilgi, alt bilgi, dipnot ve yorumlar ana metnin parçası değildir ve alınmaz. Metin kutularındaki yazılar, bağlı oldukları paragraftan sonra gelir. İzlenen değişiklikler kabul edilmiş olarak gösterilir.",
+        "note": "Üst bilgi, alt bilgi, dipnot ve yorumlar ana metnin parçası değildir ve alınmaz. Metin kutularındaki yazılar, bağlı oldukları paragraftan sonra gelir. İzlenen değişiklikler kabul edilmiş olarak gösterilir, gizli metin alınmaz.",
         "empty": "Bu belgede metin yok.",
         "download": "İndir",
         "copy": "Metni kopyala",
@@ -22550,7 +22550,7 @@
         },
         {
           "q": "Açtığım dosyalardan neler korunur?",
-          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları, dipnot ve sonnotların metni ve boyutlarıyla birlikte PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar ve izlenen değişiklikler gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Metin kutularındaki ve şekillerdeki yazılar, bağlı oldukları paragraftan sonra normal paragraf olur. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır. Yaygın grafikler değerleriyle korunur ve boyutlandırılabilir; özel olanlar (radar, borsa, yüzey ve benzerleri) dışarıda kalır. Tablolar birleşik hücrelerini korur, satır ve sütun eklenip silinirken de."
+          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları, dipnot ve sonnotların metni ve boyutlarıyla birlikte PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar ve gizli metin gösterilmez ve kaydedilmez, izlenen değişiklikler kabul edilmiş sayılır; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Metin kutularındaki ve şekillerdeki yazılar, bağlı oldukları paragraftan sonra normal paragraf olur. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır. Yaygın grafikler değerleriyle korunur ve boyutlandırılabilir; özel olanlar (radar, borsa, yüzey ve benzerleri) dışarıda kalır. Tablolar birleşik hücrelerini korur, satır ve sütun eklenip silinirken de."
         },
         {
           "q": "Hangi biçimlerde kaydedebilirim?",
