@@ -4675,3 +4675,11 @@ All other number fields of the site were checked and already did.
 - **Invoices:** the saved JSON names the language its numbers were typed in, and they are rewritten when it is opened on a page in another one:
   "1.500" was 1500 on the Turkish page and 1.5 on the English. Older files have no such mark and are read as before.
 - **Number fields:** a number starting with 0 has no thousands separator; "0.125" was read as 125 on Turkish pages, "0,125" on English ones.
+
+## D-284 — Recipes, shared costs and typed dates (2026-12-30)
+- **Recipe scaler:** "1.500 g" on the Turkish page, "1,500 g" on the English and "1 500 г" on the Russian are fifteen hundred; they were read as
+  one and a half or as 1. Only the amounts at the start of a line are read this way.
+- **Shared costs:** each amount is rounded to cents before the total, so that what is owed always adds up; sales tax is the difference of the
+  rounded amounts shown.
+- **Dates with dots:** the lists of holidays and calendar events also take 29.10.2026, and 29.10 for every year. Slashes are not taken, as
+  the order of day and month can't be told from them.

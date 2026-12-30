@@ -34,6 +34,10 @@ describe("trip settlement", () => {
     expect(w.share).toEqual([60, 30]);
     expect(w.payments).toEqual([{ from: 1, to: 0, amount: 30 }]);
     expect(settle([10, 10]).payments).toEqual([]);
+    // Amounts are rounded one by one, so nothing is left over.
+    const r3 = settle([1.005, 1.005, 0]);
+    expect(r3.total).toBe(2.02);
+    expect(r3.balance.reduce((s, x) => s + Math.round(x * 100), 0)).toBe(0);
   });
 });
 
@@ -52,6 +56,9 @@ describe("kitchen", () => {
     expect(parseIngredient("200 g flour")).toEqual({ amount: 200, rest: "g flour" });
     expect(parseIngredient("1 1/2 cups milk")).toEqual({ amount: 1.5, rest: "cups milk" });
     expect(parseIngredient("1½ tsp salt")).toEqual({ amount: 1.5, rest: "tsp salt" });
+    expect(scaleRecipe("1.500 g un\n1,5 su bardağı süt\n1.000-1.500 ml su\n2 yumurta 1.500 g", 1, 2, ",", ".")).toEqual(["3000 g un", "3 su bardağı süt", "2000–3000 ml su", "4 yumurta 1.500 g"]);
+    expect(scaleRecipe("1,500 g flour\n1.5 cups", 1, 2, ".", ",")).toEqual(["3000 g flour", "3 cups"]);
+    expect(scaleRecipe("1 500 г муки\n1 1/2 стакана\n1.500 кг", 1, 2, ",", " ")).toEqual(["3000 г муки", "3 стакана", "3 кг"]);
     expect(parseIngredient("½ lemon")).toEqual({ amount: 0.5, rest: "lemon" });
     expect(parseIngredient("2,5 dl cream")).toEqual({ amount: 2.5, rest: "dl cream" });
     expect(parseIngredient("2-3 eggs")).toEqual({ amount: 2, amountTo: 3, rest: "eggs" });

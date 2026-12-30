@@ -9,7 +9,8 @@ export function salesTax(amount: number, rates: number[], quantity: number, mode
   const total = amount * quantity;
   const net = mode === "add" ? total : total / (1 + rate / 100);
   const gross = mode === "add" ? total * (1 + rate / 100) : total;
-  return { rate, net: roundCents(net), tax: roundCents(gross - net), gross: roundCents(gross) };
+  // The tax as the difference of the rounded amounts, so that net and tax add up to the total shown.
+  return { rate, net: roundCents(net), tax: roundCents(roundCents(gross) - roundCents(net)), gross: roundCents(gross) };
 }
 
 export interface InflationRow {
@@ -42,7 +43,8 @@ export interface Payment {
 export function settle(paid: number[], weights?: number[]): { share: number[]; balance: number[]; payments: Payment[]; total: number } {
   const w = weights ?? paid.map(() => 1);
   const wSum = w.reduce((s, x) => s + x, 0);
-  const totalCents = Math.round(paid.reduce((s, x) => s + x, 0) * 100);
+  const paidCents = paid.map((x) => Math.round(roundCents(x) * 100));
+  const totalCents = paidCents.reduce((s, x) => s + x, 0);
   // Shares in whole cents; leftover cents go to the people with the largest remainders.
   const exact = w.map((x) => (wSum ? (totalCents * x) / wSum : 0));
   const share = exact.map(Math.floor);
@@ -53,7 +55,7 @@ export function settle(paid: number[], weights?: number[]): { share: number[]; b
     share[i]!++;
     left--;
   }
-  const balance = paid.map((p, i) => Math.round(p * 100) - share[i]!);
+  const balance = paidCents.map((p, i) => p - share[i]!);
   const debt = balance.map((b, i) => ({ i, b })).filter((x) => x.b < 0);
   const cred = balance.map((b, i) => ({ i, b })).filter((x) => x.b > 0);
   const payments: Payment[] = [];
@@ -106,9 +108,19 @@ export interface Ingredient {
   rest: string;
 }
 
-/** Read the leading amount of a recipe line: 2, 1.5, 1,5, 1/2, 1 1/2, ½, 1½, 2-3. */
-export function parseIngredient(line: string): Ingredient {
-  const s = line.trim();
+/** Whole numbers in groups of three, by the mark between them: "1.500 g" in Turkish, "1,500 g" in English, "1 500 г" in Russian. */
+const GROUPED: Record<string, RegExp> = {
+  ".": /[1-9]\d{0,2}(?:\.\d{3})+(?![\d.,])/g,
+  ",": /[1-9]\d{0,2}(?:,\d{3})+(?![\d.,])/g,
+  " ": /[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+(?![\d.,/])/g,
+};
+
+/** Read the leading amount of a recipe line: 2, 1.5, 1,5, 1/2, 1 1/2, ½, 1½, 2-3; and 1.500 when `group` marks thousands. */
+export function parseIngredient(line: string, group?: string): Ingredient {
+  let s = line.trim();
+  // Only the amounts at the start: what follows stays as it is written.
+  const lead = /^[\d.,\s\u00a0\u202f–-]+/.exec(s)?.[0] ?? "";
+  if (group && GROUPED[group]) s = lead.replace(GROUPED[group], (x) => x.replace(/\D/g, "")) + s.slice(lead.length);
   const num = String.raw`(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?\s*[½⅓⅔¼¾⅕⅛⅜⅝⅞]?|[½⅓⅔¼¾⅕⅛⅜⅝⅞])`;
   const m = new RegExp(`^(${num})(?:\\s*[-–]\\s*(${num}))?\\s*(.*)$`).exec(s);
   if (!m) return { amount: null, rest: s };
@@ -154,11 +166,11 @@ export function niceAmount(x: number, decimalSep = "."): string {
 }
 
 /** Scale each line of a recipe from `from` servings to `to` servings. */
-export function scaleRecipe(text: string, from: number, to: number, decimalSep = "."): string[] {
+export function scaleRecipe(text: string, from: number, to: number, decimalSep = ".", group?: string): string[] {
   const f = to / from;
   return text.split(/\r?\n/).map((line) => {
     if (!line.trim()) return "";
-    const p = parseIngredient(line);
+    const p = parseIngredient(line, group);
     if (p.amount === null) return line.trim();
     const a = niceAmount(p.amount * f, decimalSep);
     const amt = p.amountTo !== undefined ? `${a}–${niceAmount(p.amountTo * f, decimalSep)}` : a;

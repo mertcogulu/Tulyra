@@ -58,5 +58,8 @@ test.describe("Daily tools", () => {
     await page.getByTestId("rs-input").fill("1,3 dl krema");
     await page.getByTestId("rs-to").fill("5");
     await expect(page.getByTestId("rs-output")).toHaveValue("1,63 dl krema");
+    await page.getByTestId("rs-to").fill("8");
+    await page.getByTestId("rs-input").fill("1.500 g un");
+    await expect(page.getByTestId("rs-output")).toHaveValue("3000 g un");
   });
 });

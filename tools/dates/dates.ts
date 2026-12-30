@@ -102,12 +102,13 @@ export function addWorkdays(from: YMD, n: number, weekend: Weekend, holidays: Se
   return fromDayNumber(day);
 }
 
-/** Holiday dates typed one per line (or separated by commas) as YYYY-MM-DD. */
+/** Holiday dates typed one per line (or separated by commas) as YYYY-MM-DD or 29.10.2026. */
 export function parseHolidays(text: string): { days: Set<number>; bad: string[] } {
   const days = new Set<number>();
   const bad: string[] = [];
   for (const part of text.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean)) {
-    const d = parseISODate(part);
+    const dotted = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(part);
+    const d = parseISODate(dotted ? `${dotted[3]}-${dotted[2]!.padStart(2, "0")}-${dotted[1]!.padStart(2, "0")}` : part);
     if (d) days.add(dayNumber(d));
     else bad.push(part);
   }

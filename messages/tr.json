@@ -5271,7 +5271,7 @@
       "howTo": [
         "Say veya Ekle'yi seçin.",
         "Tarihleri (veya iş günü sayısını) girin ve hafta sonunu seçin.",
-        "Tatilleri de atlamak için her satıra bir tane olacak şekilde YYYY-AA-GG olarak ekleyin."
+        "Tatilleri de atlamak için her satıra bir tane olacak şekilde 29.10.2026 veya 2026-10-29 gibi ekleyin."
       ],
       "faq": [
         {
@@ -5307,8 +5307,8 @@
           "sun": "Yalnızca pazar"
         },
         "holidays": "Tatiller (isteğe bağlı)",
-        "holidaysHint": "Her satıra bir tarih, YYYY-AA-GG biçiminde. Hafta sonuna denk gelen tatiller bir şey değiştirmez.",
-        "badHolidays": "YYYY-AA-GG biçiminde tarih değil: {items}",
+        "holidaysHint": "Her satıra bir tarih, 29.10.2026 veya 2026-10-29 gibi. Hafta sonuna denk gelen tatiller bir şey değiştirmez.",
+        "badHolidays": "29.10.2026 veya 2026-10-29 gibi bir tarih değil: {items}",
         "countResult": "İş günü",
         "addResult": "Tarih",
         "calendarDays": "Takvim günü",
@@ -19994,8 +19994,8 @@
         "portrait": "Dikey",
         "weekNumbers": "ISO hafta numaralarını göster",
         "events": "Etkinlikler (isteğe bağlı)",
-        "eventHint": "Her satıra bir tane: 2026-12-31 Yılbaşı gecesi veya her yıl için 12-31 Doğum günü.",
-        "badEvents": "{n} satır okunamadı. YYYY-AA-GG veya AA-GG, ardından metni yazın."
+        "eventHint": "Her satıra bir tane: 31.12.2026 Yılbaşı gecesi veya her yıl için 31.12 Doğum günü. 2026-12-31 ve 12-31 de olur.",
+        "badEvents": "{n} satır okunamadı. 31.12.2026, 31.12, 2026-12-31 veya 12-31 gibi bir tarihle başlayın, ardından metni yazın."
       }
     },
     "resume-template-builder": {
@@ -20299,7 +20299,7 @@
         },
         {
           "q": "Hangi CSV biçimini okuyor?",
-          "a": "name, start ve end (ayrıca task, title, begin, finish) içeren bir başlık satırı ve isteğe bağlı progress ile group. Tarihler YYYY-AA-GG; virgül, noktalı virgül ve sekme çalışır."
+          "a": "name, start ve end (ayrıca task, title, begin, finish) içeren bir başlık satırı ve isteğe bağlı progress ile group. Tarihler 30.12.2026 veya 2026-12-30 gibi yazılabilir; virgül, noktalı virgül ve sekme çalışır."
         },
         {
           "q": "Zaman ölçeği nasıl seçiliyor?",

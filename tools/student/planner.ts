@@ -102,7 +102,8 @@ export function today(now = new Date()): Ymd {
 }
 
 /**
- * Events, one per line: "2026-12-31 New Year's Eve" or "12-31 Birthday" (every year).
+ * Events, one per line: "2026-12-31 New Year's Eve" or "12-31 Birthday" (every year);
+ * with dots the day comes first: "31.12.2026", "31.12".
  * Returns them keyed by ISO date for the given year, and the lines that couldn't be read.
  */
 export function parseEvents(text: string, year: number): { byDate: Map<string, string[]>; bad: number } {
@@ -112,15 +113,16 @@ export function parseEvents(text: string, year: number): { byDate: Map<string, s
     const line = raw.trim();
     if (!line) continue;
     const m = /^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})\s+(.+)$/.exec(line);
-    const y = m?.[1] ? +m[1] : year;
-    const date = m ? parseIso(`${y}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}`) : null;
-    if (!m || !date) {
+    const dots = m ? null : /^(\d{1,2})\.(\d{1,2})(?:\.(\d{4})|\.)?\s+(.+)$/.exec(line);
+    const [y, month, day, title] = m ? [m[1], m[2], m[3], m[4]] : dots ? [dots[3], dots[2], dots[1], dots[4]] : [];
+    const date = month && day ? parseIso(`${y ?? year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`) : null;
+    if (!title || !date) {
       bad++;
       continue;
     }
     if (date.y !== year) continue;
     const key = toIso(date);
-    byDate.set(key, [...(byDate.get(key) ?? []), m[4]!.slice(0, 80)]);
+    byDate.set(key, [...(byDate.get(key) ?? []), title.slice(0, 80)]);
   }
   return { byDate, bad };
 }

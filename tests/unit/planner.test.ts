@@ -54,6 +54,13 @@ describe("planner dates", () => {
       ["2026-04-23", ["Holiday"]],
     ]);
     expect(r.bad).toBe(2);
+    const dots = parseEvents("29.10 Cumhuriyet Bayramı\n31.12.2026 Yılbaşı\n1.5. Tatil\n30.2 yok\n1.500 g un", 2026);
+    expect([...dots.byDate.entries()]).toEqual([
+      ["2026-10-29", ["Cumhuriyet Bayramı"]],
+      ["2026-12-31", ["Yılbaşı"]],
+      ["2026-05-01", ["Tatil"]],
+    ]);
+    expect(dots.bad).toBe(2);
     expect(lines(" a \n\n b\nc", 2)).toEqual(["a", "b"]);
   });
 });

@@ -337,7 +337,7 @@ export function RecipeScalerTool({ slug, messages }: ToolUiProps<ValuesInputSpec
   const T = parseNumber(to, locale);
   const ok = F > 0 && T > 0;
   const sep = (1.5).toLocaleString(locale).includes(",") ? "," : ".";
-  const out = ok ? scaleRecipe(text, F, T, sep).join("\n") : "";
+  const out = ok ? scaleRecipe(text, F, T, sep, locale === "tr" ? "." : locale === "ru" ? " " : ",").join("\n") : "";
 
   return (
     <div className="space-y-4">

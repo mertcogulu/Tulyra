@@ -73,6 +73,9 @@ describe("calendar dates", () => {
     expect(countWorkdays(D("2026-12-19"), D("2026-12-20"), "sat-sun", none)).toBe(0);
     const { days, bad } = parseHolidays("2026-12-25\n2026-12-26, nope");
     expect(bad).toEqual(["nope"]);
+    const dotted = parseHolidays("25.12.2026\n31.02.2026\n1.1.2027");
+    expect(dotted.bad).toEqual(["31.02.2026"]);
+    expect([...dotted.days]).toEqual([...parseHolidays("2026-12-25, 2027-01-01").days]);
     // 25 Dec 2026 is a Friday (counted off), 26th is a Saturday (already off).
     expect(countWorkdays(D("2026-12-01"), D("2026-12-31"), "sat-sun", days)).toBe(22);
     expect(countWorkdays(D("2026-12-01"), D("2026-12-31"), "fri-sat", none)).toBe(23);

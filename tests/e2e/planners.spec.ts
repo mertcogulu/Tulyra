@@ -86,7 +86,7 @@ test.describe("Printable planners", () => {
     await page.getByTestId("cal-year").fill("2027");
     await page.getByTestId("cal-month").selectOption("2");
     await page.getByTestId("cal-weeks").check();
-    await page.getByTestId("cal-events").fill("2027-02-14 Sevgililer Günü\n02-03 Doğum günü\nolmayan");
+    await page.getByTestId("cal-events").fill("2027-02-14 Sevgililer Günü\n3.2 Doğum günü\nolmayan");
     await expect(page.getByTestId("cal-bad")).toContainText("1 satır okunamadı");
     let out = await printed(page);
     expect(out.sizes).toEqual([[842, 595]]);

@@ -5271,7 +5271,7 @@
       "howTo": [
         "Choose Count or Add.",
         "Enter the dates (or the number of working days), and pick the weekend.",
-        "Add holidays as YYYY-MM-DD, one per line, to skip them too."
+        "Add holidays, one per line, as 2026-12-25 or 25.12.2026, to skip them too."
       ],
       "faq": [
         {
@@ -5307,8 +5307,8 @@
           "sun": "Sunday only"
         },
         "holidays": "Holidays (optional)",
-        "holidaysHint": "One date per line, as YYYY-MM-DD. Holidays on a weekend change nothing.",
-        "badHolidays": "Not dates in YYYY-MM-DD form: {items}",
+        "holidaysHint": "One date per line, as 2026-12-25 or 25.12.2026. Holidays on a weekend change nothing.",
+        "badHolidays": "Not dates like 2026-12-25 or 25.12.2026: {items}",
         "countResult": "Working days",
         "addResult": "Date",
         "calendarDays": "Calendar days",
@@ -19994,8 +19994,8 @@
         "portrait": "Portrait",
         "weekNumbers": "Show ISO week numbers",
         "events": "Events (optional)",
-        "eventHint": "One per line: 2026-12-31 New Year's Eve, or 12-31 Birthday for every year.",
-        "badEvents": "{n} lines couldn't be read. Use YYYY-MM-DD or MM-DD, then the text."
+        "eventHint": "One per line: 2026-12-31 New Year's Eve, or 12-31 Birthday for every year. With dots the day comes first: 31.12.2026 or 31.12.",
+        "badEvents": "{n} lines couldn't be read. Start with a date like 2026-12-31, 12-31, 31.12.2026 or 31.12, then the text."
       }
     },
     "resume-template-builder": {
@@ -20299,7 +20299,7 @@
         },
         {
           "q": "What CSV format does it read?",
-          "a": "A header row with name, start and end (also task, title, begin, finish), plus optional progress and group. Dates are YYYY-MM-DD; commas, semicolons and tabs all work."
+          "a": "A header row with name, start and end (also task, title, begin, finish), plus optional progress and group. Dates can be written like 2026-12-30 or 30.12.2026; commas, semicolons and tabs all work."
         },
         {
           "q": "How is the time scale chosen?",
