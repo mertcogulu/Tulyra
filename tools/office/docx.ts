@@ -7,6 +7,7 @@
  * and endnotes (notes.ts); comments and text boxes are left out. Deleted tracked changes are dropped and
  * insertions kept, as Word shows them with "No markup".
  */
+import { wordEquation } from "./equations";
 import { spanHtml, tableGrid, tableRows, tidySpan, type FileCell } from "./table-grid";
 import { CHART_SIZE, chartUri } from "./chart-own";
 import { readXlsxChart, SCHEME, type SheetChart } from "./sheet-charts";
@@ -411,6 +412,10 @@ export function readDocx(data: Uint8Array): DocxDocument {
         case "w:dir":
         case "w:bdo":
           runsOf(c, out, href);
+          break;
+        case "m:oMath":
+        case "m:oMathPara":
+          for (const r of wordEquation(c)) out.push(href ? { ...r, href } : r);
           break;
         case "w:sdt":
           runsOf(find(c, "w:sdtContent") ?? c, out, href);

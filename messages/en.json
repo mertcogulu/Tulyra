@@ -22550,7 +22550,7 @@
         },
         {
           "q": "What is kept from the files I open?",
-          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers, the text of footnotes and endnotes, and PNG, JPEG or GIF pictures with their size. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers, footers and notes, comments and hidden text are not shown and are not saved, and tracked changes count as accepted, so keep the original if you need them. The text in text boxes and shapes becomes ordinary paragraphs after the one they belong to. Word 97–2003 (.doc) files are opened without their fonts and sizes. Common charts are kept with their values and can be resized; special ones (radar, stock, surface and the like) are left out. Tables keep their merged cells, also when rows and columns are added or removed."
+          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers, the text of footnotes and endnotes, and PNG, JPEG or GIF pictures with their size. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers, footers and notes, comments and hidden text are not shown and are not saved, and tracked changes count as accepted, so keep the original if you need them. The text in text boxes and shapes becomes ordinary paragraphs after the one they belong to. Word 97–2003 (.doc) files are opened without their fonts and sizes. Common charts are kept with their values and can be resized; special ones (radar, stock, surface and the like) are left out. Tables keep their merged cells, also when rows and columns are added or removed. Equations of DOCX and ODT files come as text, with powers and indices raised and lowered."
         },
         {
           "q": "Which formats can I save?",
@@ -23635,7 +23635,7 @@
         },
         {
           "q": "What is not kept?",
-          "a": "Pictures and formatting in headers, footers and notes, comments and tracked changes. For a pixel-exact copy, save as DOCX in LibreOffice instead. Fonts and text sizes are kept: the font and size most of the text has become the document's unless you choose others, and text in other fonts and sizes keeps its own."
+          "a": "Pictures and formatting in headers, footers and notes, comments and tracked changes. For a pixel-exact copy, save as DOCX in LibreOffice instead. Fonts and text sizes are kept: the font and size most of the text has become the document's unless you choose others, and text in other fonts and sizes keeps its own. Equations of DOCX and ODT files come as text, with powers and indices raised and lowered."
         },
         {
           "q": "Does it work with .ott templates or .fodt files?",
@@ -23688,7 +23688,7 @@
         },
         {
           "q": "What is not kept?",
-          "a": "Pictures and formatting in headers, footers and notes, comments and tracked changes (insertions are kept as accepted). Images in other formats, such as EMF or TIFF, are left out and counted. Fonts and text sizes are kept: the font and size most of the text has become the document's unless you choose others, and text in other fonts and sizes keeps its own."
+          "a": "Pictures and formatting in headers, footers and notes, comments and tracked changes (insertions are kept as accepted). Images in other formats, such as EMF or TIFF, are left out and counted. Fonts and text sizes are kept: the font and size most of the text has become the document's unless you choose others, and text in other fonts and sizes keeps its own. Equations of DOCX and ODT files come as text, with powers and indices raised and lowered."
         },
         {
           "q": "Which programs open the result?",

@@ -4364,3 +4364,12 @@ in the editor and in every converted file, where its writer may not have expecte
   text moved in a DOCX file, which was lost at both places, stands at its new one.
 - A paragraph whose text and mark are both hidden or deleted leaves no empty line.
 - **Left out:** joining two paragraphs when only the mark between them was deleted, and conditions of styles.
+
+## D-251 — Equations of documents as text (2026-12-30)
+Equations disappeared from the middle of sentences in opened DOCX files, and those of ODT files were left out or came as a picture. They
+now come as text (`tools/office/equations.ts`), in the document editor and in the converters.
+
+- Powers, indices and limits become superscript and subscript; fractions, roots, matrices and brackets are written on the line, with
+  brackets where the order would be lost: (a+b)/c, √(x+1), [a, b; c, d].
+- Read from Word's own equations (Office Math) and from the MathML of OpenDocument objects.
+- **Left out:** saving them as equations again; those of DOC files (Equation Editor objects) and RTF files; and accents over several letters.

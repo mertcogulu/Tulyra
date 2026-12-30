@@ -5,6 +5,7 @@
  * tables with column spans and embedded images. Own code; fflate and the
  * project's ZIP reader handle the package.
  */
+import { mathmlEquation } from "./equations";
 import { tableGrid, tidyRows, tidySpan } from "./table-grid";
 import { CHART_SIZE, chartTable, odfOwnCharts } from "./chart-own";
 import { odfChartXml } from "./sheet-charts";
@@ -119,6 +120,23 @@ export function readOdt(data: Uint8Array): DocxDocument {
   const cropped = new Set<string>();
   const ownSize = ownSizes(read);
   const chartOf = odfOwnCharts(read, (path) => byName.get(path)?.size ?? 0);
+  // Equations are objects of their own; what is read of them in all is limited.
+  let equationBytes = 20 * 1024 * 1024;
+  const equationOf = (object: XNode | undefined): Run[] | null => {
+    if (!object) return null;
+    const inside = mathmlEquation(object);
+    if (inside) return inside;
+    const path = `${(object.attrs["xlink:href"] ?? "").replace(/^\.\//, "").replace(/\/$/, "")}/content.xml`;
+    const size = byName.get(path)?.size ?? 0;
+    if (!size || size > 2 * 1024 * 1024 || size > equationBytes) return null;
+    equationBytes -= size;
+    const bytes = read(path);
+    try {
+      return bytes && mathmlEquation(parseXml(utf8.decode(bytes)));
+    } catch {
+      return null;
+    }
+  };
   const collect = (root: XNode | null) => {
     if (!root) return;
     for (const group of ["office:styles", "office:automatic-styles"]) {
@@ -246,6 +264,11 @@ export function readOdt(data: Uint8Array): DocxDocument {
             if (chart) {
               const about = elements(x).find((c) => c.name === "svg:title") ?? elements(x).find((c) => c.name === "svg:desc");
               p.runs.push({ text: "", image: { path: "", alt: about ? textOf(about).trim() : "", ...(pictureSize(lengthPx(x.attrs["svg:width"]), lengthPx(x.attrs["svg:height"]), null) ?? CHART_SIZE), chart } });
+              return;
+            }
+            const equation = equationOf(elements(x).find((c) => c.name === "draw:object"));
+            if (equation?.length) {
+              for (const r of equation) p.runs.push({ ...f, ...r });
               return;
             }
             const img = elements(x).find((c) => c.name === "draw:image");
