@@ -53,6 +53,11 @@ export interface TDoc {
   firstSection?: number[];
   /** Stories of the header document (PlcfHdd), each its paragraphs; written after the text. */
   stories?: TP[][];
+  /** Footnotes and endnotes: the CP of each one's mark in the text, and its paragraphs. */
+  footnotes?: { cp: number; paras: TP[] }[];
+  endnotes?: { cp: number; paras: TP[] }[];
+  /** Where the footnotes' texts start and end, for damaged files (else worked out). */
+  noteStarts?: number[];
 }
 
 const DEFAULT_STYLES: (TS | null)[] = [
@@ -139,7 +144,7 @@ function fkpPages(runs: FkpRun[], para: boolean): { pages: Uint8Array[]; fcs: nu
 export function buildDoc(d: TDoc): Uint8Array {
   // Characters, with the character properties and the paragraph each belongs to.
   const chars: { code: number; chpx: Bytes; para: number }[] = [];
-  const all = [...d.paras, ...(d.stories ?? []).flat()];
+  const all = [...d.paras, ...(d.footnotes ?? []).flatMap((f) => f.paras), ...(d.stories ?? []).flat(), ...(d.endnotes ?? []).flatMap((f) => f.paras)];
   all.forEach((p, i) => {
     for (const r of p.runs) {
       const [text, chpx] = typeof r === "string" ? [r, []] : r;
@@ -216,6 +221,16 @@ export function buildDoc(d: TDoc): Uint8Array {
   // The header document's length, and where each of its stories starts.
   const lengthOf = (list: TP[]) => list.reduce((sum, p) => sum + p.runs.reduce((k, r) => k + (typeof r === "string" ? r : r[0]).length, 0) + 1, 0);
   const headerChars = lengthOf((d.stories ?? []).flat());
+  const noteChars = (list: TDoc["footnotes"]) => lengthOf((list ?? []).flatMap((f) => f.paras));
+  const putNotes = (list: TDoc["footnotes"], ref: number, txt: number) => {
+    if (!list?.length) return;
+    put(ref, [...[...list.map((f) => f.cp), n].flatMap(le32), ...list.flatMap(() => le16(1))]);
+    const starts = [0];
+    for (const f of list) starts.push(starts[starts.length - 1]! + lengthOf(f.paras));
+    put(txt, (txt === 3 && d.noteStarts ? d.noteStarts : [...starts, starts[starts.length - 1]! + 1]).flatMap(le32));
+  };
+  putNotes(d.footnotes, 2, 3);
+  putNotes(d.endnotes, 46, 47);
   if (d.stories) {
     const starts = [0];
     for (const s of d.stories) starts.push(starts[starts.length - 1]! + lengthOf(s));
@@ -242,7 +257,9 @@ export function buildDoc(d: TDoc): Uint8Array {
   fib.set(le16(14), 32);
   fib.set(le16(22), 62);
   fib.set(le32(textEnd), 64);
-  fib.set(le32(n - headerChars), 64 + 12);
+  fib.set(le32(n - headerChars - noteChars(d.footnotes) - noteChars(d.endnotes)), 64 + 12);
+  fib.set(le32(noteChars(d.footnotes)), 64 + 16);
+  fib.set(le32(noteChars(d.endnotes)), 64 + 32);
   fib.set(le32(headerChars), 64 + 20);
   fib.set(le16(93), 152);
   for (const [k, [fc, lcb]] of pairs) fib.set([...le32(fc), ...le32(lcb)], 154 + k * 8);

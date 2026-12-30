@@ -3752,6 +3752,18 @@ plain text, and the editor adds, changes and removes them.
   list under the page opens each one from the keyboard.
 - **Print, HTML and text:** browsers can't put a note at the foot of a printed page, so all notes come at
   the end of the document, and the page says so. A saved HTML file opened again has its notes.
-- **Left out:** formatting, links and pictures in notes, and the notes of DOC and RTF files. DOCX to text
+- **Left out:** formatting, links and pictures in notes (the notes of DOC and RTF files followed in D-195). DOCX to text
   and DOCX to HTML still leave notes out, as their pages say.
 - Checked by reading written files back and by their XML; not opened in Word or LibreOffice.
+
+## D-195 — Footnotes and endnotes of DOC and RTF files (2026-12-29)
+The document editor and the converters now keep the notes of Word 97–2003 and RTF files, as D-194 does.
+
+- **DOC:** the numbers' places from `PlcffndRef` and `PlcfendRef`, the texts from the footnote and endnote
+  stories after the main text. The reader of stories is shared with headers and footers (D-193).
+- **RTF:** `\footnote` groups, endnotes when they hold `\ftnalt`; in a header or footer they are left out.
+- **DOC:** a mark of the writer's own is replaced by the number; in RTF it is ordinary text and stays.
+- **DOC:** hidden and deleted text is left out of notes, headers and footers by the same rules as in the text
+  (styles included). Notes whose places in a damaged file overlap or leave their story are not read, and reading
+  stops at the limit of a note's length, so a small file can't make the page work for long.
+- Checked with files built by the tests from the published formats, not with files from Word itself.

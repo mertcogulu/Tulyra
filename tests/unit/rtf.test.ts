@@ -83,7 +83,8 @@ describe("RTF reader", () => {
     // The WMF copy inside \nonshppict is a duplicate, not a skipped picture; a lone metafile is.
     expect(doc.skippedImages).toBe(0);
     expect(readRtf(enc(String.raw`{\rtf1 {\pict\wmetafile8 0100090000}text\par}`)).skippedImages).toBe(1);
-    expect(JSON.stringify(doc.blocks)).not.toMatch(/header|Dipnot|secret|Somebody|Default Paragraph/);
+    expect(JSON.stringify(doc.blocks)).toContain('{"text":"","note":{"text":"Dipnot metni"}}');
+    expect(JSON.stringify(doc.blocks)).not.toMatch(/header|secret|Somebody|Default Paragraph/);
   });
 
   it("converts to a DOCX that reads back the same", () => {
