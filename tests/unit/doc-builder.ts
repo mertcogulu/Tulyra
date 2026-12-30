@@ -51,6 +51,8 @@ export interface TDoc {
   sections?: { cp: number; bkc: number }[];
   /** Extra sprms for the first section's SEPX (its paper and margins), which writes a section table. */
   firstSection?: number[];
+  /** Stories of the header document (PlcfHdd), each its paragraphs; written after the text. */
+  stories?: TP[][];
 }
 
 const DEFAULT_STYLES: (TS | null)[] = [
@@ -137,7 +139,8 @@ function fkpPages(runs: FkpRun[], para: boolean): { pages: Uint8Array[]; fcs: nu
 export function buildDoc(d: TDoc): Uint8Array {
   // Characters, with the character properties and the paragraph each belongs to.
   const chars: { code: number; chpx: Bytes; para: number }[] = [];
-  d.paras.forEach((p, i) => {
+  const all = [...d.paras, ...(d.stories ?? []).flat()];
+  all.forEach((p, i) => {
     for (const r of p.runs) {
       const [text, chpx] = typeof r === "string" ? [r, []] : r;
       for (const c of text) chars.push({ code: c.charCodeAt(0), chpx, para: i });
@@ -171,7 +174,7 @@ export function buildDoc(d: TDoc): Uint8Array {
     const lastC = chpxRuns[chpxRuns.length - 1];
     if (lastC && lastC.end === fc && JSON.stringify(lastC.g) === JSON.stringify(chars[c].chpx)) lastC.end = end;
     else chpxRuns.push({ start: fc, end, g: chars[c].chpx });
-    const p = d.paras[chars[c].para];
+    const p = all[chars[c].para];
     const lastP = papxRuns[papxRuns.length - 1];
     if (lastP && lastP.end === fc && (lastP as FkpRun & { para: number }).para === chars[c].para) lastP.end = end;
     else papxRuns.push(Object.assign({ start: fc, end, g: p.papx ?? [], istd: p.istd ?? 0 }, { para: chars[c].para }));
@@ -210,6 +213,14 @@ export function buildDoc(d: TDoc): Uint8Array {
     }
     put(6, [...[...all.map((s) => s.cp), n].flatMap(le32), ...seds]);
   }
+  // The header document's length, and where each of its stories starts.
+  const lengthOf = (list: TP[]) => list.reduce((sum, p) => sum + p.runs.reduce((k, r) => k + (typeof r === "string" ? r : r[0]).length, 0) + 1, 0);
+  const headerChars = lengthOf((d.stories ?? []).flat());
+  if (d.stories) {
+    const starts = [0];
+    for (const s of d.stories) starts.push(starts[starts.length - 1]! + lengthOf(s));
+    put(11, [...starts, starts[starts.length - 1]!].flatMap(le32));
+  }
   if (d.spa) put(40, [...d.spa.map((s) => s.cp).flatMap(le32), ...le32(n + 1), ...d.spa.flatMap((s) => [...le32(s.spid), ...new Array(22).fill(0)])]);
   if (d.dgg) put(50, d.dgg(tailAt));
   if (d.lists) {
@@ -231,7 +242,8 @@ export function buildDoc(d: TDoc): Uint8Array {
   fib.set(le16(14), 32);
   fib.set(le16(22), 62);
   fib.set(le32(textEnd), 64);
-  fib.set(le32(n), 64 + 12);
+  fib.set(le32(n - headerChars), 64 + 12);
+  fib.set(le32(headerChars), 64 + 20);
   fib.set(le16(93), 152);
   for (const [k, [fc, lcb]] of pairs) fib.set([...le32(fc), ...le32(lcb)], 154 + k * 8);
   const wd = new Uint8Array(sepxAt + sepx.length);

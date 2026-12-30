@@ -25,6 +25,7 @@ function sample(): Buffer {
       data: [...pngPic, ...wmfPic],
       lists: [{ lsid: 7, simple: true, nfcs: [0x17] }],
       lfos: [7],
+      stories: [[], [], [], [], [], [], [], [{ runs: ["Plan"] }], [], [{ runs: ["\u0013 PAGE \u00141\u0015"], papx: sp(0x2403, 1) }], [], []],
       paras: [
         { istd: 1, runs: ["Plan for 2027"] },
         { runs: ["Read ", ["carefully", BOLD], " and visit \u0013 HYPERLINK \"https://example.com/plan\" \u0014the page\u0015."] },
@@ -52,6 +53,7 @@ test.describe("DOC to DOCX", () => {
     expect(name).toBe("plan.docx");
     const doc = readDocx(new Uint8Array(readFileSync(path)));
     expect(doc.title).toBe("Plan");
+    expect(doc.running).toEqual({ header: { left: "Plan" }, footer: { center: "{page}" } });
     const [heading, body, item, table, last] = doc.blocks as Block[];
     expect(heading).toMatchObject({ type: "p", heading: 1, runs: [{ text: "Plan for 2027" }] });
     expect(body.type === "p" && body.runs.map((r) => [r.text, !!r.bold, r.href ?? ""])).toEqual([

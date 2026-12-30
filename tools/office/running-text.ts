@@ -77,6 +77,12 @@ function linePlaces(line: SourceLine): RunningLine {
   return out;
 }
 
+/** What a Word field's code stands for in a header or footer: the page's number or how many there are; null for others. */
+export function pageField(code: string): "{page}" | "{pages}" | null {
+  const name = /^\s*([A-Z]+)/i.exec(code)?.[1]?.toUpperCase();
+  return name === "PAGE" ? "{page}" : name === "NUMPAGES" || name === "SECTIONPAGES" ? "{pages}" : null;
+}
+
 /** Several paragraphs, or table cells beside each other, as one line. */
 export function joinLines(lines: RunningLine[]): RunningLine {
   const out: RunningLine = {};
