@@ -9386,7 +9386,8 @@
           "bad_range": "{field}: in “{token}” the start is after the end.",
           "reboot": "@reboot runs once at start-up, so it has no schedule to show.",
           "empty": "Enter a cron expression or pick a schedule."
-        }
+        },
+        "andNote": "Day of month and day of week are both limited, but one starts with *, so the job runs only on days that match both (Vixie cron and cronie; other schedulers may differ)."
       }
     },
     "lorem-ipsum-generator": {
@@ -16514,7 +16515,8 @@
           "frame-ancestors": "Who may embed this page (clickjacking).",
           "base-uri": "Allowed <base> URLs.",
           "form-action": "Where forms may submit."
-        }
+        },
+        "extra": "Imported and kept as they are: {items}"
       }
     },
     "permissions-policy-builder": {

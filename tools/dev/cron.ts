@@ -81,7 +81,8 @@ function parseField(text: string, kind: FieldKind): CronField | CronError {
     let open = false;
     if (star) [start, end] = [lo, kind === "dow" ? 6 : hi];
     else if (m[1].includes("-")) {
-      const [a, b] = m[1].split("-");
+      const [a, b, more] = m[1].split("-");
+      if (more !== undefined) return { reason: "bad_value", field: kind, token: part };
       const va = parseValue(a, kind);
       const vb = parseValue(b ?? "", kind);
       if (va === null || vb === null) return { reason: "bad_value", field: kind, token: part };
@@ -136,13 +137,21 @@ export type Zone = "local" | "utc";
 /** Search at most this many days ahead (eight years covers every leap-day schedule). */
 const HORIZON_DAYS = 366 * 8 + 2;
 
+/**
+ * Whether a day matching either day field runs. In Vixie cron and cronie that is so when both are
+ * restricted; a field that starts with a star, such as "*\/2", doesn't count as restricted.
+ */
+export function eitherDay(c: Cron): boolean {
+  const star = (f: CronField) => f.any || !!f.items[0]?.star;
+  return !star(c.fields.dom) && !star(c.fields.dow);
+}
+
 function dayMatches(c: Cron, dom: number, month: number, dow: number): boolean {
   const f = c.fields;
   if (!f.month.values.includes(month)) return false;
   const domOk = f.dom.values.includes(dom);
   const dowOk = f.dow.values.includes(dow);
-  // Vixie cron: when both day fields are restricted, a day matching either one runs.
-  if (!f.dom.any && !f.dow.any) return domOk || dowOk;
+  if (eitherDay(c)) return domOk || dowOk;
   return domOk && dowOk;
 }
 

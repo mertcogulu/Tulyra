@@ -10,7 +10,7 @@ import type { TextInputSpec } from "@/lib/registry/types";
 import { recordRecent } from "@/lib/storage/local-prefs";
 import { CopyButton } from "@/tools/math/fields";
 import type { ToolUiProps } from "@/tools/types";
-import { describeField, FIELDS, nextRuns, parseCron, type DescPart, type FieldKind, type Zone } from "./cron";
+import { eitherDay, describeField, FIELDS, nextRuns, parseCron, type DescPart, type FieldKind, type Zone } from "./cron";
 
 type Ui = Messages["tools"]["cron-expression-builder"]["ui"];
 
@@ -160,8 +160,8 @@ export function CronBuilderTool({ slug, input, messages }: ToolUiProps<TextInput
           </table>
         </div>
         {bothDays && (
-          <p className="text-warning flex items-start gap-2 text-sm" data-testid="cron-or">
-            <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> {ui.orNote}
+          <p className="text-warning flex items-start gap-2 text-sm" data-testid={eitherDay(parsed.cron) ? "cron-or" : "cron-and"}>
+            <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> {eitherDay(parsed.cron) ? ui.orNote : ui.andNote}
           </p>
         )}
         <p className="text-muted text-xs">{ui.syntax}</p>

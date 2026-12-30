@@ -40,17 +40,20 @@ export const MAX_ENTRIES = 20;
 export const emptyEntry = (): ResumeEntry => ({ title: "", org: "", place: "", dates: "", details: "" });
 export const emptySection = (heading: string, kind: SectionKind): ResumeSection => ({ heading, kind, entries: kind === "entries" ? [emptyEntry()] : [], items: "" });
 
+/** A bullet typed at the start of a line; the minus of "-20%" is not one. */
+const BULLET = /^\s*(?:-(?!\d)|[•*])\s*/;
+
 /** Non-empty trimmed lines. */
 export const bullets = (text: string) =>
   text
     .split(/\r?\n/)
-    .map((l) => l.replace(/^\s*[-•*]\s*/, "").trim())
+    .map((l) => l.replace(BULLET, "").trim())
     .filter(Boolean);
 
 /** Items of a list section: split on new lines, or on commas when written on one line. */
 export function listItems(text: string): string[] {
   const parts = /\n/.test(text.trim()) ? text.split(/\r?\n/) : text.split(/[,;]/);
-  return parts.map((p) => p.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
+  return parts.map((p) => p.replace(BULLET, "").trim()).filter(Boolean);
 }
 
 export function isEntryEmpty(e: ResumeEntry): boolean {

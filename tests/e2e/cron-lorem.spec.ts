@@ -19,6 +19,9 @@ test.describe("cron expression builder", () => {
     await page.getByTestId("cron-field-dom").fill("1");
     await expect(page.getByTestId("cron-input")).toHaveValue("0 9 1 * 1-5");
     await expect(page.getByTestId("cron-or")).toBeVisible();
+    await page.getByTestId("cron-field-dom").fill("*/2");
+    await expect(page.getByTestId("cron-and")).toBeVisible();
+    await expect(page.getByTestId("cron-or")).toHaveCount(0);
     await page.getByTestId("cron-input").fill("0 0 30 2 *");
     await expect(page.getByTestId("cron-never")).toBeVisible();
     await page.getByTestId("cron-input").fill("61 * * * *");

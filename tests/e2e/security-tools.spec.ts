@@ -78,6 +78,11 @@ test.describe("Security tools", () => {
     await page.getByTestId("csp-import").fill("Content-Security-Policy: default-src 'none'; img-src https:");
     await page.getByTestId("csp-import-run").click();
     await expect(page.getByTestId("csp-header")).toHaveText("Content-Security-Policy: default-src 'none'; img-src https:");
+    await page.getByTestId("csp-import").fill("default-src 'self'; sandbox allow-scripts");
+    await page.getByTestId("csp-import-run").click();
+    await expect(page.getByTestId("csp-extra")).toContainText("sandbox allow-scripts");
+    await expect(page.getByTestId("csp-header")).toHaveText("Content-Security-Policy: default-src 'self'; sandbox allow-scripts");
+    await expect(page.getByTestId("csp-meta")).not.toContainText("sandbox");
 
     await page.goto("/en/tools/permissions-policy-builder/");
     await expect(page.getByTestId("pp-header")).toHaveText("Permissions-Policy: bluetooth=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), hid=(), microphone=(), midi=(), payment=(), serial=(), usb=()");

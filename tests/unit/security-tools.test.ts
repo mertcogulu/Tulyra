@@ -98,7 +98,7 @@ describe("CSP", () => {
   });
   it("parses policies and writes snippets", () => {
     const p = parseCsp("Content-Security-Policy: default-src 'self'; script-src 'self' https://x.com; upgrade-insecure-requests; report-uri /r; unknown-thing x");
-    expect(p).toEqual({ directives: { "default-src": ["'self'"], "script-src": ["'self'", "https://x.com"] }, upgradeInsecure: true, reportUri: "/r" });
+    expect(p).toEqual({ directives: { "default-src": ["'self'"], "script-src": ["'self'", "https://x.com"] }, upgradeInsecure: true, reportUri: "/r", extra: ["unknown-thing x"] });
     const s = cspSnippets("default-src 'self'; frame-ancestors 'none'; report-uri /r");
     expect(s.meta).toBe(`<meta http-equiv="Content-Security-Policy" content="default-src 'self'">`);
     expect(s.nginx).toBe(`add_header Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; report-uri /r" always;`);

@@ -9386,7 +9386,8 @@
           "bad_range": "{field}: “{token}” içinde başlangıç bitişten sonra.",
           "reboot": "@reboot yalnızca açılışta bir kez çalışır, bu yüzden gösterilecek bir zamanlaması yoktur.",
           "empty": "Bir cron ifadesi girin veya bir zamanlama seçin."
-        }
+        },
+        "andNote": "Ayın günü ve haftanın günü birlikte sınırlı, ancak biri * ile başlıyor; bu yüzden iş yalnızca ikisine birden uyan günlerde çalışır (Vixie cron ve cronie; başka zamanlayıcılar farklı davranabilir)."
       }
     },
     "lorem-ipsum-generator": {
@@ -16514,7 +16515,8 @@
           "frame-ancestors": "Bu sayfayı kimlerin gömebileceği (clickjacking).",
           "base-uri": "İzin verilen <base> adresleri.",
           "form-action": "Formların gönderilebileceği yerler."
-        }
+        },
+        "extra": "İçe aktarıldı, olduğu gibi tutuluyor: {items}"
       }
     },
     "permissions-policy-builder": {

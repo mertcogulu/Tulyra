@@ -56,7 +56,7 @@ const BOTS: [RegExp, string][] = [
   [/^Java\//, "Java HTTP client"],
   [/node-fetch|undici|axios/, "Node.js HTTP client"],
   [/PostmanRuntime/, "Postman"],
-  [/\b(?:bot|crawler|spider|crawling|scraper)\b/i, "Bot"],
+  [/(?<!cu)bot\b|crawler\b|spider\b|\bcrawling\b|scraper\b/i, "Bot"],
 ];
 
 const v = (s: string | undefined) => (s ?? "").replace(/_/g, ".");

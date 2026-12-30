@@ -436,6 +436,7 @@ export function CspBuilderTool({ slug, messages }: ToolUiProps) {
   const [texts, setTexts] = useState<Partial<Record<CspDirective, string>>>(() => Object.fromEntries(Object.entries(CSP_START.directives).map(([k, v]) => [k, v.join(" ")])));
   const [upgrade, setUpgrade] = useState(CSP_START.upgradeInsecure);
   const [report, setReport] = useState("");
+  const [extra, setExtra] = useState<string[]>([]);
   const [importText, setImportText] = useState("");
   const ids = { report: useId(), import: useId() };
   const touch = () => recordRecent(slug);
@@ -444,7 +445,7 @@ export function CspBuilderTool({ slug, messages }: ToolUiProps) {
       .filter(([, t]) => t !== undefined)
       .map(([k, t]) => [k, t!.split(/\s+/).filter(Boolean)]),
   ) as CspPolicy["directives"];
-  const r = buildCsp({ directives, upgradeInsecure: upgrade, reportUri: report });
+  const r = buildCsp({ directives, upgradeInsecure: upgrade, reportUri: report, extra });
   const snippets = r.header ? cspSnippets(r.header) : null;
   const warn = sub(ui, "warnings");
   const help = sub(ui, "directives");
@@ -459,11 +460,12 @@ export function CspBuilderTool({ slug, messages }: ToolUiProps) {
   }
   function importPolicy() {
     const p = parseCsp(importText);
-    if (!Object.keys(p.directives).length && !p.upgradeInsecure) return;
+    if (!Object.keys(p.directives).length && !p.upgradeInsecure && !p.extra) return;
     touch();
     setTexts(Object.fromEntries(Object.entries(p.directives).map(([k, v]) => [k, v.join(" ")])));
     setUpgrade(p.upgradeInsecure);
     setReport(p.reportUri);
+    setExtra(p.extra ?? []);
   }
 
   return (
@@ -535,6 +537,11 @@ export function CspBuilderTool({ slug, messages }: ToolUiProps) {
         {r.invalid.length > 0 && (
           <p className="text-danger text-sm" role="alert" data-testid="csp-invalid">
             {format(ui.invalid as string, { items: r.invalid.join(", ") })}
+          </p>
+        )}
+        {extra.length > 0 && (
+          <p className="text-sm" data-testid="csp-extra">
+            {format(ui.extra as string, { items: extra.join("; ") })}
           </p>
         )}
         {r.warnings.length > 0 && (

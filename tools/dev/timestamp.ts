@@ -48,7 +48,8 @@ export function parseTimeInput(text: string, unit: TimeUnit | "auto"): Parsed {
   const d = ISO.exec(text.trim());
   if (!d) return { ok: false, error: "invalid" };
   const [, y, mo, da, h = "0", mi = "0", se = "0", fr = "", zone] = d;
-  const ms = Date.UTC(+y, +mo - 1, +da, +h, +mi, +se);
+  // Date.UTC() reads the years 0 to 99 as 1900 to 1999.
+  const ms = new Date(Date.UTC(2000, +mo - 1, +da, +h, +mi, +se)).setUTCFullYear(+y, +mo - 1, +da);
   const check = new Date(ms);
   if (Number.isNaN(ms) || check.getUTCMonth() !== +mo - 1 || check.getUTCDate() !== +da || +h > 23 || +mi > 59 || +se > 59) return { ok: false, error: "invalid" };
   let offsetMin = 0;
@@ -74,7 +75,7 @@ export function inUnit(ns: bigint, unit: TimeUnit): string {
 /** ISO 8601 in UTC with as many fraction digits as needed: 2023-11-14T22:13:20.000001Z */
 export function isoUtc(ns: bigint): string {
   const ms = floorDiv(ns, BigInt("1000000"));
-  const base = new Date(Number(ms)).toISOString().slice(0, 19);
+  const base = new Date(Number(ms)).toISOString().replace(/\.\d{3}Z$/, "");
   const sub = ns - floorDiv(ns, BigInt("1000000000")) * BigInt("1000000000");
   const frac = sub === BigInt("0") ? "" : "." + sub.toString().padStart(9, "0").replace(/0+$/, "");
   return base + frac + "Z";

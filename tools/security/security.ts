@@ -141,7 +141,9 @@ export interface StrengthResult {
   score: 0 | 1 | 2 | 3 | 4;
 }
 
-const unleet = (s: string) => [...s.toLowerCase()].map((c) => LEET[c] ?? c).join("");
+/** "Şifre" → "sifre": letters without their marks, so words are found however they are typed. */
+const plain = (s: string) => s.toLowerCase().replace(/ı/g, "i").normalize("NFD").replace(/\p{M}/gu, "");
+const unleet = (s: string) => [...plain(s)].map((c) => LEET[c] ?? c).join("");
 const caseBits = (s: string) => (s === s.toLowerCase() ? 0 : s === s.toUpperCase() || (s[0] === s[0]!.toUpperCase() && s.slice(1) === s.slice(1).toLowerCase()) ? 1 : Math.min(s.length, 4));
 
 function inRun(s: string, runs: string[]): boolean {
@@ -157,7 +159,7 @@ function matchAt(pw: string, i: number, end: number): Segment | null {
   };
   const sub = pw.slice(i, end);
   const lower = sub.toLowerCase();
-  const plainRank = COMMON_RANK.get(lower);
+  const plainRank = COMMON_RANK.get(lower) ?? COMMON_RANK.get(plain(sub));
   const leetRank = plainRank ?? COMMON_RANK.get(unleet(sub));
   if (leetRank) {
     const subs = plainRank ? 0 : [...sub].filter((c) => c in LEET).length;
@@ -257,6 +259,8 @@ export interface CspPolicy {
   directives: Partial<Record<CspDirective, string[]>>;
   upgradeInsecure: boolean;
   reportUri: string;
+  /** Other directives of an imported policy, such as "sandbox" or "report-to csp", kept as they are. */
+  extra?: string[];
 }
 
 const SOURCE = /^(?:\*|'(?:self|none|unsafe-inline|unsafe-eval|strict-dynamic|wasm-unsafe-eval|unsafe-hashes|report-sample)'|'(?:nonce-[A-Za-z0-9+/_-]+=*|sha(?:256|384|512)-[A-Za-z0-9+/_-]+=*)'|[a-z][a-z0-9+.-]*:|(?:[a-z][a-z0-9+.-]*:\/\/)?(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::(?:\d{1,5}|\*))?(?:\/[^\s;,]*)?)$/i;
@@ -291,6 +295,7 @@ export function buildCsp(p: CspPolicy): { header: string; invalid: string[]; war
   if (!obj || !(obj.length === 1 && obj[0] === "'none'")) warnings.add("no_object_src");
   if (!p.directives["base-uri"]?.length) warnings.add("no_base_uri");
   if (!p.directives["default-src"]?.length) warnings.add("no_default");
+  if (p.extra) parts.push(...p.extra);
   if (p.upgradeInsecure) parts.push("upgrade-insecure-requests");
   const report = p.reportUri.trim();
   if (report && /^(https:\/\/|\/)\S+$/.test(report)) parts.push(`report-uri ${report}`);
@@ -303,13 +308,17 @@ export function buildCsp(p: CspPolicy): { header: string; invalid: string[]; war
 export function parseCsp(text: string): CspPolicy {
   const value = text.replace(/^\s*content-security-policy(?:-report-only)?\s*:\s*/i, "");
   const p: CspPolicy = { directives: {}, upgradeInsecure: false, reportUri: "" };
+  // Browsers use the first of two directives with the same name.
+  const seen = new Set<string>();
   for (const part of value.split(";")) {
     const [name, ...sources] = part.trim().split(/\s+/);
     const d = name?.toLowerCase();
-    if (!d) continue;
+    if (!d || seen.has(d)) continue;
+    seen.add(d);
     if (d === "upgrade-insecure-requests") p.upgradeInsecure = true;
     else if (d === "report-uri") p.reportUri = sources[0] ?? "";
-    else if ((CSP_DIRECTIVES as readonly string[]).includes(d)) p.directives[d as CspDirective] = sources;
+    else if ((CSP_DIRECTIVES as readonly string[]).includes(d)) p.directives[d as CspDirective] = sources.length ? sources : ["'none'"]; // no sources: nothing is allowed
+    else if (/^[a-z][a-z-]*$/.test(d)) (p.extra ??= []).push([d, ...sources].join(" "));
   }
   return p;
 }

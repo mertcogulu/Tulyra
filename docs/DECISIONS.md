@@ -4698,3 +4698,12 @@ All other number fields of the site were checked and already did.
   an operator are an error. A number before a bracket, a name or a root still multiplies. round() goes by the written digits, half away from zero.
 - **Citations:** "J.R.R." keeps all its initials; an edition given as "3" is written "3rd"; in APA, the edition of a book without an author
   stands with the title, before the year.
+
+## D-287 — Corrections in timestamps, cron, CSP and other small tools (2026-12-30)
+- **Timestamps:** seconds were cut off in years after 9999, and the year 0050 was read as 1950.
+- **Cron:** as in Vixie cron and cronie, a day field that starts with a star ("*/2") doesn't count as restricted, so with a weekday both must
+  match. The page says which rule applies. "1-5-7" is an error.
+- **CSP import:** directives the builder has no field for were dropped without a word. They are kept as they are and listed; of two directives
+  with one name the first counts, as in browsers; a directive without sources is 'none'.
+- **Passwords:** common words are found with Turkish letters too ("şifre123"). **Resistors:** "4k700" is 4700 Ω in every language.
+  **Resume:** the minus of "-20%" isn't a bullet. **User agents:** names that end in "bot" are bots, except Cubot phones.

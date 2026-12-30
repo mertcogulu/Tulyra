@@ -12,11 +12,11 @@ const PREFIX: Record<string, number> = { p: 1e-12, n: 1e-9, u: 1e-6, µ: 1e-6, �
  * Lower-case m is milli and upper-case M is mega, as on parts. NaN when it isn't one number.
  */
 export function parseSI(text: string, locale?: string): number {
-  let t = text.trim().replace(/\s+/g, "").replace(/(Ω|ohms?|Ohms?|[VAWvaw]|VA|var)$/u, "");
+  const t = text.trim().replace(/\s+/g, "").replace(/(Ω|ohms?|Ohms?|[VAWvaw]|VA|var)$/u, "");
   if (!t) return NaN;
   // Resistor notation: 4k7 = 4.7k, 2R2 = 2.2.
   const rkm = /^(\d+)([pnuµμmkKMGR])(\d+)$/u.exec(t);
-  if (rkm) t = `${rkm[1]}.${rkm[3]}${rkm[2] === "R" ? "" : rkm[2]}`;
+  if (rkm) return Number(`${rkm[1]}.${rkm[3]}`) * (rkm[2] === "R" ? 1 : PREFIX[rkm[2]!]!);
   const m = /^(.*?)([pnuµμmkKMG])?$/u.exec(t)!;
   const n = parseNumber(m[1]!, locale);
   return Number.isNaN(n) ? NaN : n * (m[2] ? PREFIX[m[2]]! : 1);
