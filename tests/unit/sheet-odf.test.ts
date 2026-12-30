@@ -2,6 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { readOds, writeOds } from "../../tools/office/ods";
 import { bookFromSheets, Calculator, odsSheets, xlsxSheets, type EditBook } from "../../tools/office/sheet/model";
+import { inlineNames } from "../../tools/office/sheet/names";
 import { fromOdf, toOdf } from "../../tools/office/sheet/odf-formula";
 
 describe("OpenFormula", () => {
@@ -30,6 +31,13 @@ describe("OpenFormula", () => {
     expect(toOdf("=SUM(1;true;x)")).toBe("of:=SUM(1;TRUE();x)");
   });
 
+  it("reads damaged formulas quickly", () => {
+    const start = performance.now();
+    for (const f of [`['${"''".repeat(4000)}`, `[${"'a'".repeat(2700)}`, "['".repeat(8000), '"'.repeat(8191), "[".repeat(16_000)]) for (let i = 0; i < 20; i++) fromOdf(`of:=${f}`);
+    expect(fromOdf(`of:=${"1+".repeat(50_000)}1`)).toHaveLength(100_002);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
   it("leaves what the editor can't have as it is", () => {
     for (const f of ["['file:///tmp/a.ods'#$Sheet1.A1]", "SUM([$A.A1:$B.A1])", "SUM([.A1:.B])", "SUM([.A1]~[.A2])"]) {
       const book = bookFromSheets([{ name: "S", rows: [["7"]], formulas: [[fromOdf(`of:=${f}`)]] }]);
@@ -37,6 +45,17 @@ describe("OpenFormula", () => {
       expect(calc.note(0, 0, 0), f).toBe("kept");
       expect(calc.display(0, 0, 0)).toBe("7");
     }
+  });
+});
+
+describe("names", () => {
+  it("count towards the limit even when they can't be used", () => {
+    // Too long for a sheet: B1048576 moved down has no place.
+    const inline = inlineNames(new Map([["|far", `${"B1048576+".repeat(400)}1`]]))!;
+    const start = performance.now();
+    for (let r = 1; r < 40_000; r++) inline("=far", 0, r, 0);
+    expect(performance.now() - start).toBeLessThan(8000);
+    expect(inline("=far", 0, 0, 0)).toBe("=far");
   });
 });
 

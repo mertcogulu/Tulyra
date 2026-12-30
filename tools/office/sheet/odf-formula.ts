@@ -4,7 +4,7 @@
  * arguments, | between the rows of an array, TRUE() and FALSE(), and prefixed names for functions
  * the format doesn't have. Own code.
  */
-import { colIndex, mapReferences, shiftFormula, spanText, type CellRef } from "./formula";
+import { colIndex, mapReferences, MAX_FORMULA, shiftFormula, spanText, type CellRef } from "./formula";
 
 /** Functions OpenFormula doesn't define; LibreOffice reads and writes them with this prefix. */
 const MICROSOFT = new Set([
@@ -14,8 +14,10 @@ const MICROSOFT = new Set([
 const PREFIX = "COM.MICROSOFT.";
 
 const TEXT = '"(?:[^"]|"")*"';
-const BRACKETS = "\\[(?:'(?:[^']|'')*'|[^\\[\\]'])*\\]";
-const PIECES = new RegExp(`${TEXT}|${BRACKETS}|(?:TRUE|FALSE)\\(\\s*\\)|[\\p{L}_][\\p{L}\\p{N}_.]*|[{};,|]`, "gu");
+/** A quoted name isn't followed by another, so there is one way to read it, however many quotes there are. */
+const BRACKETS = "\\[(?:'(?:[^']|'')*'(?!')|[^\\[\\]'])*\\]";
+/** A quote or bracket that isn't closed takes the rest, so the text is read once. */
+const PIECES = new RegExp(`${TEXT}|${BRACKETS}|["[][\\s\\S]*|(?:TRUE|FALSE)\\(\\s*\\)|[\\p{L}_][\\p{L}\\p{N}_.]*|[{};,|]`, "gu");
 
 const SHEET = "\\$?(?:'(?:[^']|'')*'|[^\\s'.:\\[\\]#]+)";
 const PLACE = "\\$?[A-Za-z]{1,3}\\$?\\d{1,7}|\\$?[A-Za-z]{1,3}|\\$?\\d{1,7}";
@@ -39,6 +41,7 @@ export function fromOdf(src: string): string {
   const m = /^(?:([a-z]+):)?=([\s\S]*)$/i.exec(src.trim());
   if (!m) return "=" + src;
   const body = m[2]!;
+  if (body.length > 2 * MAX_FORMULA) return "=" + body;
   // Excel names its own syntax in the files it writes.
   if (m[1]?.toLowerCase() === "msoxl") return "=" + body;
   let inArray = false;
@@ -46,7 +49,7 @@ export function fromOdf(src: string): string {
   const out = body.replace(PIECES, (piece) => {
     if (piece[0] === '"') return piece;
     if (piece[0] === "[") {
-      const ref = typedReference(piece.slice(1, -1));
+      const ref = piece.endsWith("]") ? typedReference(piece.slice(1, -1)) : null;
       if (ref === null) bad = true;
       return ref ?? piece;
     }

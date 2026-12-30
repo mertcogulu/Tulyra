@@ -49,10 +49,11 @@ export function inlineNames(texts: Map<string, string>): ((formula: string, shee
       const m = meaning(name, sheet, 0);
       if (m === null || size + m.length > MAX_FORMULA || budget < m.length) return null;
       // References without $ in a name are counted from cell A1.
+      // The work counts, whether or not its result can be used.
+      budget -= m.length;
       const moved = shiftFormula(m, row, col).slice(1);
       if (moved.includes("#REF!") && !m.includes("#REF!")) return null;
       size += m.length;
-      budget -= m.length;
       return moved;
     });
   };

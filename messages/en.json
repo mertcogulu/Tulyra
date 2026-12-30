@@ -22470,7 +22470,7 @@
         },
         {
           "q": "Does it work with .xls files?",
-          "a": "No: Excel 97–2003 .xls files use an older binary format. Open them in Excel, LibreOffice or Numbers and save as .xlsx first."
+          "a": "Not directly: Excel 97–2003 .xls files use an older binary format. Convert them with our XLS to XLSX tool first, or open them in the Spreadsheet editor and save as CSV."
         }
       ],
       "ui": {
@@ -22492,7 +22492,7 @@
         "download": "Download CSV",
         "downloadAll": "All sheets (ZIP)",
         "emptySheet": "This sheet is empty.",
-        "err_wrong_format": "This isn't an Excel workbook (XLSX). Older .xls files must be saved as .xlsx first.",
+        "err_wrong_format": "This isn't an Excel workbook (XLSX). Convert older .xls files with XLS to XLSX first.",
         "err_encrypted": "This workbook is password-protected. Remove the password in Excel first.",
         "err_too_large": "This workbook has more cells than can be handled in the browser (5 million).",
         "err_corrupt": "The workbook could not be read. It may be damaged."
@@ -23409,7 +23409,7 @@
         },
         {
           "q": "Can it open old .xls files?",
-          "a": "No. Excel 97–2003 .xls files use a different binary format. Save them as .xlsx in Excel or LibreOffice first."
+          "a": "Not directly: Excel 97–2003 .xls files use a different binary format. Convert them with our XLS to XLSX tool first, or open them in the Spreadsheet editor and save as ODS."
         }
       ],
       "ui": {
