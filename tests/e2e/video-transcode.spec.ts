@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { bytesReader, readVideoInfo } from "../../tools/video/container";
-import { assertNoFileUpload, downloadResult, fixture, near, recordRequests } from "./helpers";
+import { assertNoFileUpload, downloadResult, fixture, installFrameAt, near, recordRequests } from "./helpers";
 
 // Re-encoding runs on WebCodecs. VP8, VP9 and Opus decode and encode in every Chromium build, so
 // those results are played; H.264 and AAC depend on the platform (not in Linux CI builds), so the
@@ -12,6 +12,7 @@ const info = (b: Buffer) => readVideoInfo(bytesReader(new Uint8Array(b)), b.leng
 
 /** Plays a file and reads colours at points, at the given times. */
 async function look(page: Page, bytes: Buffer, type: string, times: number[], points: [number, number][] = [[2, 2]]) {
+  await installFrameAt(page);
   return page.evaluate(
     async ({ data, type, times, points }) => {
       const v = document.createElement("video");
@@ -25,10 +26,7 @@ async function look(page: Page, bytes: Buffer, type: string, times: number[], po
       const ctx = c.getContext("2d", { willReadFrequently: true })!;
       const colours: number[][][] = [];
       for (const t of times) {
-        await new Promise((resolve) => {
-          v.onseeked = resolve;
-          v.currentTime = t;
-        });
+        await (window as unknown as { frameAt(v: HTMLVideoElement, t: number): Promise<void> }).frameAt(v, t);
         ctx.drawImage(v, 0, 0);
         colours.push(points.map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data)));
       }
@@ -40,6 +38,7 @@ async function look(page: Page, bytes: Buffer, type: string, times: number[], po
 
 /** How many nearly white pixels a region of the frame at `t` seconds has. */
 async function whiteIn(page: Page, bytes: Buffer, t: number, r: { x: number; y: number; width: number; height: number }) {
+  await installFrameAt(page);
   return page.evaluate(
     async ({ data, t, r }) => {
       const v = document.createElement("video");
@@ -49,10 +48,7 @@ async function whiteIn(page: Page, bytes: Buffer, t: number, r: { x: number; y: 
         v.onloadeddata = resolve;
         v.onerror = () => reject(new Error(v.error?.message));
       });
-      await new Promise((resolve) => {
-        v.onseeked = resolve;
-        v.currentTime = t;
-      });
+      await (window as unknown as { frameAt(v: HTMLVideoElement, t: number): Promise<void> }).frameAt(v, t);
       const c = new OffscreenCanvas(v.videoWidth, v.videoHeight);
       const ctx = c.getContext("2d")!;
       ctx.drawImage(v, 0, 0);
