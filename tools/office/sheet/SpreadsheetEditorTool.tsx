@@ -28,6 +28,7 @@ import {
   Download,
   Eraser,
   Grid2x2,
+  Funnel,
   Highlighter,
   Italic,
   ListChecks,
@@ -89,6 +90,9 @@ import { Conditional } from "./conditional";
 import { fitsXls } from "../xls-conditional-write";
 import { CondIcon } from "./CondIcon";
 import { clearLook, pasteLook, type CopiedLook } from "./copy";
+import { filteredRows, type SheetFilter } from "../filter";
+import { filterItems, filterRange, refilter, setFilter, shownRuns, withColumn, withoutFiltered } from "./filter";
+import { FilterPanel } from "./FilterPanel";
 import { continueSeries } from "./series";
 import { ICON_SETS } from "./icons";
 import { ConditionalPanel } from "./ConditionalPanel";
@@ -208,6 +212,8 @@ const SPILL_MAX = 30;
 const SPILL_BACK = 8;
 /** The most rows or columns hidden at once. */
 const MAX_HIDE = 10_000;
+/** Most separate pieces of rows a filter leaves that are deleted, cut or given a look one by one. */
+const MAX_RUNS = 200;
 /** Runs of hidden lines as [first, last], from indexes in order. */
 function hiddenRuns(list: number[] | undefined): [number, number][] {
   const out: [number, number][] = [];
@@ -306,6 +312,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [notePanel, setNotePanel] = useState<{ draft: string } | null>(null);
   const [condOpen, setCondOpen] = useState(false);
   const [entryOpen, setEntryOpen] = useState(false);
+  /** The column whose filter the panel shows; -1 when there is no table to filter. */
+  const [filterCol, setFilterCol] = useState<number | null>(null);
+  const [filterNote, setFilterNote] = useState<string | null>(null);
   /** What a cell's rule refused, or kept with a warning. */
   const [refused, setRefused] = useState<{ cell: string; value: string; rule: Validation; kept: boolean } | null>(null);
   const listRef = useRef<HTMLSelectElement>(null);
@@ -321,7 +330,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const barRef = useRef<HTMLInputElement>(null);
   const cellInputRef = useRef<HTMLInputElement>(null);
   const editRef = useRef<Editing | null>(null);
-  const clip = useRef<{ text: string; block: string[][]; row: number; col: number; shift: boolean; look: CopiedLook } | null>(null);
+  const clip = useRef<{ text: string; block: string[][]; row: number; col: number; shift: boolean; look: CopiedLook; /** Where each copied row was, when a filter hid others between them. */ from?: number[] } | null>(null);
   /** Takes the paste of Ctrl+Shift+V (values only): browsers send that one only to text fields. */
   const plainRef = useRef<HTMLTextAreaElement>(null);
   /** After Ctrl+Shift+V: the next paste takes values only wherever the browser sends it, and one more from the same key is ignored. */
@@ -399,6 +408,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const hiddenRows = book.sheets[sheet]!.hiddenRows;
   const hiddenCols = book.sheets[sheet]!.hiddenCols;
   const hiddenRowSet = useMemo(() => new Set(hiddenRows ?? []), [hiddenRows]);
+  // The rows a filter hides: what is done to the selection leaves them as they are.
+  const filter = book.sheets[sheet]!.filter;
+  const filteredSet = useMemo(() => new Set(filteredRows({ filter, hiddenRows })), [filter, hiddenRows]);
   const hiddenColSet = useMemo(() => new Set(hiddenCols ?? []), [hiddenCols]);
   const lefts = useMemo(() => {
     const out = [0];
@@ -592,6 +604,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const clearSelection = () => {
     const edits: CellEdit[] = [];
     for (let r = b.top; r <= Math.min(b.bottom, cells.length - 1); r++) {
+      if (filteredSet.has(r)) continue;
       const line = cells[r]!;
       for (let c = b.left; c <= Math.min(b.right, line.length - 1); c++) if (line[c] !== "") edits.push({ row: r, col: c, raw: "" });
     }
@@ -603,7 +616,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const formatCells = (f: (s: CellStyle | undefined, row: number, col: number) => CellStyle | undefined) => {
     commit();
     const bottom = Math.min(b.bottom, b.top + Math.max(1, Math.floor(1_000_000 / (b.right - b.left + 1))) - 1);
-    apply((bk) => setStyles(bk, sheet, b.top, b.left, bottom, b.right, f));
+    apply((bk) => setStyles(bk, sheet, b.top, b.left, bottom, b.right, (st, r, c) => (filteredSet.has(r) ? st : f(st, r, c))));
   };
   /** Bold, italic, underline or strikethrough on or off for the selection, by what the active cell has (as in Excel). */
   const toggleStyle = (key: "bold" | "italic" | "underline" | "strike") => {
@@ -644,7 +657,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       if (next >= 0) setSel(axis === "row" ? pick(next, sel.col) : pick(sel.row, next));
     } else if (kind === "show-rows") apply((bk) => setHidden(bk, sheet, "row", b.top, b.bottom, false));
     else if (kind === "show-cols") apply((bk) => setHidden(bk, sheet, "col", b.left, b.right, false));
-    else if (kind === "show-all") apply((bk) => setHidden(setHidden(bk, sheet, "row", 0, MAX_ROWS - 1, false), sheet, "col", 0, MAX_COLS - 1, false));
+    else if (kind === "show-all") apply((bk) => setHidden(setHidden(filter ? setFilter(bk, sheet, { ...filter, columns: [] }, new Calculator(bk)) : bk, sheet, "row", 0, MAX_ROWS - 1, false), sheet, "col", 0, MAX_COLS - 1, false));
     focusGrid();
   };
   /** Freezes the rows above and columns left of the active cell, the top row or first column, or none. */
@@ -671,9 +684,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const bottom = Math.min(b.bottom, b.top + Math.max(1, Math.floor(1_000_000 / (b.right - b.left + 1))) - 1);
     const measure = measurer();
     apply((bk) => {
-      let next = setStyles(bk, sheet, b.top, b.left, bottom, b.right, f);
+      let next = setStyles(bk, sheet, b.top, b.left, bottom, b.right, (st, r) => (filteredSet.has(r) ? st : f(st)));
       if (measure)
         for (let r = b.top; r <= Math.min(bottom, b.top + FIT_ROWS - 1, used.rows - 1); r++) {
+          if (filteredSet.has(r)) continue;
           const px = textHeight(r, next.sheets[sheet]!.styles, measure);
           if (px > rowH(r)) next = setHeights(next, sheet, r, r, pxToHeight(px));
         }
@@ -714,6 +728,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setNotePanel(null);
     setCondOpen(false);
     setEntryOpen(false);
+    setFilterCol(null);
     setColorPanel(colorPanel === kind ? null : kind);
   };
   const closeColor = () => {
@@ -760,7 +775,14 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       }
     const first = dir === "down" ? { ...b, bottom: b.top } : { ...b, right: b.left };
     const rest = dir === "down" ? { ...b, top: b.top + 1 } : { ...b, left: b.left + 1 };
-    if (edits.length) apply((bk) => pasteLook(setCells(bk, sheet, edits), sheet, { sheet: bk.sheets[sheet]!, box: first }, rest, true));
+    if (edits.length) apply((bk) => fillLook(setCells(bk, sheet, shownEdits(edits)), rest, (x, to) => pasteLook(x, sheet, { sheet: bk.sheets[sheet]!, box: first }, to, true)));
+  };
+  /** Edits for the rows a filter doesn't hide. */
+  const shownEdits = (edits: CellEdit[]) => (filteredSet.size ? edits.filter((x) => !filteredSet.has(x.row)) : edits);
+  /** Gives the shown rows of filled cells their look; with very many pieces only their contents are filled. */
+  const fillLook = (bk: EditBook, to: MergedRange, paint: (bk: EditBook, to: MergedRange) => EditBook) => {
+    const runs = shownRuns(bk.sheets[sheet]!, to.top, to.bottom);
+    return runs.length > MAX_RUNS ? bk : runs.reduce((x, [top, bottom]) => paint(x, { ...to, top, bottom }), bk);
   };
   /** Fills the cells beside a block with the series it makes, or with its cells over again, their look too. */
   const fillFrom = (src: MergedRange, to: MergedRange) => {
@@ -779,7 +801,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         edits.push({ row: down ? at : line, col: down ? line : at, raw: move ? shiftFormula(raw, down ? move : 0, down ? 0 : move) : raw });
       });
     }
-    apply((bk) => pasteLook(setCells(bk, sheet, edits), sheet, { sheet: bk.sheets[sheet]!, box: src }, to, false, { row: src.top, col: src.left }));
+    apply((bk) => fillLook(setCells(bk, sheet, shownEdits(edits)), to, (x, part) => pasteLook(x, sheet, { sheet: bk.sheets[sheet]!, box: src }, part, false, { row: src.top, col: src.left })));
     setSel({ row: Math.min(src.top, to.top), col: Math.min(src.left, to.left), row2: Math.max(src.bottom, to.bottom), col2: Math.max(src.right, to.right) });
   };
   /** Continues the filled cells at the selection's start into the empty ones after them: down, or to the right. */
@@ -814,6 +836,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setNotePanel(null);
     setCondOpen(false);
     setEntryOpen(false);
+    setFilterCol(null);
     const range: Range = b.top === b.bottom && b.left === b.right ? currentRegion(cells, sel.row, sel.col) : { ...b };
     setSel({ row: range.top, col: range.left, row2: range.bottom, col2: range.right });
     setSorting({ range, header: looksLikeHeader(cells, range, (r, c) => calc.value(sheet, r, c)), key: clamp(sel.col, range.left, range.right) });
@@ -832,9 +855,40 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if (rows.bottom > rows.top && (rows.bottom - rows.top + 1) * (rows.right - rows.left + 1) <= MAX_BLOCK)
       apply((bk) => {
         const c = new Calculator(bk);
-        return sortRange(bk, sheet, rows, key, descending, (r, col) => c.value(sheet, r, col), locale);
+        const sorted = sortRange(bk, sheet, rows, key, descending, (r, col) => c.value(sheet, r, col), locale);
+        // The rows a filter hides have moved.
+        return sorted.sheets[sheet]!.filter?.columns.length ? refilter(sorted, sheet, new Calculator(sorted)) : sorted;
       });
     closeSort();
+  };
+  /* ----- filter ----- */
+  const openFilter = () => {
+    commit();
+    setFinding(null);
+    setSorting(null);
+    setWidthPanel(null);
+    setColorPanel(null);
+    setLinkPanel(null);
+    setNotePanel(null);
+    setCondOpen(false);
+    setEntryOpen(false);
+    if (filterCol !== null) return closeFilter();
+    if (filter) return setFilterCol(clamp(sel.col, filter.range.left, filter.range.right));
+    const range = filterRange(cells, b);
+    if (range) {
+      apply((bk) => setFilter(bk, sheet, { range, columns: [] }, new Calculator(bk)));
+      setSel(single(range.top, clamp(sel.col, range.left, range.right)));
+    }
+    setFilterCol(range ? clamp(sel.col, range.left, range.right) : -1);
+  };
+  const closeFilter = () => {
+    setFilterCol(null);
+    focusGrid();
+  };
+  const changeFilter = (next: SheetFilter | null) => {
+    apply((bk) => setFilter(bk, sheet, next, new Calculator(bk)));
+    // The header row is always in view of its table; the selected row may be hidden now.
+    if (filter && sel.row > filter.range.top && sel.row <= filter.range.bottom) setSel(single(filter.range.top, sel.col));
   };
   /* ----- column widths ----- */
   /** A column's width fitted to the text it shows (the default width when it shows none). */
@@ -954,6 +1008,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setNotePanel(null);
     setCondOpen(false);
     setEntryOpen(false);
+    setFilterCol(null);
     // The panel changes every selected row.
     const current = heights?.[sel.row] || DEFAULT_ROW_HEIGHT;
     setWidthPanel({ axis: "row", from: b.top, to: b.bottom, draft: String(current), invalid: false });
@@ -967,6 +1022,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setNotePanel(null);
     setCondOpen(false);
     setEntryOpen(false);
+    setFilterCol(null);
     // The panel changes every selected column.
     const current = widths?.[sel.col] || pxToWidth(COL_W);
     setWidthPanel({ from: b.left, to: b.right, draft: String(Math.round(current * 100) / 100), invalid: false });
@@ -1000,7 +1056,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
 
   /* ----- find and replace ----- */
   const findOpts = finding ? { matchCase: finding.matchCase, wholeCell: finding.wholeCell } : { matchCase: false, wholeCell: false };
-  const matches = finding ? findMatches(cells, finding.query, findOpts) : [];
+  const matches = finding ? findMatches(cells, finding.query, findOpts).filter((m) => !filteredSet.has(m.row)) : [];
   const matchAt = matches.findIndex((m) => m.row === sel.row && m.col === sel.col);
   const openFind = (replacing: boolean) => {
     commit();
@@ -1012,6 +1068,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setNotePanel(null);
     setCondOpen(false);
     setEntryOpen(false);
+    setFilterCol(null);
     setFinding((f) => (f ? { ...f, replacing: f.replacing || replacing } : { query: "", replacement: "", matchCase: false, wholeCell: false, replacing }));
     findRef.current?.focus();
     findRef.current?.select();
@@ -1031,6 +1088,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setNotePanel(null);
     setCondOpen(false);
     setEntryOpen(false);
+    setFilterCol(null);
     setLinkPanel({ draft: book.sheets[sheet]!.styles?.[b.top]?.[b.left]?.link ?? "", invalid: false });
   };
   const closeLink = () => {
@@ -1064,12 +1122,14 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setLinkPanel(null);
     setCondOpen(false);
     setEntryOpen(false);
+    setFilterCol(null);
     setNotePanel({ draft: activeNote ?? "" });
   };
   const closeNote = () => {
     setNotePanel(null);
     setCondOpen(false);
     setEntryOpen(false);
+    setFilterCol(null);
     focusGrid();
   };
   /** Opens the conditional formatting panel, closing the others. */
@@ -1083,6 +1143,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setNotePanel(null);
     setCondOpen(!condOpen);
     setEntryOpen(false);
+    setFilterCol(null);
   };
   /** Opens the panel for what may be entered, closing the others. */
   const openEntry = () => {
@@ -1094,6 +1155,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setLinkPanel(null);
     setNotePanel(null);
     setCondOpen(false);
+    setFilterCol(null);
     setEntryOpen(!entryOpen);
   };
   /** Gives the active cell a note; none takes its note away. */
@@ -1127,7 +1189,18 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const lines = (axis: "row" | "col", insert: boolean) => {
     const at = axis === "row" ? b.top : b.left;
     const n = axis === "row" ? b.bottom - b.top + 1 : b.right - b.left + 1;
-    apply((bk) => insertDelete(bk, sheet, axis, at, insert ? n : -n));
+    setFilterNote(null);
+    if (!insert && axis === "row" && filteredSet.size) {
+      // Rows a filter hides stay: the shown ones go, piece by piece from the last.
+      const runs = shownRuns(book.sheets[sheet]!, b.top, Math.min(b.bottom, Math.max(used.rows - 1, filter!.range.bottom)));
+      if (runs.length > MAX_RUNS) return setFilterNote(ui.filterManyRows!);
+      return apply((bk) => runs.reduceRight((x, [from, to]) => insertDelete(x, sheet, axis, from, from - to - 1), bk));
+    }
+    apply((bk) => {
+      const next = insertDelete(bk, sheet, axis, at, insert ? n : -n);
+      // A deleted column hides rows no more.
+      return axis === "col" && !insert && next.sheets[sheet]!.filter?.columns.length ? refilter(next, sheet, new Calculator(next)) : next;
+    });
   };
   const switchSheet = (i: number) => {
     commit();
@@ -1344,7 +1417,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if ((bottom - b.top + 1) * (right - b.left + 1) > MAX_BLOCK) return;
     const block: string[][] = [];
     const shown: string[][] = [];
-    for (let r = b.top; r <= bottom; r++) {
+    // Rows a filter hides aren't copied.
+    const runs = filteredSet.size ? shownRuns(book.sheets[sheet]!, b.top, bottom) : [[b.top, bottom] as [number, number]];
+    const from = runs.flatMap(([a, z]) => Array.from({ length: z - a + 1 }, (_, i) => a + i));
+    if (!from.length || (cut && runs.length > MAX_RUNS)) return setFilterNote(from.length ? ui.filterManyRows! : null);
+    for (const r of from) {
       const rawLine: string[] = [];
       const shownLine: string[] = [];
       for (let c = b.left; c <= right; c++) {
@@ -1357,8 +1434,15 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const text = writeCsv(shown, { delimiter: "\t", lineEnding: "\r\n" }).replace(/\r\n$/, "");
     e.clipboardData.setData("text/plain", text);
     const box = { top: b.top, left: b.left, bottom, right };
-    clip.current = { text, block, row: b.top, col: b.left, shift: !cut, look: { sheet: book.sheets[sheet]!, box } };
-    if (cut) apply((bk) => clearLook(setCells(bk, sheet, block.flatMap((line, r) => line.flatMap((raw, c) => (raw === "" ? [] : [{ row: b.top + r, col: b.left + c, raw: "" }])))), sheet, box));
+    const parts = from.length < bottom - b.top + 1;
+    clip.current = { text, block, row: from[0]!, col: b.left, shift: !cut, look: parts ? withoutFiltered(book.sheets[sheet]!, box, runs) : { sheet: book.sheets[sheet]!, box }, ...(parts ? { from } : {}) };
+    if (cut)
+      apply((bk) =>
+        runs.reduce(
+          (x, [top, last]) => clearLook(x, sheet, { ...box, top, bottom: last }),
+          setCells(bk, sheet, block.flatMap((line, r) => line.flatMap((raw, c) => (raw === "" ? [] : [{ row: from[r]!, col: b.left + c, raw: "" }])))),
+        ),
+      );
   };
   const onPaste = (e: ClipboardEvent<HTMLElement>) => {
     const inPlain = e.target === plainRef.current;
@@ -1391,14 +1475,19 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         const m = mergeOf(r, c);
         return !!m && (m.top !== r || m.left !== c);
       };
-      for (let r = b.top; r <= b.bottom; r++) for (let c = b.left; c <= b.right; c++) if (!covered(r, c)) edits.push(...pasteEdits(block, own ? own.row : r, own ? own.col : c, r, c, !!own?.shift));
+      for (let r = b.top; r <= b.bottom; r++) for (let c = b.left; c <= b.right; c++) if (!covered(r, c) && !filteredSet.has(r)) edits.push(...pasteEdits(block, own ? own.row : r, own ? own.col : c, r, c, !!own?.shift));
     } else {
       if (block.length * width > MAX_BLOCK) return;
-      edits = pasteEdits(block, own ? own.row : b.top, own ? own.col : b.left, b.top, b.left, !!own?.shift).filter((x) => x.row < MAX_ROWS && x.col < MAX_COLS);
+      const pasted = own?.from
+        ? block.flatMap((line, i) => pasteEdits([line], own.from![i]!, own.col, b.top + i, b.left, own.shift))
+        : pasteEdits(block, own ? own.row : b.top, own ? own.col : b.left, b.top, b.left, !!own?.shift);
+      edits = pasted.filter((x) => x.row < MAX_ROWS && x.col < MAX_COLS);
       to = { top: b.top, left: b.left, bottom: Math.min(MAX_ROWS - 1, b.top + block.length - 1), right: Math.min(MAX_COLS - 1, b.left + width - 1) };
       setSel({ row: to.top, col: to.left, row2: to.bottom, col2: to.right });
     }
-    apply((bk) => (own ? pasteLook(setCells(bk, sheet, edits), sheet, own.look, to, single) : setCells(bk, sheet, edits)));
+    // One cell pasted over a selection leaves the rows a filter hides alone; a block goes on over them, as in Excel.
+    const paint = (x: EditBook, part: MergedRange) => pasteLook(x, sheet, own!.look, part, single);
+    apply((bk) => (own ? (single ? fillLook(setCells(bk, sheet, edits), to, paint) : paint(setCells(bk, sheet, edits), to)) : setCells(bk, sheet, edits)));
   };
 
   /* ----- files ----- */
@@ -1414,7 +1503,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
           let sheets: Sheet[];
           try {
-            sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true }).sheets;
+            sheets = readXlsx(bytes, { filter: true, formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true }).sheets;
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
             sheets = readOds(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true }).sheets;
@@ -1532,6 +1621,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     let seen = 0;
     const grid = book.sheets[sheet]!.cells;
     outer: for (let r = bx.top; r <= Math.min(bx.bottom, grid.length - 1); r++) {
+      if (filteredSet.has(r)) continue;
       const line = grid[r]!;
       for (let c = bx.left; c <= Math.min(bx.right, line.length - 1); c++) {
         if (line[c] === "") continue;
@@ -1545,7 +1635,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       }
     }
     return { sum, count, filled };
-  }, [sel, book, sheet, calc]);
+  }, [sel, book, sheet, calc, filteredSet]);
   const note = calc.note(sheet, sel.row, sel.col);
   const activeRaw = cells[sel.row]?.[sel.col] ?? "";
 
@@ -1644,8 +1734,27 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     return { fills, borders, inView };
   };
   /** The arrow of the active cell's list: the browser's own list, laid over it. */
+  /** A filter's column by its title and letter. */
+  const columnTitle = (c: number) => {
+    const title = filter ? shownText(filter.range.top, c) : "";
+    return title ? `${title} (${colName(c)})` : format(ui.sortColumn!, { col: colName(c) });
+  };
+  const filterRef = useRef<HTMLDivElement>(null);
+  const filterOpen = filterCol !== null;
+  useEffect(() => {
+    if (filterOpen) filterRef.current?.focus();
+  }, [filterOpen]);
+  const filterValues = useMemo(() => {
+    if (!filter || filterCol === null || filterCol < filter.range.left || filterCol > filter.range.right) return [];
+    const shown = (r: number, c: number) => {
+      const v = calc.value(sheet, r, c);
+      const code = book.sheets[sheet]!.styles?.[r]?.[c]?.numFmt;
+      return (typeof v === "number" && code && formatNumber(v, code, locale)?.text) || calc.display(sheet, r, c);
+    };
+    return filterItems(book, calc, sheet, filterCol, shown, locale);
+  }, [filter, filterCol, book, calc, sheet, locale]);
   const listArrow = (items: string[], right: number, raw: string) => (
-    <span className="bg-surface-2 absolute bottom-0 z-[3] flex h-7 max-h-full w-5 items-center justify-center border border-[var(--color-border-strong)]" style={{ left: right - 21 }}>
+    <span className="bg-surface-2 absolute bottom-0.5 z-[3] flex h-6 max-h-full w-5 items-center justify-center rounded border border-[var(--color-border-strong)]" style={{ left: right - 24 }}>
       <ChevronDown size={12} aria-hidden="true" />
       <select
         ref={listRef}
@@ -1900,6 +2009,35 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         />
         {paintAcross(region, inView)}
         {paintCells(region, ra, rb, ca, cb, inView)}
+        {filter && filter.range.top >= ra && filter.range.top <= rb && rowH(filter.range.top) > 0 &&
+          Array.from({ length: Math.max(0, Math.min(cb, filter.range.right) - Math.max(ca, filter.range.left) + 1) }, (_, i) => Math.max(ca, filter.range.left) + i)
+            .filter((c) => colW(c) >= 28)
+            .map((c) => {
+              const active = filter.columns.some((x) => x.col === c);
+              return (
+                // For a mouse or a finger; from the keyboard there is the Filter button.
+                <button
+                  key={`f${c}`}
+                  type="button"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  title={format(ui.filterOf!, { name: columnTitle(c) })}
+                  className={`absolute z-[2] flex h-5 w-5 items-center justify-center rounded border ${active ? "border-[var(--color-accent)] bg-accent-soft text-accent-text" : "bg-surface-2 text-muted border-[var(--color-border-strong)]"}`}
+                  style={{ top: tops[filter.range.top + 1]! - Math.min(24, rowH(filter.range.top)) + 2, left: lefts[c + 1]! - 24 }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (filterCol === c) return closeFilter();
+                    if (filterCol === null) openFilter();
+                    setFilterCol(c);
+                  }}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  data-testid={`sheet-filter-button-${colName(c)}`}
+                >
+                  {active ? <Funnel size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+                </button>
+              );
+            })}
         {fillTo && (
           <div
             className="pointer-events-none absolute border-2 border-dashed border-[var(--color-accent)]"
@@ -2005,7 +2143,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         key={r}
         type="button"
         tabIndex={-1}
-        className={`absolute left-0 w-full border-b border-[var(--color-border)] text-xs font-semibold ${r >= b.top && r <= b.bottom ? "bg-accent-soft text-accent-text" : "text-muted"}`}
+        className={`absolute left-0 w-full border-b border-[var(--color-border)] text-xs font-semibold ${r >= b.top && r <= b.bottom ? "bg-accent-soft text-accent-text" : filteredSet.size && r > filter!.range.top && r <= filter!.range.bottom ? "text-accent-text" : "text-muted"}`}
         style={{ top: tops[r], height: rowH(r) }}
         onMouseDown={(e) => {
           e.preventDefault();
@@ -2043,7 +2181,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         data-testid={`sheet-hidden-cols-${colName(start)}`}
       />,
     );
-  for (const [start, end] of hiddenRuns(hiddenRows))
+  for (const [start, end] of hiddenRuns(filteredSet.size ? hiddenRows?.filter((r) => !filteredSet.has(r)) : hiddenRows))
     (start < fr ? frozenRowHeads : rowHeads).push(
       <div
         key={`hidden${start}`}
@@ -2359,6 +2497,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <span className="hidden sm:inline">{ui.sort}</span>
             <span className="sr-only sm:hidden">{ui.sort}</span>
           </button>
+          <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openFilter} title={ui.filterTitle} aria-expanded={filterCol !== null} data-testid="sheet-filter-open">
+            <Funnel size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">{ui.filter}</span>
+            <span className="sr-only sm:hidden">{ui.filter}</span>
+          </button>
         </div>
         {colorPanel === "border" && (
           <div
@@ -2574,6 +2717,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             onClose={() => {
               setCondOpen(false);
     setEntryOpen(false);
+    setFilterCol(null);
               focusGrid();
             }}
           />
@@ -2592,6 +2736,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             }}
             onClose={() => {
               setEntryOpen(false);
+              setFilterCol(null);
               focusGrid();
             }}
           />
@@ -2709,6 +2854,82 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
               <X size={16} aria-hidden="true" />
             </button>
           </div>
+        )}
+        {filterCol !== null && (
+          <div
+            ref={filterRef}
+            role="group"
+            aria-label={ui.filterTitle}
+            tabIndex={-1}
+            className="bg-surface-2 rounded-lg p-2 text-sm outline-none"
+            data-testid="sheet-filter"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                closeFilter();
+              }
+            }}
+          >
+            {filter && filterCol >= filter.range.left && filterCol <= filter.range.right ? (
+              <FilterPanel
+                key={`${sheet}:${filterCol}`}
+                ui={ui}
+                columns={Array.from({ length: filter.range.right - filter.range.left + 1 }, (_, i) => filter.range.left + i).map((c) => ({ col: c, title: columnTitle(c), active: filter.columns.some((x) => x.col === c) }))}
+                col={filterCol}
+                column={filter.columns.find((x) => x.col === filterCol)}
+                items={filterValues}
+                locale={locale}
+                onColumn={setFilterCol}
+                onApply={(column) => {
+                  changeFilter(withColumn(filter, filterCol, column));
+                  closeFilter();
+                }}
+                onRemove={() => {
+                  changeFilter(null);
+                  closeFilter();
+                }}
+                onClose={closeFilter}
+              />
+            ) : (
+              <p role="status" data-testid="sheet-filter-empty">
+                {ui.filterNoTable}
+              </p>
+            )}
+          </div>
+        )}
+        {filter && filter.columns.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="sheet-filter-status">
+            <span role="status">{format(ui.filterStatus!, { shown: nf.format(filter.range.bottom - filter.range.top - filteredSet.size), total: nf.format(filter.range.bottom - filter.range.top) })}</span>
+            <button
+              type="button"
+              className="btn btn-ghost min-h-9 px-2 text-sm"
+              onClick={() => {
+                commit();
+                changeFilter(filter);
+              }}
+              title={ui.filterAgainHint}
+              data-testid="sheet-filter-again"
+            >
+              {ui.filterAgain}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost min-h-9 px-2 text-sm"
+              onClick={() => {
+                commit();
+                changeFilter({ ...filter, columns: [] });
+                focusGrid();
+              }}
+              data-testid="sheet-filter-show"
+            >
+              {ui.filterShowAll}
+            </button>
+          </div>
+        )}
+        {filterNote && (
+          <p className="text-danger text-sm" role="alert" data-testid="sheet-filter-many">
+            {filterNote}
+          </p>
         )}
         {sorting && (
           <div
@@ -3009,6 +3230,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         {xlsWarning && (
           <p className="text-danger text-sm" data-testid="sheet-xls-limit">
             {ui.limitXls}
+          </p>
+        )}
+        {saveFormat !== "xlsx" && book.sheets.some((s) => s.filter) && (
+          <p className="text-muted text-xs" data-testid="sheet-filter-note">
+            {ui.filterNote}
           </p>
         )}
         {(saveFormat === "xls" || saveFormat === "csv") && book.sheets.some((s) => s.validations) && (

@@ -1492,6 +1492,88 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.getByTestId("sheet-validation-note")).toBeVisible();
   });
 
+  test("filters rows, leaves hidden ones alone and saves the filter in XLSX", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const rows = [["Name", "Qty"], ["apple", "5"], ["pear", "12"], ["apple", "7"], ["fig", "12"]];
+    await page.getByTestId("file-input").setInputFiles({ name: "fruit.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(writeXlsx([{ name: "S", rows }], { numbers: true, header: false })) });
+    await expect(cell(page, "A5")).toHaveText("fig");
+    await clickCell(page, "A2");
+    await page.getByTestId("sheet-filter-open").click();
+    const values = page.getByTestId("sheet-filter-values");
+    await expect(values.getByRole("listitem")).toHaveText(["apple2", "fig1", "pear1"]);
+    await page.getByTestId("sheet-filter-none").click();
+    await page.getByTestId("sheet-filter-apply").click();
+    await expect(page.getByTestId("sheet-filter-error")).toHaveText("Tick at least one value.");
+    await values.getByLabel("apple").check();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByTestId("sheet-filter-apply").click();
+    await expect(page.getByTestId("sheet-filter-status")).toContainText("Filtered: 2 of 4 rows shown");
+    await expect(cell(page, "A3")).toHaveCount(0);
+    await expect(cell(page, "A4")).toHaveText("apple");
+
+    // Only the shown rows are copied, one below the other.
+    await clickCell(page, "A2");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("ControlOrMeta+c");
+    await clickCell(page, "D1");
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect(cell(page, "D1")).toHaveText("apple");
+    await expect(cell(page, "E2")).toHaveText("7");
+    await page.getByTestId("sheet-undo").click();
+    await expect(cell(page, "D1")).toHaveText("");
+
+    // Clearing the shown cells leaves the hidden ones.
+    await clickCell(page, "B2");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Delete");
+    await page.getByTestId("sheet-filter-show").click();
+    await expect(page.getByTestId("sheet-filter-status")).toHaveCount(0);
+    await expect(cell(page, "B3")).toHaveText("12");
+    await expect(cell(page, "B2")).toHaveCount(0);
+    await page.getByTestId("sheet-undo").click();
+    await page.getByTestId("sheet-undo").click();
+    await expect(cell(page, "B4")).toHaveText("7");
+    await expect(page.getByTestId("sheet-filter-status")).toBeVisible();
+
+    // Another column by its button, with a condition.
+    await page.getByTestId("sheet-filter-show").click();
+    await page.getByTestId("sheet-filter-button-B").click();
+    await expect(page.getByTestId("sheet-filter-column")).toHaveValue("1");
+    await page.getByTestId("sheet-filter-kind").selectOption("greaterThan");
+    await page.getByTestId("sheet-filter-apply").click();
+    await expect(page.getByTestId("sheet-filter-error")).toHaveText("Enter a value to compare with.");
+    await page.getByTestId("sheet-filter-a").fill("6");
+    await page.getByTestId("sheet-filter-a").press("Enter");
+    await expect(page.getByTestId("sheet-filter-status")).toContainText("3 of 4");
+    await expect(page.getByTestId("sheet-filter")).toHaveCount(0);
+
+    await page.getByTestId("sheet-format").selectOption("ods");
+    await expect(page.getByTestId("sheet-filter-note")).toBeVisible();
+    await page.getByTestId("sheet-format").selectOption("xlsx");
+    await expect(page.getByTestId("sheet-filter-note")).toHaveCount(0);
+    const path = (await downloadResult(page, "fruit.xlsx")).path;
+    const saved = readXlsx(new Uint8Array(readFileSync(path)), { filter: true, hidden: true }).sheets[0]!;
+    expect(saved.filter).toEqual({ range: { top: 0, left: 0, bottom: 4, right: 1 }, columns: [{ col: 1, tests: [{ operator: "greaterThan", value: "6" }] }] });
+    expect(saved.hiddenRows).toEqual([1]);
+
+    // Deleting the shown rows keeps the hidden one; the opened filter works as before.
+    await page.getByTestId("file-input").setInputFiles(path);
+    await expect(page.getByTestId("sheet-filter-status")).toContainText("3 of 4");
+    await clickCell(page, "A3");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.getByTestId("sheet-delete-rows").click();
+    await page.getByTestId("sheet-filter-open").click();
+    await page.getByTestId("sheet-filter-remove").click();
+    await expect(cell(page, "A2")).toHaveText("apple");
+    await expect(cell(page, "B2")).toHaveText("5");
+    // The active cell is drawn, empty as it is.
+    await expect(cell(page, "A3")).toHaveText("");
+    await expect(cell(page, "B3")).toHaveCount(0);
+  });
+
   test("adds, changes and removes conditional formatting rules", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const grid = page.getByTestId("sheet-grid");

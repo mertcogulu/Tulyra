@@ -1,0 +1,165 @@
+"use client";
+
+/** The spreadsheet editor's panel for one column of a filter: values to tick, or one or two comparisons. */
+import { X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import type { FilterColumn } from "../filter";
+import { draftColumn, FILTER_KINDS, filterDraft, MAX_ITEMS, type FilterDraft, type FilterItem, type FilterKind } from "./filter";
+
+/** Most values listed at once; searching finds the others. */
+const LISTED = 300;
+
+export interface FilterPanelProps {
+  ui: Record<string, string>;
+  /** The table's columns, to choose from. */
+  columns: { col: number; title: string; active: boolean }[];
+  col: number;
+  column: FilterColumn | undefined;
+  items: FilterItem[];
+  locale: string;
+  onColumn: (col: number) => void;
+  onApply: (column: FilterColumn | null) => void;
+  onRemove: () => void;
+  onClose: () => void;
+}
+
+export function FilterPanel({ ui, columns, col, column, items, locale, onColumn, onApply, onRemove, onClose }: FilterPanelProps) {
+  const [draft, setDraft] = useState<FilterDraft>(() => filterDraft(column, items));
+  const [search, setSearch] = useState("");
+  const [problem, setProblem] = useState<"value" | "tick" | null>(null);
+  const firstRef = useRef<HTMLInputElement>(null);
+  const change = (d: Partial<FilterDraft>) => {
+    setDraft((x) => ({ ...x, ...d }));
+    setProblem(null);
+  };
+  const nf = useMemo(() => new Intl.NumberFormat(locale), [locale]);
+  const found = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase(locale);
+    return q ? items.filter((x) => x.label.toLocaleLowerCase(locale).includes(q)) : items;
+  }, [items, search, locale]);
+  const tick = (list: FilterItem[], on: boolean) => {
+    const off = new Set(draft.off);
+    for (const { id } of list) if (on) off.delete(id);
+    else off.add(id);
+    change({ off });
+  };
+  const apply = () => {
+    const next = draftColumn(draft, col, items);
+    if (next === "value" || next === "tick") {
+      setProblem(next);
+      if (next === "value") firstRef.current?.focus();
+      return;
+    }
+    onApply(next);
+  };
+  const bad = problem ? { "aria-invalid": true as const, "aria-describedby": "sheet-filter-error" } : {};
+  const kinds = (list: readonly FilterKind[]) =>
+    list.map((k) => (
+      <option key={k} value={k}>
+        {ui[`fl_${k}`]}
+      </option>
+    ));
+  return (
+    <div className="flex items-start gap-2">
+      <form
+        className="min-w-0 flex-1 space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          apply();
+        }}
+      >
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+          <label className="flex max-w-full flex-col gap-1">
+            <span>{ui.filterColumn}</span>
+            <select className="input min-h-9 max-w-full" value={col} onChange={(e) => onColumn(Number(e.target.value))} data-testid="sheet-filter-column">
+              {columns.map((c) => (
+                <option key={c.col} value={c.col}>
+                  {c.active ? `${c.title} ●` : c.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex max-w-full flex-col gap-1">
+            <span>{ui.filterShow}</span>
+            <select className="input min-h-9 max-w-full" value={draft.kind} onChange={(e) => change({ kind: e.target.value as FilterKind })} data-testid="sheet-filter-kind">
+              {kinds(FILTER_KINDS)}
+            </select>
+          </label>
+          {draft.kind !== "values" && (
+            <>
+              <label className="flex max-w-full flex-col gap-1">
+                <span>{ui.filterValue}</span>
+                <input ref={firstRef} className="input min-h-9 w-40" value={draft.a} onChange={(e) => change({ a: e.target.value })} {...(draft.a.trim() ? {} : bad)} autoComplete="off" data-testid="sheet-filter-a" />
+              </label>
+              <label className="flex max-w-full flex-col gap-1">
+                <span>{ui.filterJoin}</span>
+                <select className="input min-h-9 max-w-full" value={draft.join} onChange={(e) => change({ join: e.target.value as FilterDraft["join"] })} data-testid="sheet-filter-join">
+                  <option value="">{ui.filterJoinNone}</option>
+                  <option value="and">{ui.filterAnd}</option>
+                  <option value="or">{ui.filterOr}</option>
+                </select>
+              </label>
+              {draft.join && (
+                <>
+                  <select className="input min-h-9 w-auto max-w-full" aria-label={ui.filterSecond} value={draft.kind2} onChange={(e) => change({ kind2: e.target.value as FilterDraft["kind2"] })} data-testid="sheet-filter-kind2">
+                    {kinds(FILTER_KINDS.filter((k) => k !== "values"))}
+                  </select>
+                  <input className="input min-h-9 w-40" aria-label={ui.filterSecondValue} value={draft.b} onChange={(e) => change({ b: e.target.value })} {...(draft.b.trim() ? {} : bad)} autoComplete="off" data-testid="sheet-filter-b" />
+                </>
+              )}
+            </>
+          )}
+        </div>
+        {draft.kind === "values" && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input type="search" className="input min-h-9 w-48 max-w-full" aria-label={ui.filterSearch} placeholder={ui.filterSearch} value={search} onChange={(e) => setSearch(e.target.value)} data-testid="sheet-filter-search" />
+              <button type="button" className="btn btn-ghost min-h-9 px-2 text-sm" onClick={() => tick(found, true)} data-testid="sheet-filter-all">
+                {ui.filterAll}
+              </button>
+              <button type="button" className="btn btn-ghost min-h-9 px-2 text-sm" onClick={() => tick(found, false)} data-testid="sheet-filter-none">
+                {ui.filterNone}
+              </button>
+            </div>
+            <ul className="bg-surface max-h-52 overflow-auto rounded-lg border border-[var(--color-border)] p-1" aria-label={ui.filterValues} data-testid="sheet-filter-values">
+              {found.slice(0, LISTED).map((x) => (
+                <li key={x.id}>
+                  <label className="flex min-h-8 items-center gap-2 px-2">
+                    <input type="checkbox" className="size-4 shrink-0 accent-[var(--color-accent)]" checked={!draft.off.has(x.id)} onChange={(e) => tick([x], e.target.checked)} />
+                    <span className="min-w-0 flex-1 truncate">{x.label || ui.filterEmpty}</span>
+                    <span className="text-muted text-xs">{nf.format(x.count)}</span>
+                  </label>
+                </li>
+              ))}
+              {!found.length && <li className="text-muted px-2 py-1">{ui.filterNoValues}</li>}
+            </ul>
+            {found.length > LISTED && <p className="text-muted text-xs">{ui.filterMore!.replace("{count}", nf.format(LISTED))}</p>}
+            {items.length >= MAX_ITEMS && <p className="text-danger text-xs">{ui.filterTooMany!.replace("{count}", nf.format(MAX_ITEMS))}</p>}
+          </div>
+        )}
+        {draft.kind !== "values" && <p className="text-muted text-xs">{ui.filterHint}</p>}
+        {problem && (
+          <p id="sheet-filter-error" role="alert" className="text-danger" data-testid="sheet-filter-error">
+            {problem === "value" ? ui.filterNeedValue : ui.filterNeedTick}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className="btn btn-primary min-h-9 px-3 text-sm" data-testid="sheet-filter-apply">
+            {ui.filterApply}
+          </button>
+          {column && (
+            <button type="button" className="btn btn-secondary min-h-9 px-3 text-sm" onClick={() => onApply(null)} data-testid="sheet-filter-clear">
+              {ui.filterClear}
+            </button>
+          )}
+          <button type="button" className="btn btn-ghost min-h-9 px-3 text-sm" onClick={onRemove} data-testid="sheet-filter-remove">
+            {ui.filterRemove}
+          </button>
+        </div>
+      </form>
+      <button type="button" className="btn btn-ghost min-h-9 min-w-9 px-2" onClick={onClose} aria-label={ui.filterClose} title={ui.filterClose} data-testid="sheet-filter-close">
+        <X size={16} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
