@@ -4317,3 +4317,13 @@ came back as wide as the text. Their size is now read from DOCX, ODT, RTF, DOC a
 - Saved pictures are still never wider than the text.
 - In the document editor, a click on a picture (or the button shown while one is selected) opens its width and description.
 - **Left out:** cropping (the whole picture is shown, at the scale it had), and sizes inside drawing groups.
+
+## D-247 — Charts in documents (2026-12-30)
+The chart kinds of D-244 are read from DOCX and ODT files, shown in the document editor and in HTML, and written to both formats
+with their values, as in presentations (D-245). They disappeared without a word before. The parts PPTX and DOCX files share are in
+`tools/office/chart-parts.ts`.
+
+- A chart stands among the text as a picture with a chart in place of a file. On the editor's page it is a drawing that carries the
+  chart as JSON; whatever comes back from the page, pasted or not, is checked field by field (`chartOfText`) and drawn anew.
+- In the editor charts can be resized, described, moved with the text and deleted, not changed.
+- **Left out:** the special charts D-244 leaves out, and charts in DOC and RTF files.

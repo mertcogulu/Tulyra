@@ -2,7 +2,9 @@
  * Charts that hold their own values, as those in presentations do: the small table that goes into the file with them, and
  * how they are drawn on a slide. Own code.
  */
-import { mapChart, ownValues, readOwn, type SheetChart } from "./sheet-charts";
+import { CHART_TYPES, mapChart, MAX_SERIES, odfChartTable, ownValues, readOdfChart, readOwn, type ChartSeries, type SheetChart } from "./sheet-charts";
+import { chartShelf } from "./sheet-pictures";
+import { parseXml, type XNode } from "./xml";
 import { sheetPrefix } from "./sheet/formula";
 import { chartData, chartSvg } from "./sheet/chart-draw";
 
@@ -69,11 +71,89 @@ const ENLARGED = 1.5;
 /** What stands for a chart among the pictures of a slide: all that its drawing depends on. */
 export const chartKey = (chart: SheetChart, w: number, h: number): string => `chart:${JSON.stringify([Math.max(1, Math.round(w / 9525 / ENLARGED)), Math.max(1, Math.round(h / 9525 / ENLARGED)), chart])}`;
 
+/** A chart as an SVG file of its own, `by` times as large as it is drawn. */
+function ownSvg(chart: SheetChart, w: number, h: number, locale: string, by: number): string {
+  const [width, height] = [w, h].map((v) => Math.max(1, Math.round(v * by)));
+  return chartSvg(chart, chartData({ sheets: [] }, null, chart, locale), w, h, locale).replace(' stroke="#d9d9d9"/>', "/>").replace('width="100%" height="100%"', `width="${width}" height="${height}"`);
+}
+
 /** The drawing for a key above, as an SVG file with a size of its own; null for other keys. */
 export function keySvg(key: string, locale: string): string | null {
   if (!key.startsWith("chart:")) return null;
   const [w, h, chart] = JSON.parse(key.slice(6)) as [number, number, SheetChart];
   // Three times its size for sharp slide pictures, within what browsers can draw.
-  const by = Math.min(3, 4096 / Math.max(w, h));
-  return chartSvg(chart, chartData({ sheets: [] }, null, chart, locale), w, h, locale).replace(' stroke="#d9d9d9"/>', "/>").replace('width="100%" height="100%"', `width="${Math.max(1, Math.round(w * by))}" height="${Math.max(1, Math.round(h * by))}"`);
+  return ownSvg(chart, w, h, locale, Math.min(3, 4096 / Math.max(w, h)));
+}
+
+/** A chart as an address for <img>. */
+export const chartUri = (chart: SheetChart, w: number, h: number, locale: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ownSvg(chart, Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), locale, 1))}`;
+
+/** The charts of an ODF file's embedded objects, with the values they bring along; null for objects that aren't charts that can be drawn. */
+export function odfOwnCharts(read: (path: string) => Uint8Array | null, sizeOf: (path: string) => number): (object: XNode | undefined) => SheetChart | null {
+  const chartAt = chartShelf(
+    (path) => read(`${path}/content.xml`),
+    (path) => sizeOf(`${path}/content.xml`),
+    (bytes) => {
+      const doc = parseXml(new TextDecoder().decode(bytes));
+      const table = odfChartTable(doc);
+      const chart = table && readOdfChart(doc, new Set([table.name.toLowerCase()]));
+      return chart && ownedChart(chart, table.at);
+    },
+  );
+  return (object) => {
+    const href = (object?.attrs["xlink:href"] ?? "").replace(/^\.\//, "").replace(/\/$/, "");
+    return href ? chartAt(href) : null;
+  };
+}
+
+/** The size of charts that come without one, in pixels. */
+export const CHART_SIZE = { width: 480, height: 288 };
+/** The longest description of a chart that is read back from a page. */
+const MAX_CHART_TEXT = 500_000;
+
+/** A chart with values of its own from the JSON a page holds for it, whoever wrote that; null when it isn't one. */
+export function chartOfText(text: string | undefined): SheetChart | null {
+  if (!text || text.length > MAX_CHART_TEXT) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  if (!isObject(raw) || !Array.isArray(raw.series)) return null;
+  const type = CHART_TYPES.find((t) => t === (raw as Record<string, unknown>).type);
+  if (!type) return null;
+  const words = (v: unknown) => (typeof v === "string" && v && !v.startsWith("=") ? v.slice(0, 500) : undefined);
+  const own = (v: unknown) => {
+    const list = typeof v === "string" ? readOwn(v) : null;
+    return list ? ownValues(list) : undefined;
+  };
+  const number = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  const oneOf = <T extends string>(v: unknown, all: readonly T[]) => all.find((x) => x === v);
+  const color = (v: unknown) => (typeof v === "string" && /^([0-9A-F]{6}|none)$/.test(v) ? v : undefined);
+  const yes = (v: unknown): true | undefined => (v === true ? true : undefined);
+  const known = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+  const series = raw.series.slice(0, MAX_SERIES).flatMap((s: unknown): ChartSeries[] => {
+    const values = isObject(s) ? own(s.values) : undefined;
+    if (!isObject(s) || !values) return [];
+    const points = Array.isArray(s.points) ? s.points.slice(0, 100).map((p) => color(p) ?? null) : undefined;
+    return [known({ values, name: words(s.name), cats: own(s.cats), color: color(s.color), points, line: yes(s.line), second: yes(s.second) })];
+  });
+  if (!series.length) return null;
+  return known({
+    type,
+    series,
+    stack: oneOf(raw.stack, ["stacked", "percent"]),
+    title: words(raw.title),
+    xTitle: words(raw.xTitle),
+    yTitle: words(raw.yTitle),
+    legend: oneOf(raw.legend, ["r", "b", "t", "l"]),
+    labels: oneOf(raw.labels, ["value", "percent"]),
+    min: number(raw.min),
+    max: number(raw.max),
+    format: words(raw.format)?.slice(0, 200),
+    reverse: yes(raw.reverse),
+    joined: yes(raw.joined),
+  });
 }

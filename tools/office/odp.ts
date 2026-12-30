@@ -5,9 +5,8 @@
  * their look from the master page's presentation styles, and the master page's own shapes are
  * drawn on each slide. Own code; fflate and the project's ZIP reader handle the package.
  */
-import { chartTable, ownedChart } from "./chart-own";
-import { chartShelf } from "./sheet-pictures";
-import { odfChartTable, odfChartXml, readOdfChart, type SheetChart } from "./sheet-charts";
+import { chartTable, odfOwnCharts } from "./chart-own";
+import { odfChartXml } from "./sheet-charts";
 import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
@@ -419,21 +418,7 @@ export function readOdp(data: Uint8Array): Presentation {
     media.set(p, bytes);
     return p;
   };
-  const chartAt = chartShelf(
-    (path) => raw(`${path}/content.xml`),
-    (path) => byName.get(`${path}/content.xml`)?.size ?? 0,
-    (bytes) => {
-      const doc = parseXml(utf8.decode(bytes));
-      const table = odfChartTable(doc);
-      const chart = table && readOdfChart(doc, new Set([table.name.toLowerCase()]));
-      return chart && ownedChart(chart, table.at);
-    },
-  );
-  /** The chart of an embedded object with the values it brings along; null when it isn't one that can be drawn. */
-  const chartOf = (object: XNode | undefined): SheetChart | null => {
-    const href = (object?.attrs["xlink:href"] ?? "").replace(/^\.\//, "").replace(/\/$/, "");
-    return href ? chartAt(href) : null;
-  };
+  const chartOf = odfOwnCharts(raw, (path) => byName.get(path)?.size ?? 0);
   /** Whether an embedded object is a chart: its own content says so. */
   const isChart = (object: XNode | undefined) => {
     const href = (object?.attrs["xlink:href"] ?? "").replace(/^\.\//, "").replace(/\/$/, "");

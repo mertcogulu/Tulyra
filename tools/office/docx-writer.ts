@@ -6,6 +6,8 @@
  * numbered list restarting at 1), tables with column spans and inline PNG,
  * JPEG and GIF images. Own code; fflate builds the ZIP package.
  */
+import { CHART_SIZE } from "./chart-own";
+import { chartGraphic, chartParts, chartTypes } from "./chart-parts";
 import { savedSize } from "./picture-size";
 import { zipSync } from "fflate";
 import { imageSize } from "@/tools/audio/tags";
@@ -72,6 +74,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
   const files: Record<string, Uint8Array> = {};
   const usedKinds = new Set<string>();
   let drawingId = 1;
+  let chartCount = 0;
 
   const link = (href: string) => {
     let id = linkIds.get(href);
@@ -120,6 +123,15 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
       const kind = r.note.end ? "endnote" : "footnote";
       notes[kind].push(r.note);
       return `<w:r><w:rPr><w:rStyle w:val="${NOTE_STYLE[kind]}Reference"/></w:rPr><w:${kind}Reference w:id="${notes[kind].length}"/></w:r>`;
+    }
+    if (r.image?.chart) {
+      const n = ++chartCount;
+      const rel = `rId${relId++}`;
+      rels.push(`<Relationship Id="${rel}" Type="${REL}/chart" Target="charts/chart${n}.xml"/>`);
+      for (const [name, part] of Object.entries(chartParts(r.image.chart, "word", n, (x) => esc(clean(x))))) files[name] = typeof part === "string" ? new TextEncoder().encode(part) : part;
+      const size = savedSize(r.image, CHART_SIZE, MAX_WIDTH_EMU / 9525);
+      const id = drawingId++;
+      return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${Math.round(size.width * 9525)}" cy="${Math.max(1, Math.round(size.height * 9525))}"/><wp:docPr id="${id}" name="Chart ${id}"${r.image.alt ? ` descr="${esc(clean(r.image.alt))}"` : ""}/><wp:cNvGraphicFramePr/>${chartGraphic(rel)}</wp:inline></w:drawing></w:r>`;
     }
     if (r.image) {
       const img = image(r.image.path);
@@ -278,7 +290,7 @@ export function writeDocx(blocks: Block[], media: Map<string, Uint8Array>, o: Wr
   const enc = new TextEncoder();
   const text: Record<string, string> = {
     "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...usedKinds].map((k) => `<Default Extension="${k === "jpeg" ? "jpg" : k}" ContentType="${IMAGE_TYPES[k]}"/>`).join("")}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${runningParts.map((p) => `<Override PartName="/word/${p.name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.kind}+xml"/>`).join("")}${noteKinds.map((k) => `<Override PartName="/word/${k}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${k}s+xml"/>`).join("")}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${chartTypes("word", chartCount)}${[...usedKinds].map((k) => `<Default Extension="${k === "jpeg" ? "jpg" : k}" ContentType="${IMAGE_TYPES[k]}"/>`).join("")}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${runningParts.map((p) => `<Override PartName="/word/${p.name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.kind}+xml"/>`).join("")}${noteKinds.map((k) => `<Override PartName="/word/${k}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${k}s+xml"/>`).join("")}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
     "word/document.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

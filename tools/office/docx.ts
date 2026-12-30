@@ -7,6 +7,9 @@
  * and endnotes (notes.ts); comments and text boxes are left out. Deleted tracked changes are dropped and
  * insertions kept, as Word shows them with "No markup".
  */
+import { CHART_SIZE, chartUri } from "./chart-own";
+import { readXlsxChart, SCHEME, type SheetChart } from "./sheet-charts";
+import { chartShelf } from "./sheet-pictures";
 import { ownSizes, pictureSize, sizeOfAttrs, type PictureSize } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
@@ -38,7 +41,7 @@ export interface Run {
   /** Font family, when it isn't the document's own font (DocxDocument.font, or the font chosen when saving). See text-font.ts. */
   font?: string;
   /** Embedded image (path in the package) instead of text, with the size it is shown at when that isn't its own (see picture-size.ts). */
-  image?: { path: string; alt: string; width?: number; height?: number };
+  image?: { path: string; alt: string; width?: number; height?: number; /** A chart with values of its own in place of a file (`path` is empty). */ chart?: SheetChart };
   /** A footnote or endnote whose number stands here, instead of text. See notes.ts. */
   note?: DocNote;
 }
@@ -126,6 +129,13 @@ const utf8 = new TextDecoder();
 /** A page break inside a paragraph while it is read (form feed: XML text can't hold it). */
 const PAGE_MARK = "\f";
 const on = (n: XNode | undefined) => !!n && !["0", "false", "off", "none"].includes(n.attrs["w:val"] ?? "");
+
+/** A colour of the document's theme, or nothing. */
+function themeColor(theme: XNode | null, name: string): string {
+  const of = theme && find(theme, `a:${name}`);
+  const hex = of ? (find(of, "a:srgbClr")?.attrs.val ?? find(of, "a:sysClr")?.attrs.lastClr ?? "") : "";
+  return /^[0-9a-f]{6}$/i.test(hex) ? hex.toUpperCase() : "";
+}
 
 /** The size a drawing shows its one picture at; undefined in groups and for shapes filled with a picture. */
 function shownSize(drawing: XNode, own: PictureSize | null): PictureSize | undefined {
@@ -280,6 +290,15 @@ export function readDocx(data: Uint8Array): DocxDocument {
   const footnotes = new Map<string, string>();
   const endnotes = new Map<string, string>();
   const ownSize = ownSizes(read);
+  const chartAt = chartShelf(
+    read,
+    (path) => byName.get(path.toLowerCase())?.size ?? 0,
+    (bytes) => readXlsxChart(parseXml(utf8.decode(bytes)), { sheets: new Set(), theme: SCHEME.map((name) => themeColor(themeXml, name)) }),
+  );
+  const chartOf = (id: string | undefined) => {
+    const rel = id ? rels.get(id) : undefined;
+    return rel && !rel.external ? chartAt(resolve(main, rel.target)) : null;
+  };
   const runsOf = (node: XNode, out: Run[], href?: string) => {
     for (const c of elements(node)) {
       switch (c.name) {
@@ -306,6 +325,13 @@ export function readDocx(data: Uint8Array): DocxDocument {
             else if (r.name === "w:softHyphen") text = "\u00ad";
             else if (r.name === "w:sym") text = String.fromCharCode(parseInt(r.attrs["w:char"] ?? "20", 16) & 0xfff);
             else if (r.name === "w:drawing" || r.name === "w:pict" || r.name === "mc:AlternateContent") {
+              const chart = chartOf(find(r, "c:chart")?.attrs["r:id"]);
+              if (chart) {
+                const about = find(r, "wp:docPr")?.attrs;
+                const extent = find(r, "wp:extent")?.attrs;
+                out.push({ text: "", image: { path: "", alt: about?.descr ?? about?.title ?? "", ...(pictureSize(Number(extent?.cx) / 9525, Number(extent?.cy) / 9525, null) ?? CHART_SIZE), chart } });
+                continue;
+              }
               const blip = find(r, "a:blip");
               const id = blip?.attrs["r:embed"] ?? find(r, "v:imagedata")?.attrs["r:id"];
               const rel = id ? rels.get(id) : undefined;
@@ -655,7 +681,8 @@ export function docxToHtml(doc: DocxDocument, o: HtmlOptions): string {
     for (const r of runs) {
       if (r.note) continue;
       if (r.image) {
-        const src = o.images ? imageSrc(r.image.path) : null;
+        const { chart, width = CHART_SIZE.width, height = CHART_SIZE.height } = r.image;
+        const src = !o.images ? null : chart ? chartUri(chart, width, height, o.lang ?? "en") : imageSrc(r.image.path);
         if (src) html += `<img src="${src}" alt="${escapeHtml(r.image.alt)}"${r.image.width && r.image.height ? ` width="${Math.round(r.image.width)}" height="${Math.round(r.image.height)}"` : ""}>`;
         continue;
       }

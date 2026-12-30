@@ -256,7 +256,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
   const [panel, setPanel] = useState<null | "link" | "table" | "find" | "color" | "highlight" | "note" | "picture">(null);
   const pictureRef = useRef<HTMLImageElement | null>(null);
   /** Width in centimetres as typed, height for a width of 1, and the description. */
-  const [picture, setPicture] = useState({ width: "", ratio: 1, alt: "" });
+  const [picture, setPicture] = useState({ width: "", ratio: 1, alt: "", chart: false });
   // The document's notes in order, and the one being written: a mark on the page, or a new one at the caret.
   const [notes, setNotes] = useState<DocNote[]>([]);
   const [noteDraft, setNoteDraft] = useState<DocNote>({ text: "" });
@@ -517,7 +517,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     rememberSelection();
     pictureRef.current = img;
     const size = sizeOfAttrs({ width: img.getAttribute("width") ?? undefined, height: img.getAttribute("height") ?? undefined }, null) ?? { width: img.naturalWidth || 1, height: img.naturalHeight || 1 };
-    setPicture({ width: inCm(size.width), ratio: size.height / size.width, alt: img.alt });
+    setPicture({ width: inCm(size.width), ratio: size.height / size.width, alt: img.alt, chart: !!img.dataset.chart });
     setPanel("picture");
   };
   const ownPictureSize = () => {
@@ -528,9 +528,9 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     const img = pictureRef.current;
     const width = (Math.min(textCm, Number(picture.width)) * 96) / 2.54;
     if (!img || !editorRef.current!.contains(img) || !(width >= 1)) return;
-    const size = pictureSize(width, width * picture.ratio, { width: img.naturalWidth, height: img.naturalHeight });
+    const size = pictureSize(width, width * picture.ratio, img.dataset.chart ? null : { width: img.naturalWidth, height: img.naturalHeight });
     selectNode(img);
-    insertHtml(`<img src="${escapeHtml(img.src)}" alt="${escapeHtml(picture.alt.trim())}"${sizeHtml(size ?? {})}>`);
+    insertHtml(`<img src="${escapeHtml(img.src)}" alt="${escapeHtml(picture.alt.trim())}"${sizeHtml(size ?? {})}${img.dataset.chart ? ` data-chart="${escapeHtml(img.dataset.chart)}"` : ""}>`);
     setPanel(null);
   };
   /** A click elsewhere on the page closes the panel and leaves the caret where it is. */
@@ -1256,9 +1256,11 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
               <button type="submit" className="btn btn-primary min-h-9 px-3" data-testid="doc-picture-save">
                 {ui.picture_save}
               </button>
-              <button type="button" className="btn btn-secondary min-h-9 px-3" onClick={ownPictureSize} data-testid="doc-picture-own">
-                {ui.picture_own}
-              </button>
+              {!picture.chart && (
+                <button type="button" className="btn btn-secondary min-h-9 px-3" onClick={ownPictureSize} data-testid="doc-picture-own">
+                  {ui.picture_own}
+                </button>
+              )}
               <button type="button" className="btn btn-ghost min-h-9 px-3" onClick={closePicture} data-testid="doc-picture-close">
                 {ui.note_close}
               </button>

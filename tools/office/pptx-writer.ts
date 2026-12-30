@@ -3,9 +3,8 @@
  * pictures, with an optional picture as each slide's background, on one blank layout and a
  * complete default theme, as PowerPoint, Keynote, LibreOffice and Google Slides expect. Own code.
  */
-import { chartTable } from "./chart-own";
-import { xlsxChartXml, type SheetChart } from "./sheet-charts";
-import { writeXlsx } from "./xlsx";
+import { chartGraphic, chartParts, chartTypes } from "./chart-parts";
+import type { SheetChart } from "./sheet-charts";
 import { zipSync } from "fflate";
 import { parseOutline } from "./shape-geometry";
 
@@ -251,7 +250,7 @@ function textBoxXml(b: PptxTextBox, id: number, o: WritePptxOptions, rels: Rels)
 }
 
 function chartFrameXml(p: PptxPicture, id: number, rel: string): string {
-  return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="${esc(clean(p.name ?? `Chart ${id - 1}`))}"${p.descr ? ` descr="${esc(clean(p.descr))}"` : ""}/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${Math.round(p.x)}" y="${Math.round(p.y)}"/><a:ext cx="${Math.max(1, Math.round(p.w))}" cy="${Math.max(1, Math.round(p.h))}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${rel}"/></a:graphicData></a:graphic></p:graphicFrame>`;
+  return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="${esc(clean(p.name ?? `Chart ${id - 1}`))}"${p.descr ? ` descr="${esc(clean(p.descr))}"` : ""}/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${Math.round(p.x)}" y="${Math.round(p.y)}"/><a:ext cx="${Math.max(1, Math.round(p.w))}" cy="${Math.max(1, Math.round(p.h))}"/></p:xfrm>${chartGraphic(rel)}</p:graphicFrame>`;
 }
 
 function pictureXml(p: PptxPicture, id: number, rel: string): string {
@@ -349,11 +348,7 @@ export function writePptx(slides: PptxSlide[], media: Map<string, Uint8Array>, o
         if (s.chart) {
           const n = ++chartCount;
           rels.push(`<Relationship Id="rIdChart${n}" Type="${REL}/chart" Target="../charts/chart${n}.xml"/>`);
-          // The values go along in a small workbook, for PowerPoint to edit.
-          const table = chartTable(s.chart);
-          files[`ppt/charts/chart${n}.xml`] = xlsxChartXml(table.chart, (x) => esc(clean(x)), { valuesOf: table.valuesOf, workbook: "rId1" });
-          files[`ppt/charts/_rels/chart${n}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/package" Target="../embeddings/Microsoft_Excel_Sheet${n}.xlsx"/></Relationships>`;
-          files[`ppt/embeddings/Microsoft_Excel_Sheet${n}.xlsx`] = writeXlsx([{ name: table.name, rows: table.rows.map((r) => r.map(String)) }], { numbers: true, header: false, cell: (_, r, c) => (typeof table.rows[r]![c] === "string" && table.rows[r]![c] !== "" ? { text: String(table.rows[r]![c]) } : null) });
+          Object.assign(files, chartParts(s.chart, "ppt", n, (x) => esc(clean(x))));
           return chartFrameXml(s, id++, `rIdChart${n}`);
         }
         const rel = slideRels.picture(s.media);
@@ -395,8 +390,7 @@ export function writePptx(slides: PptxSlide[], media: Map<string, Uint8Array>, o
   const layout = (n: number, type: string, name: string, tree: string) => `${XML}<p:sldLayout ${NS} type="${type}" preserve="1"><p:cSld name="${name}"><p:spTree>${EMPTY_TREE}${tree}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`;
   const types = [
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>',
-    ...(chartCount ? [`<Default Extension="xlsx" ContentType="${CT}.spreadsheetml.sheet"/>`] : []),
-    ...Array.from({ length: chartCount }, (_, k) => `<Override PartName="/ppt/charts/chart${k + 1}.xml" ContentType="${CT}.drawingml.chart+xml"/>`),
+    chartTypes("ppt", chartCount),
     ...[...exts].map((e) => `<Default Extension="${e}" ContentType="image/${e === "jpg" ? "jpeg" : e}"/>`),
     `<Override PartName="/ppt/presentation.xml" ContentType="${CT}.presentationml.presentation.main+xml"/>`,
     `<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="${CT}.presentationml.slideMaster+xml"/>`,

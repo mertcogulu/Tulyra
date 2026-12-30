@@ -22137,7 +22137,7 @@
         },
         {
           "q": "Are images included?",
-          "a": "Yes, by default as embedded data in the HTML file, so it is one self-contained file. PNG, JPEG, GIF, BMP and WebP images are embedded; Windows metafiles (EMF/WMF) can't be shown by browsers and are left out. Turn embedding off for a text-only file."
+          "a": "Yes, by default as embedded data in the HTML file, so it is one self-contained file. PNG, JPEG, GIF, BMP and WebP images are embedded; Windows metafiles (EMF/WMF) can't be shown by browsers and are left out. Turn embedding off for a text-only file. Common charts are drawn as pictures."
         },
         {
           "q": "Is the HTML safe to publish?",
@@ -22550,7 +22550,7 @@
         },
         {
           "q": "What is kept from the files I open?",
-          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers, the text of footnotes and endnotes, and PNG, JPEG or GIF pictures with their size. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers, footers and notes, comments, tracked changes and text boxes are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
+          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers, the text of footnotes and endnotes, and PNG, JPEG or GIF pictures with their size. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers, footers and notes, comments, tracked changes and text boxes are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes. Common charts are kept with their values and can be resized; special ones (radar, stock, surface and the like) are left out."
         },
         {
           "q": "Which formats can I save?",
@@ -23631,7 +23631,7 @@
         },
         {
           "q": "What is kept?",
-          "a": "Headings (as Word heading styles), paragraphs and alignment, bold, italic, underline, strikethrough, superscript and subscript, links, nested bulleted and numbered lists, tables with merged columns, and PNG, JPEG and GIF images. The paper size and margins are kept, and so are the text and page numbers of the header and footer. Image captions are kept as text."
+          "a": "Headings (as Word heading styles), paragraphs and alignment, bold, italic, underline, strikethrough, superscript and subscript, links, nested bulleted and numbered lists, tables with merged columns, and PNG, JPEG and GIF images. The paper size and margins are kept, and so are the text and page numbers of the header and footer. Image captions are kept as text. Common charts (columns, bars, lines, areas, pies, scatter) are kept with their values."
         },
         {
           "q": "What is not kept?",
@@ -23684,7 +23684,7 @@
         },
         {
           "q": "What is kept?",
-          "a": "Headings (as OpenDocument heading styles with outline levels), paragraphs and alignment, bold, italic, underline, strikethrough, superscript and subscript, links, nested bulleted and numbered lists, tables with merged columns, and PNG, JPEG and GIF images. The paper size and margins are kept, and so are the text and page numbers of the header and footer."
+          "a": "Headings (as OpenDocument heading styles with outline levels), paragraphs and alignment, bold, italic, underline, strikethrough, superscript and subscript, links, nested bulleted and numbered lists, tables with merged columns, and PNG, JPEG and GIF images. The paper size and margins are kept, and so are the text and page numbers of the header and footer. Common charts (columns, bars, lines, areas, pies, scatter) are kept with their values."
         },
         {
           "q": "What is not kept?",

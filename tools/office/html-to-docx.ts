@@ -4,6 +4,7 @@
  * code and images given as data: URIs. Nothing is fetched: images from other
  * addresses are counted and left out. Own code on the forgiving XHTML parser.
  */
+import { CHART_SIZE, chartOfText } from "./chart-own";
 import { imageInfo } from "./docx-writer";
 import { sizeOfAttrs } from "./picture-size";
 import { sameFormat, type Block, type Paragraph, type Run, type Table } from "./docx";
@@ -170,6 +171,11 @@ export function htmlToDocxModel(html: string): HtmlConversion {
           flush();
           return;
         case "img": {
+          const chart = chartOfText(n.attrs["data-chart"]);
+          if (chart) {
+            para().runs.push({ text: "", image: { path: "", alt: n.attrs.alt ?? "", ...(sizeOfAttrs(n.attrs, null) ?? CHART_SIZE), chart } });
+            return;
+          }
           const bytes = decodeDataUri(n.attrs.src ?? "");
           if (!bytes) {
             skippedImages++;

@@ -5,6 +5,8 @@
  * tables with column spans and embedded images. Own code; fflate and the
  * project's ZIP reader handle the package.
  */
+import { CHART_SIZE, chartTable, odfOwnCharts } from "./chart-own";
+import { odfChartXml } from "./sheet-charts";
 import { lengthPx, ownSizes, pictureSize, savedSize } from "./picture-size";
 import { zipSync } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
@@ -110,6 +112,7 @@ export function readOdt(data: Uint8Array): DocxDocument {
   /** Picture styles that show a part of the picture. */
   const cropped = new Set<string>();
   const ownSize = ownSizes(read);
+  const chartOf = odfOwnCharts(read, (path) => byName.get(path)?.size ?? 0);
   const collect = (root: XNode | null) => {
     if (!root) return;
     for (const group of ["office:styles", "office:automatic-styles"]) {
@@ -225,6 +228,12 @@ export function readOdt(data: Uint8Array): DocxDocument {
           }
           case "draw:frame": {
             // Only a direct child: a caption frame holds its image inside a nested text box.
+            const chart = chartOf(elements(x).find((c) => c.name === "draw:object"));
+            if (chart) {
+              const about = elements(x).find((c) => c.name === "svg:title") ?? elements(x).find((c) => c.name === "svg:desc");
+              p.runs.push({ text: "", image: { path: "", alt: about ? textOf(about).trim() : "", ...(pictureSize(lengthPx(x.attrs["svg:width"]), lengthPx(x.attrs["svg:height"]), null) ?? CHART_SIZE), chart } });
+              return;
+            }
             const img = elements(x).find((c) => c.name === "draw:image");
             const href = img?.attrs["xlink:href"] ?? "";
             if (img && href && !/^[a-z]+:/i.test(href)) {
@@ -565,6 +574,7 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
     }
     return name;
   };
+  const charts: string[] = [];
   const picture = (path: string) => {
     if (!pictures.has(path)) {
       const bytes = media.get(path);
@@ -588,6 +598,14 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
         const n = r.note.end ? ++endN : ++footN;
         const paras = clean(r.note.text).split("\n").map((t) => `<text:p text:style-name="${r.note!.end ? "Endnote" : "Footnote"}">${odfText(t)}</text:p>`);
         return `<text:note text:id="${r.note.end ? "edn" : "ftn"}${n}" text:note-class="${kind}"><text:note-citation>${r.note.end ? roman(n) : n}</text:note-citation><text:note-body>${paras.join("")}</text:note-body></text:note>`;
+      }
+      if (r.image?.chart) {
+        const table = chartTable(r.image.chart, "local-table");
+        const shown = savedSize(r.image, CHART_SIZE, (MAX_WIDTH_CM * 96) / 2.54);
+        const n = charts.push(odfChartXml(table.chart, shown.width, shown.height, (v) => esc(clean(v)), () => "", table));
+        const [w, h] = [shown.width, shown.height].map((px) => `${((px * 2.54) / 96).toFixed(3)}cm`);
+        const alt = clean(r.image.alt).trim();
+        return `<draw:frame draw:style-name="fr1" draw:name="Chart${n}" text:anchor-type="as-char" svg:width="${w}" svg:height="${h}" draw:z-index="0"><draw:object xlink:href="./Object ${n}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${alt ? `<svg:title>${esc(alt)}</svg:title>` : ""}</draw:frame>`;
       }
       if (r.image) {
         const pic = picture(r.image.path);
@@ -759,12 +777,13 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
 <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODT_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${[...pictures.values()]
     .filter((p): p is NonNullable<typeof p> => !!p)
     .map((p) => `<manifest:file-entry manifest:full-path="${p.name}" manifest:media-type="${p.mime}"/>`)
-    .join("")}</manifest:manifest>`;
+    .join("")}${charts.map((_, i) => `<manifest:file-entry manifest:full-path="Object ${i + 1}/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.chart"/><manifest:file-entry manifest:full-path="Object ${i + 1}/content.xml" manifest:media-type="text/xml"/>`).join("")}</manifest:manifest>`;
   const enc = new TextEncoder();
   const mtime = new Date(2020, 0, 1);
   // The mimetype entry must come first and be stored uncompressed.
   const entries: Record<string, [Uint8Array, { mtime: Date; level?: 0 }]> = { mimetype: [enc.encode(ODT_MIME), { mtime, level: 0 }] };
   entries["META-INF/manifest.xml"] = [enc.encode(manifest), { mtime }];
+  charts.forEach((chart, i) => (entries[`Object ${i + 1}/content.xml`] = [enc.encode(chart), { mtime }]));
   entries["content.xml"] = [enc.encode(content), { mtime }];
   entries["styles.xml"] = [enc.encode(styles), { mtime }];
   entries["meta.xml"] = [enc.encode(meta), { mtime }];

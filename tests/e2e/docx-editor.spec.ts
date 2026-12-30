@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { docxToText, readDocx, type Paragraph, type Table } from "../../tools/office/docx";
 import { writeDocx } from "../../tools/office/docx-writer";
+import type { SheetChart } from "../../tools/office/sheet-charts";
 import { readOdt } from "../../tools/office/odt";
 import { assertNoFileUpload, downloadResult, recordRequests } from "./helpers";
 
@@ -26,6 +27,26 @@ const runs = (p: Paragraph) => p.runs.map((r) => Object.fromEntries(Object.entri
 const paragraphs = (blocks: (Paragraph | Table)[]) => blocks.filter((b): b is Paragraph => b.type === "p" && b.runs.length > 0);
 
 test.describe("Document editor", () => {
+  test("keeps the charts of a file, resized and saved as DOCX and ODT", async ({ page }) => {
+    await page.goto("/en/tools/docx-visual-editor/");
+    const chart: SheetChart = { type: "column", title: "Drinks", legend: "b", series: [{ values: "={5,7,6}", name: "Tea", cats: '={"Jan","Feb","Mar"}', color: "0072B2" }] };
+    const file = writeDocx([{ type: "p", heading: 0, runs: [{ text: "Sales " }, { text: "", image: { path: "", alt: "Sales", width: 384, height: 192, chart } }] }], new Map(), { font: "Arial", size: 11 });
+    await page.getByTestId("file-input").setInputFiles({ name: "sales.docx", mimeType: DOCX_MIME, buffer: Buffer.from(file) });
+    const img = page.getByTestId("doc-editor").locator("img");
+    await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(384);
+    await img.click();
+    await expect(page.getByTestId("doc-picture-own")).toHaveCount(0);
+    await page.getByTestId("doc-picture-width").fill("5.08");
+    await page.getByTestId("doc-picture-save").click();
+    for (const [ext, read] of [["docx", readDocx], ["odt", readOdt]] as const) {
+      await page.getByTestId("doc-format").selectOption(ext);
+      const saved = read(new Uint8Array(readFileSync((await downloadResult(page, `sales.${ext}`)).path)));
+      const image = saved.blocks.flatMap((b) => (b.type === "p" ? b.runs : [])).find((r) => r.image)!.image!;
+      expect(image).toMatchObject({ alt: "Sales", chart });
+      expect([image.width, image.height].map((v) => Math.round(v!))).toEqual([192, 96]);
+    }
+  });
+
   test("keeps the size of a picture, and changes it and its description", async ({ page }) => {
     await page.goto("/en/tools/docx-visual-editor/");
     const file = writeDocx([{ type: "p", heading: 0, runs: [{ text: "Leaf " }, { text: "", image: { path: "leaf", alt: "Leaf", width: 192, height: 48 } }] }], new Map([["leaf", new Uint8Array(PNG)]]), { font: "Arial", size: 11 });

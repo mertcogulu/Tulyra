@@ -4,6 +4,7 @@
  * and whatever the page holds (typed, formatted or pasted) is read back through the HTML-to-DOCX
  * converter, so the editor only ever shows what the saved file will contain.
  */
+import { CHART_SIZE, chartUri } from "./chart-own";
 import { sizeHtml } from "./picture-size";
 import { ToolError } from "@/lib/validation/errors";
 import { renderMarkdown } from "@/tools/dev/markup";
@@ -43,6 +44,11 @@ function inline(runs: Run[], read: (path: string) => Uint8Array | null, mark: (n
   for (const r of runs) {
     if (r.note) {
       html += mark(r.note);
+      continue;
+    }
+    if (r.image?.chart) {
+      const { chart, alt, width = CHART_SIZE.width, height = CHART_SIZE.height } = r.image;
+      html += `<img src="${chartUri(chart, width, height, typeof document === "undefined" ? "en" : document.documentElement.lang || "en")}" alt="${escapeHtml(alt)}"${sizeHtml({ width, height })} data-chart="${escapeHtml(JSON.stringify(chart))}">`;
       continue;
     }
     if (r.image) {

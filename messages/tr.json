@@ -22137,7 +22137,7 @@
         },
         {
           "q": "Görseller dahil mi?",
-          "a": "Evet, varsayılan olarak HTML dosyasına gömülü veri olarak; böylece tek, bağımsız bir dosya olur. PNG, JPEG, GIF, BMP ve WebP gömülür; tarayıcıların gösteremediği Windows meta dosyaları (EMF/WMF) alınmaz. Yalnızca metin için gömmeyi kapatın."
+          "a": "Evet, varsayılan olarak HTML dosyasına gömülü veri olarak; böylece tek, bağımsız bir dosya olur. PNG, JPEG, GIF, BMP ve WebP gömülür; tarayıcıların gösteremediği Windows meta dosyaları (EMF/WMF) alınmaz. Yalnızca metin için gömmeyi kapatın. Yaygın grafikler resim olarak çizilir."
         },
         {
           "q": "HTML'yi yayımlamak güvenli mi?",
@@ -22550,7 +22550,7 @@
         },
         {
           "q": "Açtığım dosyalardan neler korunur?",
-          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları, dipnot ve sonnotların metni ve boyutlarıyla birlikte PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar, izlenen değişiklikler ve metin kutuları gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır."
+          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları, dipnot ve sonnotların metni ve boyutlarıyla birlikte PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar, izlenen değişiklikler ve metin kutuları gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır. Yaygın grafikler değerleriyle korunur ve boyutlandırılabilir; özel olanlar (radar, borsa, yüzey ve benzerleri) dışarıda kalır."
         },
         {
           "q": "Hangi biçimlerde kaydedebilirim?",
@@ -23631,7 +23631,7 @@
         },
         {
           "q": "Neler korunuyor?",
-          "a": "Başlıklar (Word başlık stilleri olarak), paragraflar ve hizalama, kalın, italik, altı çizili, üstü çizili, üst ve alt simge, bağlantılar, iç içe madde işaretli ve numaralı listeler, birleşik sütunlu tablolar ile PNG, JPEG ve GIF görseller. Kağıt boyutu ve kenar boşlukları ile üst ve alt bilginin metni ve sayfa numaraları da korunur. Görsel açıklamaları metin olarak korunur."
+          "a": "Başlıklar (Word başlık stilleri olarak), paragraflar ve hizalama, kalın, italik, altı çizili, üstü çizili, üst ve alt simge, bağlantılar, iç içe madde işaretli ve numaralı listeler, birleşik sütunlu tablolar ile PNG, JPEG ve GIF görseller. Kağıt boyutu ve kenar boşlukları ile üst ve alt bilginin metni ve sayfa numaraları da korunur. Görsel açıklamaları metin olarak korunur. Yaygın grafikler (sütun, çubuk, çizgi, alan, pasta, nokta) değerleriyle korunur."
         },
         {
           "q": "Neler korunmuyor?",
@@ -23684,7 +23684,7 @@
         },
         {
           "q": "Neler korunuyor?",
-          "a": "Başlıklar (anahat düzeyli OpenDocument başlık stilleri olarak), paragraflar ve hizalama, kalın, italik, altı çizili, üstü çizili, üst ve alt simge, bağlantılar, iç içe madde işaretli ve numaralı listeler, birleşik sütunlu tablolar ile PNG, JPEG ve GIF görseller. Kağıt boyutu ve kenar boşlukları ile üst ve alt bilginin metni ve sayfa numaraları da korunur."
+          "a": "Başlıklar (anahat düzeyli OpenDocument başlık stilleri olarak), paragraflar ve hizalama, kalın, italik, altı çizili, üstü çizili, üst ve alt simge, bağlantılar, iç içe madde işaretli ve numaralı listeler, birleşik sütunlu tablolar ile PNG, JPEG ve GIF görseller. Kağıt boyutu ve kenar boşlukları ile üst ve alt bilginin metni ve sayfa numaraları da korunur. Yaygın grafikler (sütun, çubuk, çizgi, alan, pasta, nokta) değerleriyle korunur."
         },
         {
           "q": "Neler korunmuyor?",
