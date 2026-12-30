@@ -27,8 +27,8 @@ describe("HTML minifier", () => {
     }
   });
   it("ends a script or style where browsers do", () => {
-    expect(html("<style>a { b: c }</style foo><p>x  y</p>")).toBe("<style>a{b:c}</style><p>x y</p>");
-    expect(html("<script>a  b</script/><p>x  y</p>")).toBe("<script>a  b</script><p>x y</p>");
+    expect(html("<style>a { b: c }</style foo><p>x  y</p>")).toBe("<style>a{b:c}</style foo><p>x y</p>");
+    expect(html("<script>a  b</script/><p>x  y</p>")).toBe("<script>a  b</script/><p>x y</p>");
     expect(html("<style>a > b { c: '</styles>' }</style>")).toBe("<style>a>b{c:'</styles>'}</style>");
   });
 });

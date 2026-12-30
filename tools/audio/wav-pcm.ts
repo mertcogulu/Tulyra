@@ -26,7 +26,7 @@ export function readPcmWav(b: Uint8Array): WavPcm {
     let len = dv.getUint32(o + 4, true);
     // Some writers leave the data size at 0 or too large while streaming: use the rest of the file.
     if (id === "data" && (len === 0 || o + 8 + len > b.length)) len = b.length - o - 8;
-    if (id === "fmt " && len >= 16) {
+    if (id === "fmt " && len >= 16 && o + 8 + len <= b.length) {
       let format = dv.getUint16(o + 8, true);
       if (format === EXTENSIBLE && len >= 40) format = dv.getUint16(o + 8 + 24, true);
       fmt = { format, channels: dv.getUint16(o + 10, true), rate: dv.getUint32(o + 12, true), align: dv.getUint16(o + 20, true), bits: dv.getUint16(o + 22, true) };
@@ -38,7 +38,8 @@ export function readPcmWav(b: Uint8Array): WavPcm {
   const float = format === 3;
   if ((format !== 1 && !float) || ch < 1 || ch > 8 || !rate) throw new ToolError("unsupported_output");
   if (float ? bits !== 32 && bits !== 64 : ![8, 16, 24, 32].includes(bits)) throw new ToolError("unsupported_output");
-  const step = align || (ch * bits) / 8;
+  // A block smaller than its samples can't be: its size is damaged.
+  const step = Math.max(align, (ch * bits) / 8);
   const n = Math.floor(data.length / step);
   // 32-bit integer and float input become 24-bit; the rest keep their depth.
   const outBits = bits === 8 ? 8 : bits === 16 && !float ? 16 : 24;

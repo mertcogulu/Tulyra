@@ -256,7 +256,7 @@ export function extractEntry(data: Uint8Array, entry: ZipEntry, onProgress?: (do
   if (!entry.supported) throw new ToolError("unsupported_method", { detail: String(entry.method) });
   const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const h = entry.offset;
-  if (h + 30 > data.length || v.getUint32(h, true) !== LOCAL) corrupt(`local header ${entry.index}`);
+  if (h < 0 || h + 30 > data.length || v.getUint32(h, true) !== LOCAL) corrupt(`local header ${entry.index}`);
   const start = h + 30 + v.getUint16(h + 26, true) + v.getUint16(h + 28, true);
   const end = start + entry.compressedSize;
   if (end > data.length) corrupt(`entry ${entry.index} truncated`);

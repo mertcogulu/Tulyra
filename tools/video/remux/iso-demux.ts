@@ -93,6 +93,10 @@ const body = (box: Box) => box.start + box.header;
 
 const KINDS: Record<string, TrackKind> = { vide: "video", soun: "audio", text: "subtitle", sbtl: "subtitle", subt: "subtitle", clcp: "subtitle" };
 const MAX_MOOV = 256 * 1024 * 1024;
+/** Samples of all tracks together; far more than the longest films have. */
+const MAX_SAMPLES = 20_000_000;
+/** Entries of `bytes` each that really fit between `from` and the end of their box, whatever number the box claims. */
+const fits = (claimed: number, box: Box, from: number, bytes: number) => Math.min(claimed, Math.max(0, Math.floor((box.end - from) / bytes)));
 
 /** Growable column of numbers, turned into a typed array at the end. */
 class SampleBuilder {
@@ -181,12 +185,14 @@ export async function demuxIso(read: ReadAt, size: number): Promise<IsoMovie> {
   const builders = new Map<number, SampleBuilder>();
   for (const c of boxes(m, body(moov), moov.end)) {
     if (c.type !== "trak") continue;
-    const t = readTrak(m, c, moovAt.start, movie.timescale);
+    const t = readTrak(m, c, moovAt.start, movie.timescale, size);
     if (!t) continue;
     movie.tracks.push(t.track);
     builders.set(t.track.id, t.builder);
   }
 
+  let total = 0;
+  for (const b of builders.values()) total += b.dts.length;
   // Fragments: each moof is small; read it whole.
   const nextDts = new Map<number, number>();
   for (const id of builders.keys()) {
@@ -248,7 +254,12 @@ export async function demuxIso(read: ReadAt, size: number): Promise<IsoMovie> {
           firstFlags = u32(f, p);
           p += 4;
         }
-        for (let i = 0; i < count; i++) {
+        // Fields a sample has of its own here; without any, only the file's size tells whether the count can be true.
+        const own = 4 * [0x100, 0x200, 0x400, 0x800].filter((bit) => tf & bit).length;
+        const n = own ? fits(count, trun, p, own) : defSize ? count : Math.min(count, 1000);
+        for (let i = 0; i < n; i++) {
+          if (!own && dataPos + defSize > size) break;
+          if (++total > MAX_SAMPLES) throw new RemuxError("too_big", "too many samples");
           const duration = tf & 0x100 ? u32(f, (p += 4) - 4) : defDuration;
           const sz = tf & 0x200 ? u32(f, (p += 4) - 4) : defSize;
           let sf = tf & 0x400 ? u32(f, (p += 4) - 4) : defFlags;
@@ -290,7 +301,7 @@ export function sliceSamples(s: Samples, from: number, to: number): Samples {
   };
 }
 
-function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: number): { track: IsoTrack; builder: SampleBuilder } | null {
+function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: number, fileSize: number): { track: IsoTrack; builder: SampleBuilder } | null {
   const tkhd = child(m, trak, "tkhd");
   const mdhd = path(m, trak, "mdia", "mdhd");
   const hdlr = path(m, trak, "mdia", "hdlr");
@@ -335,7 +346,7 @@ function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: numb
   if (elst) {
     const e = body(elst);
     const ev1 = m[e] === 1;
-    const n = u32(m, e + 4);
+    const n = fits(u32(m, e + 4), elst, e + 8, ev1 ? 20 : 12);
     let p = e + 8;
     for (let i = 0; i < n; i++) {
       const duration = ev1 ? u64(m, p) : u32(m, p);
@@ -365,12 +376,14 @@ function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: numb
   if (stsz) {
     const q = body(stsz);
     const uniform = u32(m, q + 4);
-    const count = u32(m, q + 8);
+    const count = uniform ? Math.min(u32(m, q + 8), Math.floor(fileSize / uniform)) : fits(u32(m, q + 8), stsz, q + 12, 4);
+    if (count > MAX_SAMPLES) throw new RemuxError("too_big", "too many samples");
     sizes = uniform ? new Array<number>(count).fill(uniform) : Array.from({ length: count }, (_, i) => u32(m, q + 12 + i * 4));
   } else if (stz2) {
     const q = body(stz2);
     const field = m[q + 7];
-    const count = u32(m, q + 8);
+    const count = fits(u32(m, q + 8), stz2, q + 12, field === 16 ? 2 : field === 8 ? 1 : 0.5);
+    if (count > MAX_SAMPLES) throw new RemuxError("too_big", "too many samples");
     for (let i = 0; i < count; i++) {
       const at = q + 12;
       sizes.push(field === 16 ? u16(m, at + i * 2) : field === 8 ? m[at + i] : (m[at + (i >> 1)] >> (i & 1 ? 0 : 4)) & 15);
@@ -383,13 +396,13 @@ function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: numb
   const chunks: number[] = [];
   if (stco) {
     const q = body(stco);
-    for (let i = 0, n = u32(m, q + 4); i < n; i++) chunks.push(u32(m, q + 8 + i * 4));
+    for (let i = 0, n = fits(u32(m, q + 4), stco, q + 8, 4); i < n; i++) chunks.push(u32(m, q + 8 + i * 4));
   } else if (co64) {
     const q = body(co64);
-    for (let i = 0, n = u32(m, q + 4); i < n; i++) chunks.push(u64(m, q + 8 + i * 8));
+    for (let i = 0, n = fits(u32(m, q + 4), co64, q + 8, 8); i < n; i++) chunks.push(u64(m, q + 8 + i * 8));
   }
   const sc = body(stsc);
-  const runs = Array.from({ length: u32(m, sc + 4) }, (_, i) => ({ first: u32(m, sc + 8 + i * 12), per: u32(m, sc + 12 + i * 12) }));
+  const runs = Array.from({ length: fits(u32(m, sc + 4), stsc, sc + 8, 12) }, (_, i) => ({ first: u32(m, sc + 8 + i * 12), per: u32(m, sc + 12 + i * 12) }));
   const offsets = new Float64Array(count);
   let s = 0;
   for (let r = 0; r < runs.length && s < count; r++) {
@@ -408,7 +421,7 @@ function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: numb
   // Times.
   const durations = new Uint32Array(count);
   const st = body(stts);
-  for (let i = 0, n = u32(m, st + 4), at = 0; i < n && at < count; i++) {
+  for (let i = 0, n = fits(u32(m, st + 4), stts, st + 8, 8), at = 0; i < n && at < count; i++) {
     const c = u32(m, st + 8 + i * 8);
     const delta = u32(m, st + 12 + i * 8);
     for (let j = 0; j < c && at < count; j++) durations[at++] = delta;
@@ -418,7 +431,7 @@ function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: numb
   if (ctts) {
     const q = body(ctts);
     const v = m[q];
-    for (let i = 0, n = u32(m, q + 4), at = 0; i < n && at < count; i++) {
+    for (let i = 0, n = fits(u32(m, q + 4), ctts, q + 8, 8), at = 0; i < n && at < count; i++) {
       const c = u32(m, q + 8 + i * 8);
       const off = v ? s32(m, q + 12 + i * 8) : u32(m, q + 12 + i * 8) | 0;
       for (let j = 0; j < c && at < count; j++) cto[at++] = off;
@@ -429,7 +442,7 @@ function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: numb
   if (stss) {
     keys.fill(0);
     const q = body(stss);
-    for (let i = 0, n = u32(m, q + 4); i < n; i++) {
+    for (let i = 0, n = fits(u32(m, q + 4), stss, q + 8, 4); i < n; i++) {
       const at = u32(m, q + 8 + i * 4) - 1;
       if (at >= 0 && at < count) keys[at] = 1;
     }

@@ -25,7 +25,8 @@ type HtmlToken =
   | { kind: "comment"; text: string }
   | { kind: "doctype"; text: string }
   | { kind: "open"; name: string; attrs: string[]; selfClosing: boolean }
-  | { kind: "close"; name: string };
+  /** `rest`: what stands after the name; it means nothing, but is kept. */
+  | { kind: "close"; name: string; rest?: string };
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
 /** Elements whose content is kept byte for byte. */
@@ -164,7 +165,10 @@ function tokenAt(src: string, i: number): { token?: HtmlToken; end: number } {
   const { end, selfClosing } = tagEnd(src, TAG_NAME.lastIndex);
   if (end < 0) throw new HtmlSyntaxError("unclosed_tag", lineAt(src, i));
   const name = tag[2]!;
-  if (tag[1]) return { token: { kind: "close", name }, end: end + 1 };
+  if (tag[1]) {
+    const rest = src.slice(TAG_NAME.lastIndex, end);
+    return { token: { kind: "close", name, ...(trimSpaces(rest) ? { rest } : {}) }, end: end + 1 };
+  }
   return { token: { kind: "open", name, attrs: splitAttrs(src.slice(i + tag[0].length, selfClosing ? end - 1 : end)), selfClosing }, end: end + 1 };
 }
 
@@ -236,9 +240,9 @@ export function parseHtml(src: string): HtmlNode[] {
       const at = stack.map((e) => e.lower).lastIndexOf(lower);
       if (at > 0) {
         stack[at]!.closed = true;
-        stack[at]!.closeName = t.name;
+        stack[at]!.closeName = t.name + (t.rest ?? "");
         stack.length = at;
-      } else top().children.push({ type: "stray", text: `</${t.name}>`, lower });
+      } else top().children.push({ type: "stray", text: `</${t.name}${t.rest ?? ""}>`, lower });
     }
   }
   return root.children;
@@ -349,15 +353,23 @@ export interface HtmlMinifyOptions {
   minifyStyles: boolean;
 }
 
-/** Whether a script, style, title or the like has "<" in its text. */
-function holdsMarkup(list: HtmlNode[]): boolean {
-  return list.some((n) => n.type === "element" && (((RAW.has(n.lower) && n.lower !== "pre") || n.lower === "title") ? n.children.some((c) => c.type === "text" && c.text.includes("<")) : holdsMarkup(n.children)));
+/** Elements whose content is text in HTML but may be markup inside SVG and MathML. */
+const PLAIN_TEXT = /<(title|style|script)(?:[ \t\n\f\r]+[\w:-]+(?:="[^"<>]*")?)*[ \t\n\f\r]*>[^<]*<\/\1>/gi;
+const MAYBE_MARKUP = /<(?:title|style|script|pre|textarea|iframe|noembed|noframes|noscript|xmp|plaintext)[ \t\n\f\r/>]|<!\[CDATA\[/i;
+
+/**
+ * Whether browsers may read parts of the page otherwise than we do: from the first SVG or MathML on, a title, style and the like that
+ * isn't plain text, or a CDATA section. What looks like a comment may then be part of a value, and dropping it could free markup in it.
+ */
+function isDoubtful(src: string): boolean {
+  const from = src.search(/<(?:svg|math)[ \t\n\f\r/>]/i);
+  return from >= 0 && MAYBE_MARKUP.test(src.slice(from).replace(PLAIN_TEXT, ""));
 }
 
 export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
   const nodes = parseHtml(src);
-  // In SVG and MathML a style or title holds markup, unlike in HTML. Where one does, "comments" may be part of a value: only plain ones go.
-  const doubtful = /<(?:svg|math)[ \t\n\f\r/>]/i.test(src) && holdsMarkup(nodes);
+  // Only comments without quotes and brackets go then: without them, every reading stays the same.
+  const doubtful = isDoubtful(src);
   function out(list: HtmlNode[], parentRaw: boolean, edge: boolean): string {
     let s = "";
     list.forEach((n, i) => {

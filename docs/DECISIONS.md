@@ -4757,3 +4757,16 @@ behind the HTML formatter and minifier now follows the HTML standard's tokenizer
 - **Checked:** about 170,000 random and hostile texts, minified and formatted, were parsed by Chromium and compared with the original for new event
   handlers; 42,000 of them element by element. What differs is white space in unclosed elements. Of 400 HTML pages on this Mac 399 give the same
   elements and text; the other differs in white space around wrongly nested tags.
+
+## D-293 — Damaged files in all readers, and SVG in the HTML minifier (2026-12-30)
+Every reader of binary files (Office, e-book, archive, image, sound, video and 3D formats) was fed files damaged at random: flipped bits, cut ends,
+moved pieces, extreme numbers; in Office packages also inside their XML. About a million files in all.
+- **HEIC photos:** a list that claims four billion entries hung the page. Lists end with their boxes now.
+- **MP4 and MOV:** tables and fragments that claim billions of samples used up the memory. They are bounded by their boxes and the file's size,
+  and 20 million samples in all.
+- **TIFF:** thousands of samples per pixel took seconds and hundreds of megabytes; more than 500 million samples a page are refused. Tags that all
+  point to the same bytes can't fill the memory.
+- **XLS, WAV, ZIP, MKV:** raw errors of the browser became "damaged file"; one short cell in an XLS file counts as 0 and doesn't cost the rest.
+- **HTML minifier (security review of D-292):** in SVG and MathML a self-closed style, a title in a pre or a CDATA section could still be read
+  otherwise than browsers do. From the first SVG on, if such an element isn't plain text, comments with quotes or brackets are kept and styles are
+  not minified. What stands after the name in an end tag is kept too. 140,000 more hostile texts in SVG gave no new event handler in Chromium.

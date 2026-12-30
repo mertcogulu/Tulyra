@@ -9,8 +9,8 @@ describe("HTML is read as browsers read it", () => {
     for (const n of ["style", "script", "textarea", "title"]) {
       const s = `<${n}></${n} a="><img src=x onerror=1>">`;
       expect(names(s)).toEqual([n]);
-      expect(min(s)).toBe(`<${n}></${n}>`);
-      expect(formatHtml(s, { indent: 2, lineWidth: 80 })).not.toContain("img");
+      expect(min(s)).toBe(s);
+      expect(formatHtml(s, { indent: 2, lineWidth: 80 }).trim()).toBe(s);
     }
   });
   it("counts a quote only at the start of a value", () => {
@@ -34,6 +34,10 @@ describe("HTML is read as browsers read it", () => {
     const s = '<svg><title><b x="</title><!--">--><i y="><img src=x onerror=1>">';
     expect(min(s)).toContain('<!--">-->');
     expect(min('<svg><title>a</title></svg><!-- "b" --><p>c</p>')).toBe("<svg><title>a</title></svg><p>c</p>");
+  });
+  it("keeps such comments with self-closing styles, CDATA and pre in SVG too", () => {
+    for (const s of ['<svg><style/><b x="</style><!--">--><i y="><img src=x onerror=1>">', '<svg><![CDATA[ > <b x="]]><!--">--><i y="><img src=x onerror=1>">', '<svg><pre><title><b x="</title></pre><!--">--><i y="><img src=x onerror=1>">']) expect(min(s)).toContain('<!--">-->');
+    expect(min('<svg><style type="text/css">a{b:c}</style><title>d</title></svg><script>e()</script><!-- "f" --><p>g</p>')).not.toContain("<!--");
   });
   it("keeps non-breaking spaces in values and a slash at the end of an address", () => {
     expect(min("<a title=x\u00a0onclick=1>y</a>")).toBe("<a title=x\u00a0onclick=1>y</a>");

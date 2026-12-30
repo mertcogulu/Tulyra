@@ -74,7 +74,9 @@ function* records(stream: Uint8Array, from = 0): Generator<Rec> {
 
 const view = (d: Uint8Array) => new DataView(d.buffer, d.byteOffset, d.byteLength);
 const u16 = (d: Uint8Array, o: number) => d[o]! | (d[o + 1]! << 8);
-const u32 = (d: Uint8Array, o: number) => view(d).getUint32(o, true);
+/** What a record cut short doesn't hold counts as 0, so one damaged cell doesn't cost the whole file. */
+const u32 = (d: Uint8Array, o: number) => (u16(d, o) | (u16(d, o + 2) << 16)) >>> 0;
+const f64 = (d: Uint8Array, o: number) => (o + 8 <= d.length ? view(d).getFloat64(o, true) : 0);
 
 function utf16(d: Uint8Array, o: number, chars: number) {
   let s = "";
@@ -133,7 +135,7 @@ function readSst(parts: Uint8Array[]): string[] {
     let high = flags & 0x01;
     let s = "";
     let left = cch;
-    while (left > 0) {
+    while (left > 0 && part < parts.length) {
       if (p >= parts[part]!.length) {
         // A string split across records goes on with a new option byte.
         part++;
@@ -412,7 +414,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
           put(row, col, biff === 8 ? biff8String(d, 6, 2).text : latin(d, 8, u16(d, 6), decoder));
           break;
         case 0x0203:
-          put(row, col, numberCell(view(d).getFloat64(6, true), xf));
+          put(row, col, numberCell(f64(d, 6), xf));
           break;
         case 0x027e:
           put(row, col, numberCell(rk(u32(d, 6)), xf));
@@ -440,7 +442,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; /** Defined n
             if (kind === 0) pendingString = { row, col };
             else if (kind === 1) put(row, col, d[8] ? "TRUE" : "FALSE");
             else if (kind === 2) put(row, col, XLS_ERRORS[d[8]!] ?? "#N/A");
-          } else put(row, col, numberCell(view(d).getFloat64(6, true), xf));
+          } else put(row, col, numberCell(f64(d, 6), xf));
           break;
         }
         case 0x04bc:

@@ -55,7 +55,7 @@ const u16 = (b: Uint8Array, at: number) => (b[at]! << 8) | b[at + 1]!;
 const u32 = (b: Uint8Array, at: number) => ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
 function uint(b: Uint8Array, at: number, size: number): number {
   let v = 0;
-  for (let i = 0; i < size; i++) v = v * 256 + b[at + i]!;
+  for (let i = 0; i < size; i++) v = v * 256 + (b[at + i] ?? 0);
   return v;
 }
 
@@ -135,7 +135,8 @@ export function readHeif(file: Uint8Array): HeifImage {
     let at = 6;
     const count = version < 2 ? u16(p, at) : u32(p, at);
     at += version < 2 ? 2 : 4;
-    for (let i = 0; i < count; i++) {
+    // Every list ends with its box, whatever number of entries it claims.
+    for (let i = 0; i < count && at < p.length; i++) {
       const id = version < 2 ? u16(p, at) : u32(p, at);
       at += version < 2 ? 2 : 4;
       let method = 0;
@@ -146,10 +147,11 @@ export function readHeif(file: Uint8Array): HeifImage {
       at += 2; // data_reference_index
       const base = uint(p, at, baseSize);
       at += baseSize;
-      const extents = u16(p, at);
+      // Extents without a place and a length are all the same: the whole file.
+      const extents = Math.min(u16(p, at), indexSize + offsetSize + lengthSize ? Infinity : 1);
       at += 2;
       const list: { offset: number; length: number }[] = [];
-      for (let k = 0; k < extents; k++) {
+      for (let k = 0; k < extents && at <= p.length; k++) {
         at += indexSize;
         const offset = uint(p, at, offsetSize);
         at += offsetSize;
@@ -176,11 +178,11 @@ export function readHeif(file: Uint8Array): HeifImage {
       const wide = (p[3]! & 1) === 1;
       let at = 8;
       const count = u32(p, 4);
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < count && at < p.length; i++) {
         const id = version < 1 ? u16(p, at) : u32(p, at);
         at += version < 1 ? 2 : 4;
         const n = p[at++]!;
-        for (let k = 0; k < n; k++) {
+        for (let k = 0; k < n && at < p.length; k++) {
           const raw = wide ? u16(p, at) : p[at]!;
           at += wide ? 2 : 1;
           const essential = wide ? raw >> 15 === 1 : raw >> 7 === 1;
@@ -200,7 +202,7 @@ export function readHeif(file: Uint8Array): HeifImage {
       const p = r.payload;
       const size = version === 0 ? 2 : 4;
       const from = uint(p, 0, size);
-      const n = u16(p, size);
+      const n = Math.min(u16(p, size), Math.floor((p.length - size - 2) / size));
       const to: number[] = [];
       for (let i = 0; i < n; i++) to.push(uint(p, size + 2 + i * size, size));
       refs.push({ type: r.type, from, to });
@@ -217,6 +219,7 @@ export function readHeif(file: Uint8Array): HeifImage {
       if (e.offset + e.length > src.length) throw new HeifError("damaged", `item ${item.id} past the end`);
       return src.subarray(e.offset, e.offset + e.length);
     }
+    if (total > src.length) throw new HeifError("damaged", `item ${item.id} larger than the file`);
     const out = new Uint8Array(total);
     let at = 0;
     for (const e of item.extents) {

@@ -98,6 +98,8 @@ export function readTiff(b: Uint8Array): TiffFile {
   const pages: TiffPage[] = [];
   const seen = new Set<number>();
   const SIZES: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 16: 8, 17: 8, 18: 8 };
+  // Tags may point to the same bytes; together they can't hold more than an intact file has.
+  let values = 0;
   while (ifd && pages.length < 10_000) {
     if (seen.has(ifd) || ifd + (big ? 8 : 2) > b.length) throw new TiffError("corrupt", "ifd offset");
     seen.add(ifd);
@@ -116,6 +118,8 @@ export function readTiff(b: Uint8Array): TiffFile {
       const inline = big ? 8 : 4;
       const at = size * n <= inline ? e + (big ? 12 : 8) : big ? u64(e + 12) : u32(e + 8);
       if (at + size * n > b.length) continue;
+      values += n;
+      if (values > 2 * b.length + 100_000) throw new TiffError("corrupt", "tags overlap");
       const vals: number[] = [];
       for (let m = 0; m < n; m++) {
         const o = at + m * size;
@@ -494,7 +498,7 @@ const BIT_REVERSE = Uint8Array.from({ length: 256 }, (_, v) => {
 export async function decodePage(b: Uint8Array, file: TiffFile, page: TiffPage, jpeg?: JpegDecoder): Promise<Rgba> {
   const { width, height, tags } = page;
   if (!width || !height) throw new TiffError("corrupt", "size");
-  if (width * height > MAX_PIXELS) throw new TiffError("unsupported", "too_large");
+  if (width * height > MAX_PIXELS || width * height * page.samples > 5 * MAX_PIXELS) throw new TiffError("unsupported", "too_large");
   const comp = page.compression;
   if (!COMPRESSIONS[comp]) throw new TiffError("unsupported", `compression ${comp}`);
   const one = (t: number, d: number) => tags.get(t)?.[0] ?? d;
@@ -527,6 +531,7 @@ export async function decodePage(b: Uint8Array, file: TiffFile, page: TiffPage, 
     const out = new Uint8ClampedArray(width * height * 4);
     for (let t = 0; t < perPlane; t++) {
       let chunk = b.subarray(offsets[t]!, offsets[t]! + (counts[t] ?? 0));
+      if (chunk.length < 4) throw new TiffError("corrupt", "empty jpeg strip");
       if (tables && tables.length > 4) {
         // Tables (without their end marker) go in front of the strip (without its start marker).
         const tb = Uint8Array.from(tables);

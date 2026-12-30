@@ -622,8 +622,9 @@ const uint = (b: Uint8Array, e: Ebml) => {
 };
 const float = (b: Uint8Array, e: Ebml) => {
   const n = e.end - e.start;
+  if ((n !== 4 && n !== 8) || e.end > b.length) return 0;
   const dv = new DataView(b.buffer, b.byteOffset + e.start, n);
-  return n === 4 ? dv.getFloat32(0) : n === 8 ? dv.getFloat64(0) : 0;
+  return n === 4 ? dv.getFloat32(0) : dv.getFloat64(0);
 };
 const str = (b: Uint8Array, e: Ebml) => utf8(b.subarray(e.start, e.end));
 
