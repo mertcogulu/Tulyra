@@ -458,6 +458,54 @@ test.describe("Document editor", () => {
     await expect(editor.locator("hr + p")).toHaveText(["Chapter one", "The Middle text", "After the list"]);
   });
 
+  test("chooses the paper, orientation and margins, keeping an opened file's own, for DOCX, ODT and HTML", async ({ page }) => {
+    await page.goto("/en/tools/docx-visual-editor/");
+    const paper = page.getByTestId("doc-paper");
+    const orientation = page.getByTestId("doc-orientation");
+    const margins = page.getByTestId("doc-margins");
+    await expect(paper).toHaveValue("a4");
+    await expect(orientation).toHaveValue("portrait");
+    await expect(margins).toHaveValue("normal");
+    await expect(paper.locator("option:checked")).toHaveText("A4 (210 × 297 mm)");
+    await page.getByTestId("doc-editor").click();
+    await page.keyboard.type("Pages");
+    await paper.selectOption("letter");
+    await orientation.selectOption("landscape");
+    await margins.selectOption("narrow");
+    const letter = { width: 792, height: 612, top: 36, right: 36, bottom: 36, left: 36 };
+    const docx = await downloadResult(page, "document.docx");
+    expect(readDocx(new Uint8Array(readFileSync(docx.path))).page).toEqual(letter);
+    await page.getByTestId("doc-format").selectOption("odt");
+    expect(readOdt(new Uint8Array(readFileSync((await downloadResult(page, "document.odt")).path))).page).toEqual(letter);
+    await page.getByTestId("doc-format").selectOption("html");
+    // Printed, the page's own margins are the only ones.
+    const html = readFileSync((await downloadResult(page, "document.html")).path, "utf8");
+    expect(html).toContain("@media print{body{max-width:none;margin:0;padding:0}");
+    expect(html).toContain("@page{size:279.4mm 215.9mm;margin:12.7mm 12.7mm 12.7mm 12.7mm}");
+
+    // A file's own paper and margins are kept, shown as they are, and turn with the paper.
+    const own = { width: 500, height: 700, top: 56.7, right: 42.5, bottom: 56.7, left: 85 };
+    const file = writeDocx([{ type: "p", heading: 0, runs: [{ text: "Own page" }] }], new Map(), { font: "Calibri", size: 11, page: own });
+    await page.getByTestId("file-input").setInputFiles({ name: "own.docx", mimeType: DOCX_MIME, buffer: Buffer.from(file) });
+    await expect(page.getByTestId("doc-opened")).toHaveText("own.docx opened.");
+    await page.getByTestId("doc-format").selectOption("docx");
+    await expect(paper).toHaveValue("file");
+    await expect(paper.locator("option:checked")).toHaveText("As in the file (176 × 247 mm)");
+    await expect(orientation).toHaveValue("portrait");
+    await expect(margins).toHaveValue("file");
+    await expect(margins.locator("option:checked")).toHaveText("As in the file (top 20, right 15, bottom 20, left 30 mm)");
+    expect(readDocx(new Uint8Array(readFileSync((await downloadResult(page, "document.docx")).path))).page).toEqual(own);
+    await paper.selectOption("a5");
+    await orientation.selectOption("landscape");
+    await expect(paper).toHaveValue("a5");
+    await expect(paper.locator('option[value="file"]')).toHaveCount(0);
+    await expect(margins.locator("option:checked")).toHaveText("As in the file (top 30, right 20, bottom 15, left 20 mm)");
+    expect(readDocx(new Uint8Array(readFileSync((await downloadResult(page, "document.docx")).path))).page).toEqual({ width: 595.3, height: 419.5, top: 85, right: 56.7, bottom: 42.5, left: 56.7 });
+    await margins.selectOption("wide");
+    await expect(margins.locator('option[value="file"]')).toHaveCount(0);
+    expect(readDocx(new Uint8Array(readFileSync((await downloadResult(page, "document.docx")).path))).page).toEqual({ width: 595.3, height: 419.5, top: 72, right: 144, bottom: 72, left: 144 });
+  });
+
   test("is accessible while a document is being edited", async ({ page }) => {
     await page.goto("/en/tools/docx-visual-editor/");
     await page.getByTestId("doc-editor").click();

@@ -9,6 +9,7 @@
  */
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
+import { tidyPage, twips, type PageSetup } from "./page-setup";
 import { hexColor, WORD_HIGHLIGHT } from "./text-color";
 import { rFontsFamily } from "./text-font";
 import { halfPoints, liftBody, liftBodySize } from "./text-size";
@@ -107,6 +108,8 @@ export interface DocxDocument {
   size?: number;
   /** The font most of the text has, when the reader found one; runs in it carry no font. */
   font?: string;
+  /** The paper and margins, when the file gives them (its first section's). */
+  page?: PageSetup;
 }
 
 const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", tif: "image/tiff", tiff: "image/tiff", svg: "image/svg+xml", webp: "image/webp", emf: "image/emf", wmf: "image/wmf", wdp: "image/vnd.ms-photo" };
@@ -424,7 +427,14 @@ export function readDocx(data: Uint8Array): DocxDocument {
   if (pending) blocks.push({ type: "p", heading: 0, runs: [], pageBreak: true });
   const size = liftBodySize(blocks);
   const font = liftBody(blocks, "font");
-  return { title, blocks, media, read, ...(size ? { size } : {}), ...(font ? { font } : {}) };
+  // The first section's paper and margins (a landscape page given portrait sizes is turned).
+  const first = sectPrs[0];
+  const pgSz = first && elements(first).find((x) => x.name === "w:pgSz");
+  const pgMar = first && elements(first).find((x) => x.name === "w:pgMar");
+  let [w, h] = [twips(pgSz?.attrs["w:w"]), twips(pgSz?.attrs["w:h"])];
+  if (pgSz?.attrs["w:orient"] === "landscape" && w !== undefined && h !== undefined && w < h) [w, h] = [h, w];
+  const page = tidyPage({ width: w, height: h, top: twips(pgMar?.attrs["w:top"]), right: twips(pgMar?.attrs["w:right"]), bottom: twips(pgMar?.attrs["w:bottom"]), left: twips(pgMar?.attrs["w:left"]) });
+  return { title, blocks, media, read, ...(size ? { size } : {}), ...(font ? { font } : {}), ...(page ? { page } : {}) };
 }
 
 /* ---------- plain text ---------- */

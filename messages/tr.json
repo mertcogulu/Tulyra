@@ -22513,7 +22513,7 @@
       "howTo": [
         "Boş sayfaya yazmaya başlayın ya da bir DOCX, ODT, DOC, RTF, HTML, Markdown veya metin dosyası açın.",
         "Yazın ve biçimlendirin: başlıklar, kalın, italik, listeler, bağlantılar, tablolar ve resimler; geri alma da var.",
-        "Biçimi, yazı tipini ve boyutunu seçip belgeyi indirin."
+        "Biçimi, yazı tipini, boyutu ve sayfayı seçip belgeyi indirin."
       ],
       "faq": [
         {
@@ -22533,8 +22533,12 @@
           "a": "Evet. Ctrl+Enter'a basın veya Sayfa sonu ekle'yi kullanın: kesik çizgi bir sonraki sayfanın başladığı yeri gösterir; Geri veya Sil tuşu onu kaldırır. Bir liste veya tablodayken sayfa sonu onlardan sonra eklenir. Sayfa sonları, yeni sayfa başlatan bölüm sonlarıyla birlikte DOCX, ODT, DOC ve RTF dosyalarından korunur ve DOCX ile ODT dosyalarına kaydedilir; kaydedilen HTML dosyası yazdırılırken orada yeni sayfa başlar."
         },
         {
+          "q": "Kağıt boyutunu ve kenar boşluklarını seçebilir miyim?",
+          "a": "Evet. Kaydetmeden önce kağıdı (A4, A5, Letter veya Legal), dikey ya da yatay yönü ve Word'ün normal, dar, orta veya geniş kenar boşluklarını seçin. Açtığınız dosya, bunlardan biri olmasa bile kendi kağıdını ve kenar boşluklarını korur. Bunlar DOCX ve ODT dosyalarına kaydedilir; kaydedilen HTML dosyası bu kağıda bu kenar boşluklarıyla yazdırılır. Ekrandaki sayfanın genişliği değişmez."
+        },
+        {
           "q": "Açtığım dosyalardan neler korunur?",
-          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları ve PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst ve alt bilgiler, dipnotlar, yorumlar, izlenen değişiklikler, metin kutuları ve sayfa düzeni gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır."
+          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları ve PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst ve alt bilgiler, dipnotlar, yorumlar, izlenen değişiklikler ve metin kutuları gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır."
         },
         {
           "q": "Hangi biçimlerde kaydedebilirim?",
@@ -22642,6 +22646,19 @@
         "fmtTxt": "Düz metin (.txt)",
         "font": "Yazı tipi",
         "size": "Yazı boyutu",
+        "paper": "Kağıt",
+        "orientation": "Yön",
+        "portrait": "Dikey",
+        "landscape": "Yatay",
+        "margins": "Kenar boşlukları",
+        "margins_normal": "Normal (2,54 cm)",
+        "margins_narrow": "Dar (1,27 cm)",
+        "margins_moderate": "Orta (2,54 cm, yanlar 1,91 cm)",
+        "margins_wide": "Geniş (2,54 cm, yanlar 5,08 cm)",
+        "paperSize": "{width} × {height} mm",
+        "paperOther": "Dosyadaki gibi ({size})",
+        "marginsOther": "Dosyadaki gibi ({margins})",
+        "marginsSides": "üst {top}, sağ {right}, alt {bottom}, sol {left} mm",
         "fontSize": "Seçili metnin boyutu",
         "sizeDocument": "Belge boyutu ({size} pt)",
         "fontName": "Seçili metnin yazı tipi",

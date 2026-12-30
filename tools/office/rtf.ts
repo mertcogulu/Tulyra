@@ -9,6 +9,7 @@
  */
 import { ToolError } from "@/lib/validation/errors";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
+import { tidyPage, twips } from "./page-setup";
 import { tidyFont } from "./text-font";
 import { halfPoints, liftBody, liftBodySize } from "./text-size";
 
@@ -212,6 +213,11 @@ export function readRtf(data: Uint8Array): DocxDocument {
   // after one starts a new page. "Page break before" on the first block starts no empty page.
   let breakPending = false;
   let sectionBreak = false;
+  // The paper and margins: the document's (\paperw and so on), then the first section's (\pgwsxn and
+  // so on), over RTF's defaults (Letter, 1.25-inch margins left and right, 1 inch top and bottom).
+  const pageDoc: Record<string, number> = {};
+  const pageSect: Record<string, number> = {};
+  let firstSection = true;
   const place = (b: Block, before = false) => {
     if (breakPending || sectionBreak || (before && blocks.length)) b.pageBreak = true;
     breakPending = false;
@@ -406,6 +412,29 @@ export function readRtf(data: Uint8Array): DocxDocument {
       case "sect":
         endPar();
         sectionBreak = true;
+        firstSection = false;
+        return;
+      case "paperw":
+      case "paperh":
+      case "margl":
+      case "margr":
+      case "margt":
+      case "margb":
+        if (param !== null) pageDoc[word] = param;
+        return;
+      case "landscape":
+        pageDoc.landscape = 1;
+        return;
+      case "pgwsxn":
+      case "pghsxn":
+      case "marglsxn":
+      case "margrsxn":
+      case "margtsxn":
+      case "margbsxn":
+        if (param !== null && firstSection) pageSect[word.slice(0, -3).replace(/^pgw$/, "paperw").replace(/^pgh$/, "paperh")] = param;
+        return;
+      case "lndscpsxn":
+        if (firstSection) pageSect.landscape = 1;
         return;
       case "sbknone":
       case "sbkcol":
@@ -683,5 +712,13 @@ export function readRtf(data: Uint8Array): DocxDocument {
   }
   const size = liftBodySize(blocks, 12);
   const font = liftBody(blocks, "font", fontNames.get(defaultFont));
-  return { title: title.trim(), blocks, media: mediaList, read: (path) => media.get(path) ?? null, skippedImages, ...(size ? { size } : {}), ...(font ? { font } : {}) };
+  const given = { ...pageDoc, ...pageSect };
+  let page;
+  if (Object.keys(given).length) {
+    const v: Record<string, number> = { paperw: 12240, paperh: 15840, margl: 1800, margr: 1800, margt: 1440, margb: 1440, ...given };
+    let [width, height] = [twips(v.paperw), twips(v.paperh)];
+    if (v.landscape && width !== undefined && height !== undefined && width < height) [width, height] = [height, width];
+    page = tidyPage({ width, height, top: twips(v.margt), right: twips(v.margr), bottom: twips(v.margb), left: twips(v.margl) });
+  }
+  return { title: title.trim(), blocks, media: mediaList, read: (path) => media.get(path) ?? null, skippedImages, ...(size ? { size } : {}), ...(font ? { font } : {}), ...(page ? { page } : {}) };
 }

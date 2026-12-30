@@ -22513,7 +22513,7 @@
       "howTo": [
         "Start typing on the empty page, or open a DOCX, ODT, DOC, RTF, HTML, Markdown or text file.",
         "Write and format: headings, bold, italic, lists, links, tables and pictures, with undo.",
-        "Choose a format, font and size, and download the document."
+        "Choose a format, font, size and page, and download the document."
       ],
       "faq": [
         {
@@ -22533,8 +22533,12 @@
           "a": "Yes. Press Ctrl+Enter or use Insert page break: a dashed line marks where the next page starts, and Backspace or Delete removes it. In a list or a table, the break goes after it. Page breaks are kept from DOCX, ODT, DOC and RTF files, with section breaks that start a new page, and saved in DOCX and ODT files; in a saved HTML file a new page starts there when it is printed."
         },
         {
+          "q": "Can I choose the paper size and margins?",
+          "a": "Yes. Before saving, choose the paper (A4, A5, Letter or Legal), portrait or landscape, and Word's normal, narrow, moderate or wide margins. A file you open keeps its own paper and margins, even when they are none of these. They are saved in DOCX and ODT files, and a saved HTML file is printed on that paper with those margins. The page on screen keeps its width."
+        },
+        {
           "q": "What is kept from the files I open?",
-          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks and PNG, JPEG or GIF pictures. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Headers and footers, footnotes, comments, tracked changes, text boxes and page layout are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
+          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, and PNG, JPEG or GIF pictures. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Headers and footers, footnotes, comments, tracked changes and text boxes are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
         },
         {
           "q": "Which formats can I save?",
@@ -22642,6 +22646,19 @@
         "fmtTxt": "Plain text (.txt)",
         "font": "Font",
         "size": "Text size",
+        "paper": "Paper",
+        "orientation": "Orientation",
+        "portrait": "Portrait",
+        "landscape": "Landscape",
+        "margins": "Margins",
+        "margins_normal": "Normal (2.54 cm)",
+        "margins_narrow": "Narrow (1.27 cm)",
+        "margins_moderate": "Moderate (2.54 cm, sides 1.91 cm)",
+        "margins_wide": "Wide (2.54 cm, sides 5.08 cm)",
+        "paperSize": "{width} × {height} mm",
+        "paperOther": "As in the file ({size})",
+        "marginsOther": "As in the file ({margins})",
+        "marginsSides": "top {top}, right {right}, bottom {bottom}, left {left} mm",
         "fontSize": "Size of the selected text",
         "sizeDocument": "Document size ({size} pt)",
         "fontName": "Font of the selected text",

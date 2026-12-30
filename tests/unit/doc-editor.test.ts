@@ -123,9 +123,9 @@ describe("opening documents", () => {
     const docx = writeDocx(model, media, { font: "Arial", size: 11, title: "Başlık" });
     const odt = writeOdt(model, media, { font: "Arial", size: 11, title: "ODT başlık" });
     const expected = "<h1>Rapor</h1><p>Gövde <b>kalın</b></p><ol><li>Madde</li></ol>";
-    // The font and size the files were written in are their own, which the editor takes.
-    expect(loadDocument(docx, "a.docx")).toEqual({ html: expected, title: "Başlık", size: 11, font: "Arial" });
-    expect(loadDocument(odt, "a.odt")).toEqual({ html: expected, title: "ODT başlık", size: 11, font: "Arial" });
+    // The font, size and page the files were written in are their own, which the editor takes.
+    expect(loadDocument(docx, "a.docx")).toEqual({ html: expected, title: "Başlık", size: 11, font: "Arial", page: { width: 595.3, height: 841.9, top: 72, right: 72, bottom: 72, left: 72 } });
+    expect(loadDocument(odt, "a.odt")).toEqual({ html: expected, title: "ODT başlık", size: 11, font: "Arial", page: { width: 595.3, height: 841.9, top: 56.7, right: 56.7, bottom: 56.7, left: 56.7 } });
     expect(loadDocument(odt, "a.docx").html).toBe(expected);
     expect(loadDocument(docx, "a.odt").html).toBe(expected);
   });

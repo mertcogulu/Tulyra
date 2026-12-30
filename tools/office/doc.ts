@@ -9,6 +9,7 @@
 import { ToolError } from "@/lib/validation/errors";
 import { readCfb } from "./cfb";
 import { sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
+import { tidyPage, twips, type PageSetup } from "./page-setup";
 
 /** A Word 6 or Word 95 file: the older binary format before Word 97, which this reader doesn't read. */
 export class OldWordError extends Error {}
@@ -617,20 +618,31 @@ export function readDoc(data: Uint8Array): DocDocument {
   const body: Block[] = [];
   // Sections (PlcfSed): where each starts, and whether it starts on a new page (sprmSBkc in its
   // SEPX; a new page when the file says nothing, as in Word).
+  // The first section's paper and margins become the document's (Word's defaults where its SEPX
+  // gives none: Letter, 1.25-inch margins left and right, 1 inch top and bottom).
   const sectionStarts = new Map<number, boolean>();
+  let page: PageSetup | undefined;
   const [fcSed, lcbSed] = pair(6);
   if (lcbSed >= 20 && fcSed + lcbSed <= table.length) {
     const count = Math.floor((lcbSed - 4) / 16);
-    for (let k = 1; k < count; k++) {
+    for (let k = 0; k < count; k++) {
       const fcSepx = u32(table, fcSed + (count + 1) * 4 + k * 12 + 2);
       let bkc = 2;
+      const sep = { xaPage: 12240, yaPage: 15840, dxaLeft: 1800, dxaRight: 1800, dyaTop: 1440, dyaBottom: 1440 };
       if (fcSepx !== 0xffffffff && fcSepx + 2 <= wd.length) {
         const g = wd.subarray(fcSepx + 2, Math.min(wd.length, fcSepx + 2 + u16(wd, fcSepx)));
         eachSprm(g, (sprm, at) => {
           if (sprm === 0x3009) bkc = g[at] ?? 2;
+          else if (sprm === 0xb01f) sep.xaPage = u16(g, at);
+          else if (sprm === 0xb020) sep.yaPage = u16(g, at);
+          else if (sprm === 0xb021) sep.dxaLeft = u16(g, at);
+          else if (sprm === 0xb022) sep.dxaRight = u16(g, at);
+          else if (sprm === 0x9023) sep.dyaTop = i16(g, at);
+          else if (sprm === 0x9024) sep.dyaBottom = i16(g, at);
         });
       }
-      sectionStarts.set(u32(table, fcSed + k * 4), bkc >= 2);
+      if (k === 0) page = tidyPage({ width: twips(sep.xaPage), height: twips(sep.yaPage), top: twips(sep.dyaTop), right: twips(sep.dxaRight), bottom: twips(sep.dyaBottom), left: twips(sep.dxaLeft) });
+      else sectionStarts.set(u32(table, fcSed + k * 4), bkc >= 2);
     }
   }
   // Page breaks: a block after one starts a new page. Breaks in tables are left out, and so is
@@ -849,6 +861,7 @@ export function readDoc(data: Uint8Array): DocDocument {
     read: (path) => files.get(path) ?? null,
     skippedImages,
     info: { skippedImages, nFib },
+    ...(page ? { page } : {}),
   };
 }
 

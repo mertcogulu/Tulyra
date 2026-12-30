@@ -10,6 +10,7 @@ import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
 import { imageInfo } from "./docx-writer";
 import { mimeOf, sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
+import { lengthPoints, textWidth, tidyPage, type PageSetup } from "./page-setup";
 import { cssColor } from "./text-color";
 import { tidyFont } from "./text-font";
 import { lengthPt, liftBody, liftBodySize } from "./text-size";
@@ -29,6 +30,7 @@ interface StyleInfo {
   breakAfter?: boolean;
   /** Names a page style (style:master-page-name), which starts a new page. Not inherited. */
   master?: boolean;
+  masterName?: string;
 }
 
 /** Whether a break property starts a new page ("page", or ODF 1.3's "even-page" and "odd-page"). */
@@ -118,6 +120,7 @@ export function readOdt(data: Uint8Array): DocxDocument {
             breakBefore: pageBreakOf(breaks?.attrs["fo:break-before"]),
             breakAfter: pageBreakOf(breaks?.attrs["fo:break-after"]),
             master: !!s.attrs["style:master-page-name"],
+            masterName: s.attrs["style:master-page-name"] || undefined,
           });
         } else if (s.name === "text:list-style") {
           const levels = new Map<number, boolean>();
@@ -352,7 +355,43 @@ export function readOdt(data: Uint8Array): DocxDocument {
     const h = blocks.find((b): b is Paragraph => b.type === "p" && b.heading > 0);
     title = h ? h.runs.map((r) => r.text).join("").trim() : "";
   }
-  return { title, blocks, media: [...media.values()], read, ...(size ? { size } : {}), ...(font ? { font } : {}) };
+  const page = odtPage(stylesDoc, officeText, (name) => styles.get(name ?? "")?.masterName);
+  return { title, blocks, media: [...media.values()], read, ...(size ? { size } : {}), ...(font ? { font } : {}), ...(page ? { page } : {}) };
+}
+
+/**
+ * The paper and margins of an ODT: the page layout of the first paragraph's page style (LibreOffice
+ * names it there), else of "Standard", else of the first page style.
+ */
+function odtPage(stylesDoc: XNode | null, text: XNode, masterOf: (style: string | undefined) => string | undefined): PageSetup | undefined {
+  if (!stylesDoc) return undefined;
+  const layouts = new Map<string, XNode>();
+  for (const group of ["office:automatic-styles", "office:styles"]) {
+    const g = find(stylesDoc, group);
+    for (const l of g ? elements(g) : []) if (l.name === "style:page-layout") layouts.set(l.attrs["style:name"] ?? "", l);
+  }
+  const mastersNode = find(stylesDoc, "office:master-styles");
+  const masters = mastersNode ? elements(mastersNode).filter((m) => m.name === "style:master-page") : [];
+  const firstPara = (function first(n: XNode): XNode | undefined {
+    for (const c of elements(n)) {
+      if (c.name === "text:p" || c.name === "text:h") return c;
+      if (c.name === "table:table" || c.name === "text:list" || c.name === "text:section") {
+        const f = first(c);
+        if (f) return f;
+      }
+    }
+    return undefined;
+  })(text);
+  const named = masterOf(firstPara?.attrs["text:style-name"]);
+  const master = masters.find((m) => m.attrs["style:name"] === named) ?? masters.find((m) => m.attrs["style:name"] === "Standard") ?? masters[0];
+  const layout = master ? layouts.get(master.attrs["style:page-layout-name"] ?? "") : undefined;
+  const props = layout ? find(layout, "style:page-layout-properties") : undefined;
+  if (!props) return undefined;
+  const a = props.attrs;
+  const side = (k: string) => lengthPoints(a[`fo:margin-${k}`] ?? a["fo:margin"]);
+  let [width, height] = [lengthPoints(a["fo:page-width"]), lengthPoints(a["fo:page-height"])];
+  if (a["style:print-orientation"] === "landscape" && width !== undefined && height !== undefined && width < height) [width, height] = [height, width];
+  return tidyPage({ width, height, top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left") });
 }
 
 // ---------------------------------------------------------------- writer
@@ -363,12 +402,16 @@ export interface WriteOdtOptions {
   title?: string;
   /** BCP 47 language, e.g. "tr-TR". */
   lang?: string;
+  /** Paper and margins; A4 with 2 cm margins when none is given. */
+  page?: PageSetup;
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
-/** Text width of A4 with 2 cm margins. */
-const MAX_WIDTH_CM = 17;
+/** A4 with 2 cm margins (LibreOffice's own), when no page is given. */
+const ODT_PAGE: PageSetup = { width: 595.3, height: 841.9, top: 56.69, right: 56.69, bottom: 56.69, left: 56.69 };
+/** Points as centimetres, to 0.1 mm ("21cm", "29.7cm"). */
+const cm = (pt: number) => `${Math.round((pt / 72) * 254) / 100}cm`;
 
 /** Encode text for ODF: runs of spaces, tabs and line breaks need elements. */
 export function odfText(s: string) {
@@ -389,6 +432,9 @@ export function odfText(s: string) {
 }
 
 export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: WriteOdtOptions): Uint8Array {
+  const page = o.page ?? ODT_PAGE;
+  // Pictures are scaled down to the text width, and tables span it.
+  const MAX_WIDTH_CM = Math.round((textWidth(page) / 72) * 254) / 100;
   const textStyles = new Map<string, string>();
   const usedFonts = new Set<string>();
   const paraStyles = new Map<string, string>();
@@ -576,7 +622,7 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
       const [parent, align, brk] = key.split("|");
       return `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${parent}"><style:paragraph-properties${align ? ` fo:text-align="${align === "right" ? "end" : align}"` : ""}${brk ? ' fo:break-before="page"' : ""}/></style:style>`;
     }).join("") +
-    '<style:style style:name="Tbl" style:family="table"><style:table-properties style:width="17cm" table:align="margins" fo:margin-bottom="0.21cm"/></style:style><style:style style:name="TblBreak" style:family="table"><style:table-properties style:width="17cm" table:align="margins" fo:margin-bottom="0.21cm" fo:break-before="page"/></style:style><style:style style:name="TblCol" style:family="table-column"/><style:style style:name="TblCell" style:family="table-cell"><style:table-cell-properties fo:padding="0.097cm" fo:border="0.5pt solid #a6a6a6"/></style:style>' +
+    `<style:style style:name="Tbl" style:family="table"><style:table-properties style:width="${MAX_WIDTH_CM}cm" table:align="margins" fo:margin-bottom="0.21cm"/></style:style><style:style style:name="TblBreak" style:family="table"><style:table-properties style:width="${MAX_WIDTH_CM}cm" table:align="margins" fo:margin-bottom="0.21cm" fo:break-before="page"/></style:style><style:style style:name="TblCol" style:family="table-column"/><style:style style:name="TblCell" style:family="table-cell"><style:table-cell-properties fo:padding="0.097cm" fo:border="0.5pt solid #a6a6a6"/></style:style>` +
     '<style:style style:name="fr1" style:family="graphic" style:parent-style-name="Graphics"><style:graphic-properties style:vertical-pos="top" style:vertical-rel="baseline"/></style:style>' +
     `<text:list-style style:name="LB">${listLevels(false)}</text:list-style><text:list-style style:name="LN">${listLevels(true)}</text:list-style>`;
   const content = `<?xml version="1.0" encoding="UTF-8"?>
@@ -589,7 +635,7 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
       `<style:style style:name="Heading_20_${i + 1}" style:display-name="Heading ${i + 1}" style:family="paragraph" style:parent-style-name="Heading" style:next-style-name="Standard" style:default-outline-level="${i + 1}" style:class="text"><style:text-properties fo:font-size="${pt}pt" style:font-size-asian="${pt}pt" style:font-size-complex="${pt}pt"${i >= 4 ? ' fo:font-style="italic"' : ""}/></style:style>`,
   ).join(
     "",
-  )}<style:style style:name="List_20_Paragraph" style:display-name="List Paragraph" style:family="paragraph" style:parent-style-name="Standard" style:class="list"/><style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard" style:class="html"><style:paragraph-properties fo:margin-left="1cm" fo:margin-right="1cm"/><style:text-properties fo:font-style="italic" fo:color="#404040"/></style:style><style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph" style:parent-style-name="Standard" style:class="html"><style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0cm"/><style:text-properties style:font-name="Courier New" fo:font-size="10pt"/></style:style><style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"><style:paragraph-properties fo:margin-bottom="0cm"/></style:style><style:style style:name="Internet_20_link" style:display-name="Internet link" style:family="text"><style:text-properties fo:color="#0563c1" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style><style:style style:name="Visited_20_Internet_20_Link" style:display-name="Visited Internet Link" style:family="text"><style:text-properties fo:color="#954f72" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style><style:style style:name="Graphics" style:family="graphic"><style:graphic-properties text:anchor-type="as-char" svg:y="0cm" style:wrap="none" style:vertical-pos="top" style:vertical-rel="baseline"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" style:print-orientation="portrait" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>`;
+  )}<style:style style:name="List_20_Paragraph" style:display-name="List Paragraph" style:family="paragraph" style:parent-style-name="Standard" style:class="list"/><style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard" style:class="html"><style:paragraph-properties fo:margin-left="1cm" fo:margin-right="1cm"/><style:text-properties fo:font-style="italic" fo:color="#404040"/></style:style><style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph" style:parent-style-name="Standard" style:class="html"><style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0cm"/><style:text-properties style:font-name="Courier New" fo:font-size="10pt"/></style:style><style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"><style:paragraph-properties fo:margin-bottom="0cm"/></style:style><style:style style:name="Internet_20_link" style:display-name="Internet link" style:family="text"><style:text-properties fo:color="#0563c1" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style><style:style style:name="Visited_20_Internet_20_Link" style:display-name="Visited Internet Link" style:family="text"><style:text-properties fo:color="#954f72" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style><style:style style:name="Graphics" style:family="graphic"><style:graphic-properties text:anchor-type="as-char" svg:y="0cm" style:wrap="none" style:vertical-pos="top" style:vertical-rel="baseline"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="${cm(page.width)}" fo:page-height="${cm(page.height)}" style:print-orientation="${page.width > page.height ? "landscape" : "portrait"}" fo:margin-top="${cm(page.top)}" fo:margin-bottom="${cm(page.bottom)}" fo:margin-left="${cm(page.left)}" fo:margin-right="${cm(page.right)}"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>`;
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta ${NS}><office:meta><meta:generator>Tulyra</meta:generator>${o.title ? `<dc:title>${esc(clean(o.title))}</dc:title>` : ""}</office:meta></office:document-meta>`;
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>

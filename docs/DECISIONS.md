@@ -3630,3 +3630,26 @@ of the document; breaks in table cells are left out, as Word doesn't allow them 
   the caret, which moves to the start of the new page; in a list or table the break goes after it, and
   when nothing follows, an empty paragraph does. Backspace and Delete remove a break like any other
   block, with the browser's own undo. The DOCX/ODT HTML export marks such blocks `break-before: page`.
+
+## D-188 — Paper size and margins in the document editor (2026-12-27)
+Documents gain an optional page setup (`DocxDocument.page`: the paper's width and height and the four
+margins, in points), read from the file and written back, and the editor chooses it before saving.
+
+- Read from the first section only (a document's later sections may differ; the editor has one page):
+  DOCX `w:pgSz`/`w:pgMar` of the first `w:sectPr`; ODT the page layout of the page style the first
+  paragraph names, else "Standard", else the first; DOC the first section's SEPX (sprmSXaPage,
+  sprmSYaPage, sprmSDxaLeft/Right, sprmSDyaTop/Bottom, over Word's defaults: Letter, 1.25-inch sides,
+  1-inch top and bottom); RTF `\paperw`… and the first section's `\pgwsxn`… over RTF's same defaults,
+  only when the file gives any. A page marked landscape but given portrait sizes is turned. Pages smaller
+  than an inch, larger than 50 inches, or with margins leaving less than an inch of text are ignored.
+- Written: DOCX `w:pgSz` (with `w:orient="landscape"` when wider than tall) and `w:pgMar`; ODT the `pm1`
+  page layout with `style:print-orientation`; saved HTML an `@page` rule in millimetres. Tables and the
+  largest pictures span the text width between the margins, no longer a fixed A4 width (16 cm DOCX,
+  17 cm ODT). New documents are A4 with Word's normal margins (2.54 cm) in DOCX and HTML; ODT keeps
+  LibreOffice's 2 cm when no page is given.
+- The editor's save panel offers Paper (A4, A5, Letter, Legal), Orientation and Margins (Word's presets:
+  Normal, Narrow, Moderate, Wide). A paper or margins that are none of these, from an opened file, show as
+  "As in the file", with their size in millimetres, until another is chosen. Changing the orientation turns
+  the margins with the paper, as Word does (the left margin becomes the top one, and back). The page on
+  screen keeps its width: the editor is no page-layout view.
+- The DOCX↔ODT, DOC→DOCX and RTF→DOCX converters carry the page over.
