@@ -51,6 +51,19 @@ describe("the look of copied cells", () => {
     expect(put(b, box(0, 5, 0, 5), box(0, 0, 3, 0)).sheets[0]!).not.toHaveProperty("conditional");
   });
 
+  it("repeats a look of several rows, from where it starts", () => {
+    const b = book({ styles: [[], [], [{ bold: true }], [{ italic: true }]], merges: [box(3, 0, 3, 1)], conditional: [rule([box(2, 0, 2, 0)], "=A3>1"), rule([box(2, 1, 3, 1)], "=B3>2")] });
+    const src = { sheet: b.sheets[0]!, box: box(2, 0, 3, 1) };
+    // Upwards, one row and a half of it: the row nearest to it is its last.
+    const up = pasteLook(b, 0, src, box(0, 0, 1, 1), false, { row: 2, col: 0 }).sheets[0]!;
+    expect(up.styles!.slice(0, 2)).toEqual([[{ bold: true }], [{ italic: true }]]);
+    const down = pasteLook(b, 0, src, box(4, 0, 8, 1), false, { row: 2, col: 0 }).sheets[0]!;
+    expect(down.styles!.slice(4)).toEqual([[{ bold: true }], [{ italic: true }], [{ bold: true }], [{ italic: true }], [{ bold: true }]]);
+    expect(down.merges).toEqual([box(3, 0, 3, 1), box(5, 0, 5, 1), box(7, 0, 7, 1)]);
+    expect(down.conditional![0]!.ranges).toEqual([box(2, 0, 2, 0), box(4, 0, 4, 0), box(6, 0, 6, 0), box(8, 0, 8, 0)]);
+    expect(down.conditional![1]!.ranges).toEqual([box(2, 1, 8, 1)]);
+  });
+
   it("clears the look of cut cells, and leaves a plain book alone", () => {
     const b = book({ styles: [[{ bold: true }, { bold: true }]], merges: [box(0, 0, 0, 1)], conditional: [rule([box(0, 0, 0, 1)])] });
     expect(clearLook(b, 0, box(0, 0, 0, 1)).sheets[0]).toEqual({ name: "S0", cells: [] });

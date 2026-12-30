@@ -22765,7 +22765,11 @@
         },
         {
           "q": "Kopyalama biçimlendirmeyi korur mu?",
-          "a": "Evet. Kopyala-yapıştır, aşağı doldurma ve sağa doldurma, içerikle birlikte yazı tiplerini, renkleri, kenarlıkları, sayı biçimlerini, bağlantıları, notları, birleştirilmiş hücreleri ve kuralları da taşır; kesme bunları yerinden alıp götürür. Ctrl+Shift+V (Mac'te Cmd+Shift+V) yalnızca değerleri yapıştırır; başka programlardan yapıştırırken de yalnızca değerler gelir."
+          "a": "Evet. Kopyala-yapıştır, aşağı doldurma ve sağa doldurma, içerikle birlikte yazı tiplerini, renkleri, kenarlıkları, sayı biçimlerini, bağlantıları, notları ve kuralları da taşır; kopyalama birleştirilmiş hücreleri de götürür, kesme ise hepsini yerinden alır. Ctrl+Shift+V (Mac'te Cmd+Shift+V) yalnızca değerleri yapıştırır; başka programlardan yapıştırırken de yalnızca değerler gelir."
+        },
+        {
+          "q": "1, 2, 3 ya da Pazartesi, Salı gibi bir seri doldurabilir miyim?",
+          "a": "Evet. Seçimin köşesindeki küçük kareyi fareyle istediğiniz yöne sürükleyin ya da yandaki hücrelerin dolu olduğu yere kadar aşağı doldurmak için kareye çift tıklayın. Dokunmatik ekranda veya klavyeyle, dolu hücreleri arkalarındaki boş hücrelerle birlikte seçip Seriyi sürdür'ü seçin. İki veya daha çok sayı kendi adımlarıyla devam eder; tarihler (aylık olanlar da), saatler, İngilizce, Türkçe ve Rusça ay ve gün adları ile Ürün 1 gibi sayılı metinler de öyle. Formüller hücreleriyle birlikte kayar, geri kalan her şey yinelenir. Tek başına bir sayı Excel'deki gibi yinelenir; Aşağı doldur ve Sağa doldur her zaman ilk hücreleri kopyalar."
         },
         {
           "q": "Kaydırırken başlık satırı görünür kalabilir mi?",
@@ -22806,6 +22810,8 @@
         "deleteCols": "Sütunu sil",
         "fillDown": "Aşağı doldur",
         "fillRight": "Sağa doldur",
+        "fillSeries": "Seriyi sürdür",
+        "fillHandle": "Doldurmak için sürükleyin; yandaki dolu hücreler boyunca aşağı doldurmak için çift tıklayın",
         "clear": "Temizle",
         "bold": "Kalın",
         "italic": "İtalik",

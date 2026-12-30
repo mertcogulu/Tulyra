@@ -30,6 +30,7 @@ import {
   Grid2x2,
   Highlighter,
   Italic,
+  ListOrdered,
   Link2,
   MoveHorizontal,
   MoveVertical,
@@ -86,6 +87,7 @@ import { Conditional } from "./conditional";
 import { fitsXls } from "../xls-conditional-write";
 import { CondIcon } from "./CondIcon";
 import { clearLook, pasteLook, type CopiedLook } from "./copy";
+import { continueSeries } from "./series";
 import { ICON_SETS } from "./icons";
 import { ConditionalPanel } from "./ConditionalPanel";
 import { rangesText, setRules } from "./cond-edit";
@@ -317,6 +319,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const plainPaste = useRef<"off" | "armed" | "done">("off");
   const plainTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const drag = useRef(false);
+  /** The cells the selection is being dragged over to by its corner, to fill them; null when only held. */
+  const [fillTo, setFillTo] = useState<MergedRange | null>(null);
+  const filling = useRef<{ to: MergedRange | null } | null>(null);
+  /** Whether the mouse was last pressed on that corner: the grid takes the clicks then, since it holds the pointer. */
+  const onCorner = useRef(false);
   const pointerType = useRef("mouse");
 
   const calc = useMemo(() => new Calculator(book), [book]);
@@ -731,6 +738,48 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const first = dir === "down" ? { ...b, bottom: b.top } : { ...b, right: b.left };
     const rest = dir === "down" ? { ...b, top: b.top + 1 } : { ...b, left: b.left + 1 };
     if (edits.length) apply((bk) => pasteLook(setCells(bk, sheet, edits), sheet, { sheet: bk.sheets[sheet]!, box: first }, rest, true));
+  };
+  /** Fills the cells beside a block with the series it makes, or with its cells over again, their look too. */
+  const fillFrom = (src: MergedRange, to: MergedRange) => {
+    if ((to.bottom - to.top + 1) * (to.right - to.left + 1) > MAX_BLOCK) return;
+    const edits: CellEdit[] = [];
+    const down = to.left === src.left && to.right === src.right;
+    const forward = down ? to.top > src.bottom : to.left > src.right;
+    const [first, last] = down ? [src.top, src.bottom] : [src.left, src.right];
+    const count = down ? to.bottom - to.top + 1 : to.right - to.left + 1;
+    for (let line = down ? src.left : src.top; line <= (down ? src.right : src.bottom); line++) {
+      const source = Array.from({ length: last - first + 1 }, (_, i) => (down ? cells[first + i]?.[line] : cells[line]?.[first + i]) ?? "");
+      continueSeries(source, count, forward).forEach((f, k) => {
+        const at = forward ? last + 1 + k : first - 1 - k;
+        const raw = "raw" in f ? f.raw : source[f.copy]!;
+        const move = "copy" in f && isFormula(raw) ? at - first - f.copy : 0;
+        edits.push({ row: down ? at : line, col: down ? line : at, raw: move ? shiftFormula(raw, down ? move : 0, down ? 0 : move) : raw });
+      });
+    }
+    apply((bk) => pasteLook(setCells(bk, sheet, edits), sheet, { sheet: bk.sheets[sheet]!, box: src }, to, false, { row: src.top, col: src.left }));
+    setSel({ row: Math.min(src.top, to.top), col: Math.min(src.left, to.left), row2: Math.max(src.bottom, to.bottom), col2: Math.max(src.right, to.right) });
+  };
+  /** Continues the filled cells at the selection's start into the empty ones after them: down, or to the right. */
+  const fillSeries = () => {
+    if ((b.bottom - b.top + 1) * (b.right - b.left + 1) > MAX_BLOCK) return;
+    let [bottom, right] = [b.top - 1, b.left - 1];
+    for (let r = b.top; r <= b.bottom; r++)
+      for (let c = b.left; c <= b.right; c++)
+        if ((cells[r]?.[c] ?? "") !== "") {
+          bottom = r;
+          right = Math.max(right, c);
+        }
+    if (bottom < b.top) return;
+    if (bottom < b.bottom) fillFrom({ ...b, bottom }, { ...b, top: bottom + 1 });
+    else if (right < b.right) fillFrom({ ...b, right }, { ...b, left: right + 1 });
+  };
+  /** Double-clicking the selection's corner: down as far as the cells beside it are filled. */
+  const fillAlong = () => {
+    for (const c of [b.left - 1, b.right + 1]) {
+      let end = b.bottom;
+      while (c >= 0 && (cells[end + 1]?.[c] ?? "") !== "") end++;
+      if (end > b.bottom) return fillFrom(b, { ...b, top: b.bottom + 1, bottom: end });
+    }
   };
   /** Opens the sort panel for the selection, or for the block of data around a single selected cell. */
   const openSort = () => {
@@ -1171,6 +1220,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     pointerType.current = e.pointerType;
+    onCorner.current = false;
     if (e.target === cellInputRef.current || e.pointerType !== "mouse" || e.button !== 0) return;
     const hit = cellAt(e, true);
     if (!hit) return;
@@ -1182,6 +1232,26 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     bodyRef.current!.setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (filling.current) {
+      const hit = cellAt(e, false)!;
+      const el = bodyRef.current!;
+      const rect = el.getBoundingClientRect();
+      // Past the edge, the grid scrolls along.
+      if (e.clientY > rect.top + el.clientHeight) el.scrollTop += ROW_H;
+      else if (e.clientY < rect.top) el.scrollTop -= ROW_H;
+      if (e.clientX > rect.left + el.clientWidth) el.scrollLeft += ROW_H;
+      else if (e.clientX < rect.left) el.scrollLeft -= ROW_H;
+      const ways: [number, MergedRange][] = [
+        [hit.row - b.bottom, { ...b, top: b.bottom + 1, bottom: hit.row }],
+        [b.top - hit.row, { ...b, top: hit.row, bottom: b.top - 1 }],
+        [hit.col - b.right, { ...b, left: b.right + 1, right: hit.col }],
+        [b.left - hit.col, { ...b, left: hit.col, right: b.left - 1 }],
+      ];
+      const way = ways.reduce((x, y) => (y[0] > x[0] ? y : x));
+      filling.current.to = way[0] > 0 ? way[1] : null;
+      setFillTo(filling.current.to);
+      return;
+    }
     if (!drag.current) return;
     const hit = cellAt(e, false)!;
     setSel((s) => (s.row2 === hit.row && s.col2 === hit.col ? s : { ...s, row2: hit.row, col2: hit.col }));
@@ -1194,6 +1264,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setSel(pick(hit.row, hit.col));
   };
   const onDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (onCorner.current) return fillAlong();
     if (e.target === cellInputRef.current) return;
     const hit = cellAt(e, true);
     if (!hit) return;
@@ -1739,6 +1810,33 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         />
         {paintAcross(region, inView)}
         {paintCells(region, ra, rb, ca, cb, inView)}
+        {fillTo && (
+          <div
+            className="pointer-events-none absolute border-2 border-dashed border-[var(--color-accent)]"
+            style={{ top: tops[fillTo.top], left: lefts[fillTo.left], width: lefts[fillTo.right + 1]! - lefts[fillTo.left]!, height: spanH(fillTo.top, fillTo.bottom) }}
+            aria-hidden="true"
+          />
+        )}
+        {!editing && regionOf(b.bottom, b.right) === region && (
+          // The corner to fill cells from, for a mouse; on touch screens and from the keyboard there is the Continue series button.
+          <div
+            className="border-surface absolute z-[2] h-2.5 w-2.5 cursor-crosshair border bg-[var(--color-accent)] pointer-coarse:hidden"
+            style={{ top: tops[b.top]! + spanH(b.top, b.bottom) - 6, left: lefts[b.right + 1]! - 6 }}
+            title={ui.fillHandle}
+            aria-hidden="true"
+            onPointerDown={(e) => {
+              if (e.pointerType !== "mouse" || e.button !== 0) return;
+              e.preventDefault();
+              e.stopPropagation();
+              focusGrid();
+              pointerType.current = "mouse";
+              onCorner.current = true;
+              filling.current = { to: null };
+              bodyRef.current!.setPointerCapture(e.pointerId);
+            }}
+            data-testid="sheet-fill-handle"
+          />
+        )}
       </>
     );
   };
@@ -1949,6 +2047,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           <span className="mx-1 h-6 w-px bg-[var(--color-border)]" aria-hidden="true" />
           {toolButton(ui.fillDown!, <ArrowDownToLine size={16} aria-hidden="true" />, () => fill("down"), "sheet-fill-down", b.top === b.bottom)}
           {toolButton(ui.fillRight!, <ArrowRightToLine size={16} aria-hidden="true" />, () => fill("right"), "sheet-fill-right", b.left === b.right)}
+          {toolButton(ui.fillSeries!, <ListOrdered size={16} aria-hidden="true" />, fillSeries, "sheet-fill-series", b.top === b.bottom && b.left === b.right)}
           {toolButton(ui.clear!, <Eraser size={16} aria-hidden="true" />, clearSelection, "sheet-clear")}
           <span className="mx-1 h-6 w-px bg-[var(--color-border)]" aria-hidden="true" />
           <select className="input min-h-9 w-auto max-w-[10rem] py-1 text-sm" aria-label={ui.font} title={ui.font} value={activeStyle?.font ?? ""} onChange={(e) => setFontName(e.target.value)} data-testid="sheet-font">
@@ -2636,8 +2735,18 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
                 if (!linkClick(e)) onPointerDown(e);
               }}
               onPointerMove={onPointerMove}
-              onPointerUp={() => (drag.current = false)}
-              onPointerCancel={() => (drag.current = false)}
+              onPointerUp={() => {
+                drag.current = false;
+                const to = filling.current?.to;
+                filling.current = null;
+                if (to) fillFrom(b, to);
+                setFillTo(null);
+              }}
+              onPointerCancel={() => {
+                drag.current = false;
+                filling.current = null;
+                setFillTo(null);
+              }}
               onClick={onClick}
               onDoubleClick={onDoubleClick}
               onCopy={(e) => onCopy(e)}
