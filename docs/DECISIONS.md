@@ -4023,5 +4023,15 @@ and saved (`tools/office/filter.ts`, `tools/office/sheet/filter.ts`, own code).
   says to sort first.
 - **Left out:** filters by colour, icon, average or top values (the rows they hid stay hidden), and those of Excel tables.
 - **Not yet:** ODS and XLS files, saved without the filter but with its hidden rows; the page says so. SUBTOTAL isn't
-  calculated here yet.
+  calculated here yet (D-216).
 - Checked by reading written files back; not opened in Excel.
+
+## D-216 — SUBTOTAL and AGGREGATE (2026-12-29)
+The spreadsheet editor calculates SUBTOTAL and AGGREGATE, and with them PERCENTILE.EXC and QUARTILE.EXC, 164 functions
+in all.
+
+- SUBTOTAL never counts rows a filter hides; those hidden by hand count for 1 to 11 and not for 101 to 111. Cells that
+  are subtotals themselves are left out.
+- AGGREGATE leaves out hidden rows, subtotals and errors as its second argument says; a filter's rows count as hidden.
+  From the 14th calculation on it also takes values worked out in the formula, such as A1:A9/(B1:B9="x").
+- Both refer to cells directly: OFFSET and INDIRECT still aren't calculated.

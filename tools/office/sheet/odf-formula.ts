@@ -8,7 +8,7 @@ import { colIndex, mapReferences, MAX_FORMULA, shiftFormula, spanText, type Cell
 
 /** Functions OpenFormula doesn't define; LibreOffice reads and writes them with this prefix. */
 const MICROSOFT = new Set([
-  "CONCAT", "IFS", "MAXIFS", "MINIFS", "MODE.SNGL", "PERCENTILE.INC", "QUARTILE.INC", "RANK.AVG", "RANK.EQ", "STDEV.P", "STDEV.S",
+  "CONCAT", "IFS", "MAXIFS", "MINIFS", "MODE.SNGL", "PERCENTILE.EXC", "PERCENTILE.INC", "QUARTILE.EXC", "QUARTILE.INC", "RANK.AVG", "RANK.EQ", "STDEV.P", "STDEV.S",
   "SWITCH", "TEXTAFTER", "TEXTBEFORE", "TEXTJOIN", "VAR.P", "VAR.S", "XLOOKUP", "XMATCH",
 ]);
 const PREFIX = "COM.MICROSOFT.";
