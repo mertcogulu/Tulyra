@@ -34,7 +34,7 @@ export function ScientificCalculatorTool({ slug, messages }: ToolUiProps) {
   let preview: { ok: true; value: number } | { ok: false; error: CalcError } | null = null;
   if (expr.trim()) {
     try {
-      preview = { ok: true, value: evaluate(expr, { angle, decimalComma: comma, ans }) };
+      preview = { ok: true, value: evaluate(expr, { angle, decimalComma: comma, group: locale === "tr" ? "." : locale === "ru" ? " " : undefined, ans }) };
     } catch (e) {
       preview = { ok: false, error: e instanceof CalcError ? e : new CalcError("syntax") };
     }

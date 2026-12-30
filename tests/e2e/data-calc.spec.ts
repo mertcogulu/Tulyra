@@ -34,6 +34,8 @@ test.describe("Scientific calculator, pivot table and chart", () => {
     await expect(page.getByTestId("calc-preview")).toHaveText("= 9");
     await page.getByTestId("calc-input").fill("1/3");
     await expect(page.getByTestId("calc-preview")).toHaveText("= 0,333333333333");
+    await page.getByTestId("calc-input").fill("1.234,50 × 2");
+    await expect(page.getByTestId("calc-preview")).toHaveText("= 2469");
   });
 
   test("pivot table: sums by region and quarter, counts, CSV download, without uploading", async ({ page, baseURL }) => {

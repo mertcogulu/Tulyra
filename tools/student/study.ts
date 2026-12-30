@@ -81,9 +81,10 @@ export function parsePerson(s: string): Person | null {
 
 export const parsePeople = (text: string) => text.split(/\n|;/).map(parsePerson).filter((p): p is Person => !!p);
 
-/** "Ada Byron" → "A. B."; hyphenated names keep the hyphen: "Jean-Paul" → "J.-P." */
+/** "Ada Byron" → "A. B."; "J.R.R." → "J. R. R."; hyphenated names keep the hyphen: "Jean-Paul" → "J.-P." */
 export const initials = (first: string) =>
   first
+    .replace(/\.(?=\p{L})/gu, ". ")
     .split(/\s+/)
     .filter(Boolean)
     .map((w) =>
@@ -98,6 +99,15 @@ const full = (p: Person) => (p.first ? `${p.first} ${p.last}` : p.last);
 const inverted = (p: Person) => (p.first ? `${p.last}, ${p.first}` : p.last);
 const apaName = (p: Person) => (p.first ? `${p.last}, ${initials(p.first)}` : p.last);
 const end = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
+/** "3" as "3rd", "3." and "2nd ed." as they are meant; other texts, such as "Revised", stay. */
+const editionText = (e: string) => {
+  const t = e.trim().replace(/\s+(?:ed\.?|edition)$/i, "");
+  const m = /^(\d+)\.?$/.exec(t);
+  if (!m) return t;
+  const n = Number(m[1]);
+  const last = n % 100 > 10 && n % 100 < 14 ? 0 : n % 10;
+  return `${n}${["th", "st", "nd", "rd"][last] ?? "th"}`;
+};
 const pagesRange = (p: string) => p.trim().replace(/\s*[-–—]+\s*/g, "–");
 const doiUrl = (doi: string) => {
   const d = doi.trim().replace(/^(?:https?:\/\/)?(?:dx\.)?doi\.org\//i, "").replace(/^doi:\s*/i, "");
@@ -154,6 +164,7 @@ export function cite(s: Source, style: CitationStyle): Run[] {
   const year = s.year.trim();
   const link = doiUrl(s.doi) || s.url.trim();
   const pages = pagesRange(s.pages);
+  const edition = editionText(s.edition);
   const r: Run[] = [];
   const t = (text: string) => r.push({ text });
   const i = (text: string) => r.push({ text, italic: true });
@@ -164,7 +175,10 @@ export function cite(s: Source, style: CitationStyle): Run[] {
     if (who) t(`${end(who)} (${date}). `);
     else {
       // No author: the title moves to the author position.
-      if (s.type === "book" || s.type === "website") i(end(title));
+      if (s.type === "book" && edition) {
+        i(title);
+        t(` (${edition} ed.).`);
+      } else if (s.type === "book" || s.type === "website") i(end(title));
       else t(end(title));
       t(` (${date}). `);
     }
@@ -173,8 +187,7 @@ export function cite(s: Source, style: CitationStyle): Run[] {
       else t(title);
     }
     if (s.type === "book") {
-      if (s.edition) t(` (${s.edition} ed.)`);
-      if (who) t(". ");
+      if (who) t(edition ? ` (${edition} ed.). ` : ". ");
       if (s.publisher) t(`${end(s.publisher)} `);
     } else if (s.type === "article") {
       if (who) t(". ");
@@ -216,7 +229,7 @@ export function cite(s: Source, style: CitationStyle): Run[] {
     if (s.type === "chapter" && container) parts.push([{ text: container, italic: true }]);
     if (s.type !== "book" && s.type !== "chapter" && container) parts.push([{ text: container, italic: true }]);
     if (s.type === "chapter" && s.editors.length) parts.push([{ text: `edited by ${editorsList(s.editors, full)}` }]);
-    if (s.edition) parts.push([{ text: `${s.edition} ed.` }]);
+    if (edition) parts.push([{ text: `${edition} ed.` }]);
     if (s.volume) parts.push([{ text: `vol. ${s.volume}` }]);
     if (s.issue) parts.push([{ text: `no. ${s.issue}` }]);
     if (s.publisher && !(s.type === "website" && s.publisher === container)) parts.push([{ text: s.publisher }]);
@@ -235,7 +248,7 @@ export function cite(s: Source, style: CitationStyle): Run[] {
     if (s.type === "book") {
       i(end(title));
       t(" ");
-      if (s.edition) t(`${s.edition} ed. `);
+      if (edition) t(`${edition} ed. `);
       const place = [s.city.trim(), s.publisher.trim()].filter(Boolean).join(": ");
       t(`${[place, year].filter(Boolean).join(", ")}${place || year ? ". " : ""}`);
     } else if (s.type === "article") {

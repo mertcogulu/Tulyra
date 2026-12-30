@@ -4691,3 +4691,10 @@ All other number fields of the site were checked and already did.
 - **Slugs:** letters stored in two parts are joined first (й gave "i"); kept Turkish letters get their Turkish small forms.
 - **SMS:** for messages with Turkish letters the counter also shows the length with the Turkish shift table of 3GPP TS 23.038 (155, or 149 per
   part). Which one is used depends on the sender, so UCS-2 stays the first answer.
+
+## D-286 — Scientific calculator and citations (2026-12-30)
+- **Calculator:** two numbers side by side were multiplied, so "1.234,50" gave 0.617 on Turkish and Russian pages and "1 234" gave 234. Numbers
+  may have thousands as the page's language writes them ("1.500" is 1500 in Turkish, as in the other tools); otherwise two numbers without
+  an operator are an error. A number before a bracket, a name or a root still multiplies. round() goes by the written digits, half away from zero.
+- **Citations:** "J.R.R." keeps all its initials; an edition given as "3" is written "3rd"; in APA, the edition of a book without an author
+  stands with the title, before the year.

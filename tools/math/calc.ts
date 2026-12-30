@@ -28,6 +28,8 @@ export interface CalcOptions {
   angle: AngleMode;
   /** Accept "," as the decimal separator (arguments are then separated by ";" only). */
   decimalComma: boolean;
+  /** With a decimal comma, what may stand between thousands: "1.500" in Turkish, "1 500" in Russian. */
+  group?: "." | " ";
   /** The previous result, used for "ans". */
   ans: number;
 }
@@ -36,7 +38,11 @@ type Tok = { t: "num"; v: number; p: number } | { t: "id"; v: string; p: number 
 
 const OPS: Record<string, string> = { "+": "+", "-": "-", "−": "-", "–": "-", "*": "*", "×": "*", "·": "*", "/": "/", "÷": "/", "^": "^", "!": "!", "%": "%", "(": "(", ")": ")", "√": "√", ";": ";", ",": "," };
 
-function tokenize(src: string, decimalComma: boolean): Tok[] {
+// "1.234,5" and "1.234.567" can only be one number, whatever the language.
+const GROUPED = /^[1-9]\d{0,2}(?:(?:\.\d{3})+,\d+|(?:\.\d{3}){2,})(?![\d.,])/;
+const GROUPED_BY = { ".": /^[1-9]\d{0,2}(?:\.\d{3})+(?![\d.,])/, " ": /^[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?(?![\d.,])/ };
+
+function tokenize(src: string, decimalComma: boolean, group?: "." | " "): Tok[] {
   const out: Tok[] = [];
   let i = 0;
   while (i < src.length) {
@@ -48,6 +54,13 @@ function tokenize(src: string, decimalComma: boolean): Tok[] {
     if (c === "*" && src[i + 1] === "*") {
       out.push({ t: "op", v: "^", p: i });
       i += 2;
+      continue;
+    }
+    const rest = decimalComma && /[1-9]/.test(c) ? src.slice(i, i + 60) : "";
+    const grouped = rest && (GROUPED.exec(rest) ?? (group && GROUPED_BY[group].exec(rest)));
+    if (grouped) {
+      out.push({ t: "num", v: Number(grouped[0].replace(/[.\s]/g, "").replace(",", ".")), p: i });
+      i += grouped[0].length;
       continue;
     }
     const num = decimalComma ? /^(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?/i.exec(src.slice(i)) : /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/i.exec(src.slice(i));
@@ -91,6 +104,14 @@ function choose(n: number, k: number, perm: boolean): number {
   for (let i = 0; i < k; i++) r = perm ? r * (n - i) : (r * (n - i)) / (i + 1);
   if (!Number.isFinite(r)) throw new CalcError("overflow");
   return Math.round(r);
+}
+
+/** Rounds half away from zero, by the digits the number is written with. */
+function roundTo(x: number, digits: number): number {
+  const s = String(Math.abs(x));
+  if (s.includes("e")) return Number(x.toFixed(digits));
+  const r = Number(`${Math.round(Number(`${s}e${digits}`))}e-${digits}`);
+  return x < 0 ? -r : r;
 }
 
 /** Trigonometry in degrees gives exact zeros and ones at multiples of 90° (sin 180° = 0, not 1.2e-16). */
@@ -209,9 +230,10 @@ function callFn(name: string, a: number[], o: CalcOptions, p: number): number {
     case "sign":
       return Math.sign(one());
     case "round": {
-      if (a.length === 1) return Math.round(a[0]!);
+      if (a.length === 1) return roundTo(a[0]!, 0);
       if (a.length !== 2 || !Number.isInteger(a[1]) || a[1]! < 0 || a[1]! > 15) throw new CalcError("bad_args", p, name);
-      return Number(a[0]!.toFixed(a[1]!));
+      // Through the shortest decimal form: 1.005 is a little less in binary, but means 1.01 with two digits.
+      return roundTo(a[0]!, a[1]!);
     }
     case "min":
     case "max":
@@ -232,7 +254,7 @@ export const FUNCTION_NAMES = [...FUNCTIONS];
 
 export function evaluate(src: string, o: CalcOptions): number {
   if (!src.trim()) throw new CalcError("empty");
-  const toks = tokenize(src, o.decimalComma);
+  const toks = tokenize(src, o.decimalComma, o.group);
   let i = 0;
   const peek = () => toks[i];
   const isOp = (v: string) => {
@@ -273,6 +295,9 @@ export function evaluate(src: string, o: CalcOptions): number {
         const r = unary();
         if (r === 0) throw new CalcError("div_zero", t.p);
         v = ((v % r) + r) % r;
+      } else if (t?.t === "num" && toks[i - 1]?.t === "num") {
+        // "1 234" or "1.2.3" is a number written another way or a slip, not a product.
+        throw new CalcError("syntax", t.p);
       } else if (startsAtom(t)) v *= unary();
       else return v;
     }
