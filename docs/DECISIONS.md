@@ -4797,3 +4797,9 @@ more than 100 million pixels and a TIFF with more than 1,000 channels are refuse
 - **FLAC:** a sampling rate that a frame can't hold (88,201 Hz) is left to the file's header instead of being cut. FLAC files of 16 and 24 bits, eight usual
   rates and 1, 2 and 6 channels were decoded with macOS's own decoder: every sample is the same. It doesn't read 8-bit FLAC or odd rates like 88,201 Hz.
 - **Recipe scaler:** 0.1 kg became "⅛ kg", a quarter too much, and 0.02 became 0. A fraction is used only within 6% of the amount.
+- **Audio tags:** editing one field no longer loses others. FLAC and ID3v2.4 files with several artists keep them all unless the artist is changed. The
+  front cover is found behind other pictures, and a cover of another kind is replaced instead of doubled. Notes iTunes leaves for itself in comments
+  (volume, gapless playing) aren't shown as the comment and stay in the file, as do frames after removing "unsynchronisation". ID3v2.4 frames with a length in
+  front are read and copied right, also with the plain sizes old versions of iTunes wrote. WAV chunks get the size they have and their padding byte.
+- **Pages browsers may read otherwise (D-293, D-294):** end tags stay as written too. The result is now compared with the page itself: if anything but white
+  space next to tags differs, the page is returned unchanged. So safety no longer depends on having thought of every part.

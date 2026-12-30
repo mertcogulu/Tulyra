@@ -100,16 +100,17 @@ interface Id3Tag {
   version: number;
   frames: Id3Frame[];
   size: number;
-  /** Frames can be copied as they are when rewriting in the same version. */
-  copyable: boolean;
 }
+
+/** Whether a frame, the padding or the end is at `o`. */
+const frameAt = (b: Uint8Array, o: number) => o === b.length || (o < b.length && (b[o] === 0 || /^[A-Z0-9]{4}$/.test(latin1(b.subarray(o, o + 4)))));
 
 function parseId3(b: Uint8Array): Id3Tag | null {
   if (b.length < 10 || latin1(b.subarray(0, 3)) !== "ID3") return null;
   const version = b[3]!;
   const flags = b[5]!;
   const size = 10 + readSyncsafe(b, 6) + (flags & 0x10 ? 10 : 0);
-  if (version < 2 || version > 4) return { version, frames: [], size, copyable: false };
+  if (version < 2 || version > 4) return { version, frames: [], size };
   let body = b.subarray(10, Math.min(b.length, 10 + readSyncsafe(b, 6)));
   const unsync = !!(flags & 0x80);
   if (unsync && version < 4) {
@@ -129,7 +130,9 @@ function parseId3(b: Uint8Array): Id3Tag | null {
   while (o + head <= body.length && body[o] !== 0) {
     const id = latin1(body.subarray(o, o + idLen));
     if (!/^[A-Z0-9]+$/.test(id)) break;
-    const len = version === 2 ? (body[o + 3]! << 16) | (body[o + 4]! << 8) | body[o + 5]! : version === 4 ? readSyncsafe(body, o + 4) : readBe32(body, o + 4);
+    let len = version === 2 ? (body[o + 3]! << 16) | (body[o + 4]! << 8) | body[o + 5]! : version === 4 ? readSyncsafe(body, o + 4) : readBe32(body, o + 4);
+    // Old versions of iTunes wrote plain sizes in 2.4 tags too: where only the plain one leads to another frame or the end, it is meant.
+    if (version === 4 && !frameAt(body, o + head + len) && frameAt(body, o + head + readBe32(body, o + 4))) len = readBe32(body, o + 4);
     const fl: [number, number] = version === 2 ? [0, 0] : [body[o + 8]!, body[o + 9]!];
     if (o + head + len > body.length) break;
     let fb = body.subarray(o + head, o + head + len);
@@ -140,30 +143,54 @@ function parseId3(b: Uint8Array): Id3Tag | null {
         if (fb[i] === 0xff && fb[i + 1] === 0) i++;
       }
       fb = Uint8Array.from(out);
+      fl[1] &= ~0x02;
+    }
+    // The length in front of the data says nothing new unless the data is compressed or encrypted.
+    if (version === 4 && fl[1] & 0x01 && !(fl[1] & 0x0c) && fb.length >= 4) {
+      fb = fb.subarray(4);
+      fl[1] &= ~0x01;
     }
     frames.push({ id, flags: fl, body: fb });
     o += head + len;
   }
-  return { version, frames, size, copyable: !unsync };
+  return { version, frames, size };
+}
+
+/** Compressed or encrypted frames are left alone. */
+const isClosed = (tag: Id3Tag, f: Id3Frame) => tag.version > 2 && (f.flags[1] & (tag.version === 3 ? 0xc0 : 0x0c)) !== 0;
+
+/** The frame shown as the comment: the first without a description, else the first that is no note of iTunes to itself. */
+function commentOf(tag: Id3Tag): Id3Frame | undefined {
+  const all = tag.frames.filter((f) => /^COMM?$/.test(f.id) && f.body.length > 4 && !isClosed(tag, f));
+  const about = (f: Id3Frame) => decodeText(f.body[0]!, f.body.subarray(4, skipString(f.body[0]!, f.body, 4)[0]), latin1);
+  return all.find((f) => !about(f)) ?? all.find((f) => !/^iTun|^ID3v1/i.test(about(f)));
+}
+
+/** The frame shown as the cover: the first front cover, else the first picture that is in the tag itself. */
+function coverOf(tag: Id3Tag): Id3Frame | undefined {
+  const all = tag.frames.filter((f) => /^A?PIC$/.test(f.id) && f.body.length > 6 && !isClosed(tag, f) && latin1(f.body.subarray(1, 4)) !== "-->");
+  return all.find((f) => pictureType(f) === 3) ?? all[0];
 }
 
 function readId3(tag: Id3Tag, values: TagValues): Cover | null {
   const vi = tag.version === 2 ? 0 : tag.version === 3 ? 1 : 2;
   let cover: Cover | null = null;
+  const comment = commentOf(tag);
+  const picture = coverOf(tag);
   const old = decoderFor(tag.frames.filter((f) => f.body[0] === 0 && /^(T|COM)/.test(f.id)).map((f) => f.body.subarray(f.id.startsWith("C") ? 4 : 1)));
   for (const f of tag.frames) {
-    // Compressed or encrypted frames are left alone.
-    if (tag.version > 2 && (f.flags[1] & (tag.version === 3 ? 0xc0 : 0x0c)) !== 0) continue;
+    if (isClosed(tag, f)) continue;
     const field = TAG_FIELDS.find((k) => ID3_IDS[k][vi] === f.id || (k === "year" && tag.version === 4 && f.id === "TYER"));
     const enc = f.body[0]!;
     if (field === "comment") {
-      // encoding, language (3), description, text — the first comment without a description wins.
-      const [descEnd, textStart] = skipString(enc, f.body, 4);
-      if (!values.comment || descEnd === 4) values.comment = decodeText(enc, f.body.subarray(textStart), old);
+      if (f !== comment) continue;
+      // Encoding, language (3), description, text.
+      const [, textStart] = skipString(enc, f.body, 4);
+      values.comment = decodeText(enc, f.body.subarray(textStart), old);
     } else if (field) {
       const text = decodeText(enc, f.body.subarray(1), old).split("\u0000")[0]!;
       values[field] = field === "genre" ? genreName(text) : text;
-    } else if ((f.id === "APIC" || f.id === "PIC") && !cover) {
+    } else if (f === picture) {
       let mime: string;
       let o: number;
       if (f.id === "PIC") {
@@ -176,10 +203,8 @@ function readId3(tag: Id3Tag, values: TagValues): Cover | null {
         if (!mime.includes("/")) mime = `image/${mime === "jpg" ? "jpeg" : mime}`;
         o = end + 1;
       }
-      const type = f.body[o]!;
       const [, dataStart] = skipString(enc, f.body, o + 1);
-      const c = { mime, data: f.body.slice(dataStart) };
-      if (type === 3 || !cover) cover = c;
+      cover = { mime, data: f.body.slice(dataStart) };
     }
   }
   return cover;
@@ -237,16 +262,24 @@ function writeMp3(b: Uint8Array, values: TagValues, cover: Cover | null): Uint8A
   const ours = new Set<string>([...TAG_FIELDS.map((k) => ID3_IDS[k][vi]), "APIC", ...(version === 4 ? ["TYER"] : ["TDRC"])]);
   const frames: Uint8Array[] = [];
   const frame = (id: string, body: Uint8Array, flags = Uint8Array.of(0, 0)) => frames.push(concat([Uint8Array.from(id, (c) => c.charCodeAt(0)), version === 4 ? syncsafe(body.length) : be32(body.length), flags, body]));
+  const before = emptyValues();
+  if (old) readId3(old, before);
+  const shown = old && [commentOf(old), coverOf(old)];
   for (const k of TAG_FIELDS) {
     const v = values[k].trim();
-    if (v) frame(ID3_IDS[k][vi], k === "comment" ? commentFrame(version, v) : textFrame(version, ID3_IDS[k][vi], v));
+    // Several values in one frame (artists in 2.4) are shown as the first: if that is as it was, the others stay too.
+    const same = v && old?.version === version && v === before[k].trim() ? old.frames.find((f) => k !== "comment" && f.id === ID3_IDS[k][vi] && !isClosed(old, f)) : undefined;
+    if (same && decodeText(same.body[0]!, same.body.subarray(1), latin1).includes("\u0000")) frame(same.id, same.body);
+    else if (v) frame(ID3_IDS[k][vi], k === "comment" ? commentFrame(version, v) : textFrame(version, ID3_IDS[k][vi], v));
   }
   if (cover) frame("APIC", pictureFrame(cover));
-  // Keep every other frame (lyrics, other pictures, chapters…) when it can be copied safely:
-  // same version and no unsynchronisation. ID3v2.2 tags are rare; their other frames are not kept.
+  // Every other frame (lyrics, other pictures and comments, chapters…) stays, if the version is the same.
+  // ID3v2.2 tags are rare; their other frames are not kept.
   for (const f of old?.frames ?? []) {
-    if (ours.has(f.id) && !(f.id === "APIC" && f.body.length && pictureType(f) !== 3)) continue;
-    if (old!.copyable && old!.version === version) frame(f.id, f.body, Uint8Array.of(f.flags[0], version === 4 ? f.flags[1] & ~0x03 : f.flags[1]));
+    if (shown!.includes(f)) continue;
+    const other = f.id === "APIC" ? pictureType(f) !== 3 : f.id === "COMM" ? skipString(f.body[0]!, f.body, 4)[0] > 4 : !ours.has(f.id);
+    if (!other) continue;
+    if (old!.version === version) frame(f.id, f.body, Uint8Array.of(...f.flags));
   }
   const body = concat(frames);
   const header = concat([Uint8Array.from("ID3", (c) => c.charCodeAt(0)), Uint8Array.of(version, 0, 0), syncsafe(body.length)]);
@@ -254,6 +287,7 @@ function writeMp3(b: Uint8Array, values: TagValues, cover: Cover | null): Uint8A
 }
 
 function pictureType(f: Id3Frame): number {
+  if (f.id === "PIC") return f.body[4]!;
   const end = f.body.indexOf(0, 1);
   return f.body[end + 1] ?? 3;
 }
@@ -310,6 +344,18 @@ function parsePicture(d: Uint8Array): { type: number; cover: Cover } {
   return { type, cover: { mime, data: d.slice(o + 4, o + 4 + len) } };
 }
 
+/** The field a comment belongs to; "DESCRIPTION" and "YEAR" are common spellings. */
+const vorbisField = (key: string): TagField | undefined => {
+  const k = key.toUpperCase();
+  return TAG_FIELDS.find((f) => VORBIS[f] === k) ?? (k === "DESCRIPTION" ? "comment" : k === "YEAR" ? "year" : undefined);
+};
+
+/** The picture shown as the cover: the first front cover, else the first one. */
+function flacCover(blocks: FlacBlock[]): FlacBlock | undefined {
+  const all = blocks.filter((bl) => bl.type === 6);
+  return all.find((bl) => parsePicture(bl.data).type === 3) ?? all[0];
+}
+
 function writeFlacPicture(cover: Cover, size: { width: number; height: number }): Uint8Array {
   const mime = Uint8Array.from(cover.mime, (c) => c.charCodeAt(0));
   return concat([be32(3), be32(mime.length), mime, be32(0), be32(size.width), be32(size.height), be32(24), be32(0), be32(cover.data.length), cover.data]);
@@ -333,7 +379,10 @@ export function imageSize(data: Uint8Array): { width: number; height: number } {
 
 function writeFlac(b: Uint8Array, values: TagValues, cover: Cover | null): Uint8Array {
   const { blocks, audioStart } = flacBlocks(b);
-  const keys = new Set(Object.values(VORBIS));
+  const before = readTags("flac", b).values;
+  const picture = flacCover(blocks);
+  // A field may be there several times (artists) and is shown as the first: if that is as it was, all stay.
+  const same = new Set(TAG_FIELDS.filter((k) => values[k].trim() && values[k].trim() === before[k].trim()));
   let vendor = "Tulyra";
   const kept: [string, string][] = [];
   const out: FlacBlock[] = [];
@@ -341,13 +390,15 @@ function writeFlac(b: Uint8Array, values: TagValues, cover: Cover | null): Uint8
     if (bl.type === 4) {
       const v = parseVorbis(bl.data);
       vendor = v.vendor;
-      // Keep comments we don't edit; "DESCRIPTION" is a common spelling of COMMENT.
-      for (const [k, val] of v.comments) if (!keys.has(k.toUpperCase()) && k.toUpperCase() !== "DESCRIPTION" && k.toUpperCase() !== "YEAR") kept.push([k, val]);
+      for (const [k, val] of v.comments) {
+        const field = vorbisField(k);
+        if (!field || same.has(field)) kept.push([k, val]);
+      }
     } else if (bl.type === 1) continue;
-    else if (bl.type === 6 && parsePicture(bl.data).type === 3) continue;
+    else if (bl === picture || (bl.type === 6 && parsePicture(bl.data).type === 3)) continue;
     else out.push(bl);
   }
-  const comments = [...TAG_FIELDS.filter((k) => values[k].trim()).map((k): [string, string] => [VORBIS[k], values[k].trim()]), ...kept];
+  const comments = [...TAG_FIELDS.filter((k) => values[k].trim() && !same.has(k)).map((k): [string, string] => [VORBIS[k], values[k].trim()]), ...kept];
   const vb = encoder.encode(vendor);
   const vorbis = concat([le32(vb.length), vb, le32(comments.length), ...comments.flatMap(([k, v]) => {
     const s = encoder.encode(`${k}=${v}`);
@@ -396,14 +447,17 @@ const infoBytes = (b: Uint8Array) => b.subarray(0, b.indexOf(0) < 0 ? b.length :
 
 function writeWav(b: Uint8Array, values: TagValues): Uint8Array {
   const chunks = riffChunks(b);
-  const ids = new Set(Object.values(INFO));
+  const ids = new Set([...Object.values(INFO), "IPRT"]);
   const kept: [string, Uint8Array][] = [];
   const parts: Uint8Array[] = [];
   for (const c of chunks) {
-    const raw = b.subarray(c.start, Math.min(b.length, c.start + 8 + c.data.length + (c.data.length & 1)));
     if (c.id === "LIST" && latin1(c.data.subarray(0, 4)) === "INFO") {
       for (const [id, v] of infoEntries(c.data)) if (!ids.has(id)) kept.push([id, v]);
-    } else parts.push(raw);
+    } else {
+      // The size as it is (a recorder that was cut off leaves a wrong one), and the padding byte even where the file ends without it.
+      parts.push(b.subarray(c.start, c.start + 4), le32(c.data.length), c.data);
+      if (c.data.length & 1) parts.push(new Uint8Array(1));
+    }
   }
   const entries: [string, Uint8Array][] = [...TAG_FIELDS.filter((k) => values[k].trim()).map((k): [string, Uint8Array] => [INFO[k], concat([encoder.encode(values[k].trim()), Uint8Array.of(0)])]), ...kept];
   if (entries.length) {
@@ -429,17 +483,16 @@ export function readTags(kind: TagKind, b: Uint8Array): Tags {
     }
     if (readId3v1(b, values)) found.push("ID3v1");
   } else if (kind === "flac") {
-    for (const bl of flacBlocks(b).blocks) {
+    const { blocks } = flacBlocks(b);
+    const picture = flacCover(blocks);
+    if (picture) cover = parsePicture(picture.data).cover;
+    for (const bl of blocks) {
       if (bl.type === 4) {
         found.push("Vorbis comment");
         for (const [k, v] of parseVorbis(bl.data).comments) {
-          const key = k.toUpperCase();
-          const field = TAG_FIELDS.find((f) => VORBIS[f] === key) ?? (key === "DESCRIPTION" ? "comment" : key === "YEAR" ? "year" : undefined);
+          const field = vorbisField(k);
           if (field && !values[field]) values[field] = v;
         }
-      } else if (bl.type === 6) {
-        const p = parsePicture(bl.data);
-        if (p.type === 3 || !cover) cover = p.cover;
       }
     }
   } else {

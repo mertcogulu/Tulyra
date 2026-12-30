@@ -168,7 +168,7 @@ function tokenAt(src: string, i: number): { token?: HtmlToken; end: number } {
   const name = tag[2]!;
   if (tag[1]) {
     const rest = src.slice(TAG_NAME.lastIndex, end);
-    return { token: { kind: "close", name, ...(trimSpaces(rest) ? { rest } : {}) }, end: end + 1 };
+    return { token: { kind: "close", name, ...(rest ? { rest } : {}) }, end: end + 1 };
   }
   return { token: { kind: "open", name, attrs: splitAttrs(src.slice(i + tag[0].length, selfClosing ? end - 1 : end)), selfClosing, source: src.slice(i, end + 1) }, end: end + 1 };
 }
@@ -241,12 +241,13 @@ export function parseHtml(src: string): HtmlNode[] {
       if (!VOID.has(lower) && !t.selfClosing && (stack.length < MAX_NESTING || RAW.has(lower))) stack.push(el);
     } else {
       const lower = t.name.toLowerCase();
+      const rest = t.rest && (doubtful || trimSpaces(t.rest)) ? t.rest : "";
       const at = stack.map((e) => e.lower).lastIndexOf(lower);
       if (at > 0) {
         stack[at]!.closed = true;
-        stack[at]!.closeName = t.name + (t.rest ?? "");
+        stack[at]!.closeName = t.name + rest;
         stack.length = at;
-      } else top().children.push({ type: "stray", text: `</${t.name}${t.rest ?? ""}>`, lower });
+      } else top().children.push({ type: "stray", text: `</${t.name}${rest}>`, lower });
     }
   }
   return root.children;
@@ -348,7 +349,8 @@ export function formatHtml(src: string, o: HtmlFormatOptions): string {
     flush();
   }
   print(parseHtml(src), 0, true);
-  return lines.join("\n") + (lines.length ? "\n" : "");
+  const out = lines.join("\n") + (lines.length ? "\n" : "");
+  return isDoubtful(src) && !sameButSpaces(src, out) ? src : out;
 }
 
 export interface HtmlMinifyOptions {
@@ -369,6 +371,15 @@ const MAYBE_MARKUP = /<(?:title|style|script|pre|textarea|iframe|noembed|noframe
 function isDoubtful(src: string): boolean {
   const from = src.search(/<(?:svg|math|select|frameset)[ \t\n\f\r/>]/i);
   return from >= 0 && MAYBE_MARKUP.test(src.slice(from).replace(PLAIN_TEXT, ""));
+}
+
+/**
+ * Whether two pages differ only in how much white space there is, and in whether there is any after a ">" or before a "<".
+ * Doubtful pages are changed in no other way, whatever we took their parts for: if they were, the page is left as it is.
+ */
+function sameButSpaces(a: string, b: string): boolean {
+  const bare = (s: string) => trimSpaces(s.replace(SPACES, " ").replace(/> /g, ">").replace(/ </g, "<"));
+  return bare(a) === bare(b);
 }
 
 export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
@@ -412,7 +423,8 @@ export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
     });
     return s;
   }
-  return out(nodes, false, true);
+  const small = out(nodes, false, true);
+  return doubtful && !sameButSpaces(src, small) ? src : small;
 }
 
 export function htmlStats(src: string): { elements: number; comments: number } {

@@ -45,6 +45,10 @@ describe("HTML is read as browsers read it", () => {
     const tag = '<svg><![CDATA[ > <a ]] > <b x="><img src=x onerror=1>">';
     expect(min(tag)).toContain("<a ]] >");
     expect(formatHtml(tag, { indent: 2, lineWidth: 80 })).toContain("<a ]] >");
+    for (const end of ["</a ]] >", "</a]] >", "</a >", "</div\n]]\t>"]) {
+      const page = `<svg><![CDATA[ > <p>x${end} <img src=x onerror=1>`;
+      for (const out of [min(page), formatHtml(page, { indent: 2, lineWidth: 80 })]) expect(out).toContain(end);
+    }
   });
   it("keeps them in a select and a frameset, whose older rules skip such tags", () => {
     for (const n of ["select", "frameset"]) expect(min(`<${n}><title><b x="</title><!--">--><i y="></${n}><img src=x onerror=1>">`)).toContain('<!--">-->');
