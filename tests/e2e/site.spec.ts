@@ -291,7 +291,6 @@ test.describe("site", () => {
   });
 
   test("no serious accessibility violations in the text, JSON and QR tools", async ({ page }) => {
-    // Visits about a hundred tools and checks each one once it has loaded.
     test.slow();
     await page.goto("/en/tools/word-counter/");
     await page.getByLabel("Your text").fill("Some text to count.");
@@ -354,6 +353,11 @@ test.describe("site", () => {
     await page.getByTestId("watermark-image-input").setInputFiles("tests/fixtures/graphic-alpha.png");
     await expect(page.getByTestId("watermark-image-thumb")).toBeVisible();
     await expectNoSeriousA11yViolations(page);
+  });
+
+  test("no serious accessibility violations in pages of many tools, part 1", async ({ page }) => {
+    // About thirty tools, each checked once it has loaded.
+    test.slow();
     for (const slug of ["svg-optimizer", "favicon-generator", "social-media-image-resizer", "open-graph-image-maker"]) {
       await page.goto(`/en/tools/${slug}/`);
       await expectNoSeriousA11yViolations(page);
@@ -378,6 +382,11 @@ test.describe("site", () => {
       await page.goto(`/en/tools/${slug}/`);
       await expectNoSeriousA11yViolations(page);
     }
+  });
+
+  test("no serious accessibility violations in pages of many tools, part 2", async ({ page }) => {
+    // About thirty tools, each checked once it has loaded.
+    test.slow();
     for (const slug of ["html-formatter", "sql-formatter", "markdown-preview"]) {
       await page.goto(`/en/tools/${slug}/`);
       await expectNoSeriousA11yViolations(page);
@@ -402,6 +411,11 @@ test.describe("site", () => {
       await page.goto(`/en/tools/${slug}/`);
       await expectNoSeriousA11yViolations(page);
     }
+  });
+
+  test("no serious accessibility violations in pages of many tools, part 3", async ({ page }) => {
+    // About thirty tools, each checked once it has loaded.
+    test.slow();
     for (const slug of ["cmyk-approximation-converter", "color-palette-generator", "css-color-name-finder", "css-clip-path-generator", "css-flexbox-playground"]) {
       await page.goto(`/en/tools/${slug}/`);
       await expectNoSeriousA11yViolations(page);
