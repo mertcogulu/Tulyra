@@ -1279,7 +1279,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     } else if (saveFormat === "ods") {
       const { sheets, formula } = odsSheets(book, calc);
       data = writeOds(sheets, { types: true, header: false, formula });
-    } else if (saveFormat === "xls") data = writeXls(valueSheets(book, calc), { types: true, header: false });
+    } else if (saveFormat === "xls") data = writeXls(valueSheets(book, calc), { types: true, header: false, styles: true });
     else data = "\ufeff" + writeCsv(valueSheets(book, calc)[sheet]!.rows, { delimiter: ",", lineEnding: "\r\n" });
     const blob = typeof data === "string" ? new Blob([data], { type: `${MIME.csv};charset=utf-8` }) : new Blob([data as Uint8Array<ArrayBuffer>], { type: MIME[saveFormat] });
     const url = URL.createObjectURL(blob);

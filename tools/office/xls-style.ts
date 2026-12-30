@@ -66,7 +66,7 @@ export function xlsLooks(fonts: Uint8Array[], xfs: Uint8Array[], palette: string
   });
 }
 /** Line styles by their number in the file, from 1. */
-const LINES = (["thin", "medium", "dashed", "dotted", "thick", "double", "hair", "mediumDashed", "dashDot", "mediumDashDot", "dashDotDot", "mediumDashDotDot", "slantDashDot"] as const) satisfies readonly (typeof BORDER_STYLES)[number][];
+export const LINES = (["thin", "medium", "dashed", "dotted", "thick", "double", "hair", "mediumDashed", "dashDot", "mediumDashDot", "dashDotDot", "mediumDashDotDot", "slantDashDot"] as const) satisfies readonly (typeof BORDER_STYLES)[number][];
 
 /** The web or mail address, or the place in the workbook, that a HLINK record's cells open; undefined for files and damaged records. */
 export function readLink(d: Uint8Array): string | undefined {

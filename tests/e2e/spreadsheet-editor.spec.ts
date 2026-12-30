@@ -261,6 +261,13 @@ test.describe("Spreadsheet editor", () => {
     expect(saved!.styles![0]![0]).toEqual(opened!.styles![0]![0]);
     expect(saved!.styles![2]![0]).toEqual(opened!.styles![2]![0]);
     expect([saved!.merges, saved!.freeze, saved!.hiddenRows, saved!.hiddenCols]).toEqual([opened!.merges, opened!.freeze, opened!.hiddenRows, opened!.hiddenCols]);
+    // Saved as XLS too, without the note.
+    await page.getByTestId("sheet-format").selectOption("xls");
+    const old = await downloadResult(page, "styled.xls");
+    const [again] = readXls(new Uint8Array(readFileSync(old.path)), all).sheets;
+    expect(again!.styles![0]).toEqual(opened!.styles![0]);
+    expect(again!.styles![2]![0]).toEqual({ ...opened!.styles![2]![0], note: undefined });
+    expect([again!.merges, again!.freeze, again!.hiddenRows, again!.widths]).toEqual([opened!.merges, opened!.freeze, opened!.hiddenRows, opened!.widths]);
   });
 
   test("sorts the rows around a cell by a column, keeping the header and row formulas, and undoes it", async ({ page }) => {

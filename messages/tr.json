@@ -22733,7 +22733,7 @@
         },
         {
           "q": "Kaydederken ne korunur?",
-          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri, CSV ise bulunduğunuz sayfanın değerlerini saklar. Eski XLS dosyalarından (Excel 97–2003) değerlerle birlikte formüller ve biçimlendirme de okunur; bunları korumak için XLSX veya ODS olarak kaydedin."
+          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri ve biçimlendirmeyi (formüller ve notlar olmadan), CSV ise bulunduğunuz sayfanın değerlerini saklar. Eski XLS dosyalarından (Excel 97–2003) değerlerle birlikte formüller ve biçimlendirme de okunur; bunları korumak için XLSX veya ODS olarak kaydedin."
         },
         {
           "q": "Satırları sıralayabilir miyim?",
@@ -22949,7 +22949,7 @@
         "saveAs": "Farklı kaydet",
         "fmtXlsx": "Excel çalışma kitabı (.xlsx) — değerler ve formüller",
         "fmtOds": "OpenDocument hesap tablosu (.ods) — değerler",
-        "fmtXls": "Excel 97–2003 (.xls) — değerler",
+        "fmtXls": "Excel 97–2003 (.xls) — değerler ve biçimlendirme",
         "fmtCsv": "CSV (.csv) — bu sayfanın değerleri",
         "download": "İndir",
         "print": "Yazdır veya PDF kaydet",

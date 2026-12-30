@@ -22733,7 +22733,7 @@
         },
         {
           "q": "What is kept when I save?",
-          "a": "XLSX keeps every sheet with its values, formulas and formatting, together with the calculated results, so Excel, LibreOffice and Google Sheets open it ready to use. ODS keeps the same, XLS the values, and CSV the values of the sheet you are on. From an old XLS file (Excel 97–2003), the formulas and formatting are read along with the values; save it as XLSX or ODS to keep them."
+          "a": "XLSX keeps every sheet with its values, formulas and formatting, together with the calculated results, so Excel, LibreOffice and Google Sheets open it ready to use. ODS keeps the same, XLS the values and formatting (not formulas and notes), and CSV the values of the sheet you are on. From an old XLS file (Excel 97–2003), the formulas and formatting are read along with the values; save it as XLSX or ODS to keep them."
         },
         {
           "q": "Can I sort rows?",
@@ -22949,7 +22949,7 @@
         "saveAs": "Save as",
         "fmtXlsx": "Excel workbook (.xlsx) — values and formulas",
         "fmtOds": "OpenDocument spreadsheet (.ods) — values",
-        "fmtXls": "Excel 97–2003 (.xls) — values",
+        "fmtXls": "Excel 97–2003 (.xls) — values and formatting",
         "fmtCsv": "CSV (.csv) — this sheet's values",
         "download": "Download",
         "print": "Print or save as PDF",
