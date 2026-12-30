@@ -31,6 +31,14 @@ test.describe("CSV tools", () => {
     assertNoFileUpload(requests, new URL(baseURL!).origin);
   });
 
+  test("reads a CSV file as Excel saves it in Turkey", async ({ page }) => {
+    await page.goto("/tr/tools/csv-to-json/");
+    // "Şehir;Kişi / Iğdır;3" in Windows-1254.
+    const buffer = Buffer.from("\xdeehir;Ki\xfei\r\nI\xf0d\xfdr;3\r\n", "latin1");
+    await page.getByTestId("text-file-input").setInputFiles({ name: "iller.csv", mimeType: "text/csv", buffer });
+    await expect(page.getByTestId("csv-output")).toHaveValue(/"Şehir": "Iğdır",\s+"Kişi": 3/);
+  });
+
   test("JSON to CSV: flattening, delimiter, formula protection, errors", async ({ page }) => {
     await page.goto("/en/tools/json-to-csv/");
     await expect(page.getByTestId("csv-output")).toHaveValue('id,name,address.city\n1,Ada Lovelace,London\n2,"Doe, Jane",Paris\n');

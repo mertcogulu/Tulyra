@@ -1,6 +1,7 @@
 "use client";
 
 /** Kanban board and project timeline (Gantt). Everything stays in this tab; save boards and plans as files. */
+import { readText } from "@/lib/text-encoding";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download, FileUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useId, useRef, useState, type DragEvent } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -71,7 +72,7 @@ function OpenButton({ label, accept, onText, testId, tooBig }: { label: string; 
           e.target.value = "";
           if (!f) return;
           if (f.size > MAX_IMPORT) return tooBig();
-          onText(await f.text(), f.name);
+          onText(await readText(f), f.name);
         }}
         data-testid={testId}
       />

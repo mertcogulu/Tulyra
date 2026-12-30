@@ -5,6 +5,7 @@
  * analyzer. Files and folders are read only in this browser: hashes run in the
  * hash worker one file at a time, and the size analyzer reads names and sizes only.
  */
+import { readText } from "@/lib/text-encoding";
 import { CircleAlert, CircleCheck, CircleHelp, CircleX, FileUp, LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -320,7 +321,7 @@ export function VerifyChecksumTool({ slug, input, messages }: ToolUiProps) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
-              if (f && f.size <= input.maxFileBytes && f.size < 10 * 1024 * 1024) void f.text().then(setExpected);
+              if (f && f.size <= input.maxFileBytes && f.size < 10 * 1024 * 1024) void readText(f).then(setExpected);
             }}
           />
         </div>

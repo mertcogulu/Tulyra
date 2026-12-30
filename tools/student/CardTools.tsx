@@ -1,6 +1,7 @@
 "use client";
 
 /** Flashcard editor, flashcard quiz and multiple-choice quiz builder. Everything stays in this tab. */
+import { readText } from "@/lib/text-encoding";
 import { ArrowDown, ArrowUp, Check, CircleAlert, CircleCheck, CircleX, Download, FileUp, GraduationCap, Plus, RotateCcw, Shuffle, Trash2, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -96,7 +97,7 @@ function ImportBox({ ui, onText, accept, testId, extra }: { ui: Ui; onText: (tex
     if (!f) return;
     setError(null);
     if (f.size > MAX_IMPORT_BYTES) return setError(ui.fileTooBig!);
-    setText((await f.text()).slice(0, MAX_IMPORT_BYTES));
+    setText((await readText(f)).slice(0, MAX_IMPORT_BYTES));
   }
   return (
     <details className="card p-3 sm:p-4" data-testid={`${testId}-box`}>
@@ -315,7 +316,7 @@ export function FlashcardQuizTool({ slug, messages }: ToolUiProps) {
   const loadFile = useCallback(
     async (f: File) => {
       if (f.size > MAX_IMPORT_BYTES) return setError(ui.fileTooBig!);
-      load(await f.text(), f.name.replace(/\.[^.]+$/, ""));
+      load(await readText(f), f.name.replace(/\.[^.]+$/, ""));
     },
     [load, ui.fileTooBig],
   );

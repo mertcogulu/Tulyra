@@ -52,6 +52,27 @@ export function decodeCp437(bytes: Uint8Array): string {
   return s;
 }
 
+// IBM code page 857 (Turkish), upper half; unused places are U+FFFD.
+const CP857 =
+  "ÇüéâäàåçêëèïîıÄÅÉæÆôöòûùİÖÜø£ØŞşáíóúñÑĞğ¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ºªÊËÈ\ufffdÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµ\ufffd×ÚÛÙìÿ¯´\u00ad±\ufffd¾¶§÷¸°¨·¹³²■\u00a0";
+
+/**
+ * A name from Windows' older ZIP writer is in the DOS code page of the computer that made it, which nothing states. In
+ * Turkey that is 857, in Russia 866; the names themselves tell: ₧, ƒ, ª, º or ÿ inside a word of page 437 are Ş, ş, Ğ, ğ and İ,
+ * and three accented letters in a row are Cyrillic.
+ */
+function decodeDosName(bytes: Uint8Array): string {
+  const plain = decodeCp437(bytes);
+  if (/[\u0080-\uffff]{3}/.test(plain)) {
+    const russian = new TextDecoder("ibm866").decode(bytes);
+    if (/^[\0-\x7fа-яё№]*$/i.test(russian)) return russian;
+  }
+  if (!/\p{L}{2}[₧ƒªºÿì]|[₧ƒªºÿì]\p{L}{2}/u.test(plain) || /[^\W\d_]ì(?![\p{L}])/u.test(plain)) return plain;
+  let turkish = "";
+  for (const b of bytes) turkish += b < 0x80 ? String.fromCharCode(b) : CP857[b - 0x80];
+  return /[^\0-\x7fçğıöşüâîûÇĞİÖŞÜÂÎÛ]/.test(turkish) ? plain : turkish;
+}
+
 const utf8 = new TextDecoder("utf-8", { fatal: false });
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
 
@@ -63,7 +84,7 @@ export function decodeUnflaggedName(bytes: Uint8Array): string {
   try {
     return strictUtf8.decode(bytes);
   } catch {
-    return decodeCp437(bytes);
+    return decodeDosName(bytes);
   }
 }
 

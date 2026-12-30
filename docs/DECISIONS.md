@@ -4589,3 +4589,14 @@ filter gave other results with another browser language. `lib/letter-case.ts` no
   the CSV and value filters, the table view, the archive list and the search in PDFs. Regular expressions typed by people keep their own rules.
 - **Equal texts** (duplicates in CSV, comparison of texts and documents) use Turkish lower case when the text has ı or İ, otherwise the usual one.
 - The site's own search and marking text to redact still take all four letters as one: finding too much is the safer mistake there.
+
+## D-273 — Text files in older encodings (2026-12-30)
+Excel in Turkey saves CSV as Windows-1254 and in Russia as Windows-1251; old subtitles are the same. Every tool read files as UTF-8, so ş,
+ğ and ı became "�". `lib/text-encoding.ts` now tells UTF-8 and UTF-16 by their form, Latin text by words that mix plain and accented letters
+(read as Windows-1254, which is Western European text too except for six Icelandic letters), and Russian by words of high bytes alone
+(Windows-1251, KOI8-R or DOS 866, whichever gives the most ordinary Russian).
+- Tried with 13,500 texts of the site in nine combinations: all Turkish ones right, more than 99% of the Russian ones; the rest are a
+  single letter between Latin words. A UTF-8 file with some damaged characters stays UTF-8.
+- Used for all text and CSV tools, the document and spreadsheet editors, subtitles, flashcards, boards and checksum lists.
+- **ZIP:** names without a stated encoding were read in the American DOS page. Turkish (857) and Russian (866) names are now recognised by
+  signs that don't occur inside words. Other names stay as they were.

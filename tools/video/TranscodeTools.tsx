@@ -6,6 +6,7 @@
  * The engine (tools/video/transcode) decodes and encodes with WebCodecs in a worker; sound the
  * target can hold is copied unchanged.
  */
+import { readText } from "@/lib/text-encoding";
 import { largest } from "@/lib/lists";
 import { ArrowDown, ArrowRightLeft, ArrowUp, Captions, Crop, Download, FastForward, FlipHorizontal2, Gauge, LoaderCircle, Merge, Minimize2, Proportions, Scaling, Square, Stamp, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -767,7 +768,7 @@ export function SubtitlesVideoTool({ slug, input, messages }: ToolUiProps<FileIn
   const draw = useCallback((ctx: CanvasRenderingContext2D, w: number, h: number) => drawCue(ctx, w, h, first ? cueText(cues, at) : "", { size: SUB_SIZES[size], spot: where }), [cues, first, at, size, where]);
   async function pick(f: File) {
     setSubsError(false);
-    const parsed = f.size <= 8 * 1024 * 1024 ? parseSubtitles(await f.text()) : [];
+    const parsed = f.size <= 8 * 1024 * 1024 ? parseSubtitles(await readText(f)) : [];
     if (parsed.length) setSubs({ file: f, cues: parsed });
     else {
       setSubs(null);
