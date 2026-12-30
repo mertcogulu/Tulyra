@@ -682,6 +682,15 @@ function findFinders(bin: Uint8Array, w: number, h: number): Finder[] {
   return centers;
 }
 
+/**
+ * Finders are measured along rows and columns, which cross the squares of a slanted code at an angle: at 45° they look
+ * √2 times as wide. This is what brings the measure back to the width of a module.
+ */
+const slant = (from: Finder, to: Finder) => {
+  const [dx, dy] = [Math.abs(to.x - from.x), Math.abs(to.y - from.y)];
+  return Math.max(dx, dy) / (Math.hypot(dx, dy) || 1);
+};
+
 /** Candidate (top-left, top-right, bottom-left) triples, most plausible first. */
 function triples(found: Finder[]): [Finder, Finder, Finder][] {
   const confirmed = found.filter((f) => f.count >= 2);
@@ -703,7 +712,7 @@ function triples(found: Finder[]): [Finder, Finder, Finder][] {
         const a = d(tl, tr);
         const b = d(tl, bl);
         const hyp = sides[c]!;
-        const ms = (sizes[0]! + sizes[1]! + sizes[2]!) / 3;
+        const ms = ((sizes[0]! + sizes[1]! + sizes[2]!) / 3) * slant(tl, tr);
         if (Math.min(a, b) / ms < 12) continue;
         const score = Math.abs(a - b) / Math.max(a, b) + Math.abs(hyp * hyp - a * a - b * b) / (hyp * hyp) + (Math.max(...sizes) - Math.min(...sizes)) / ms;
         out.push({ t: [tl, tr, bl], score });
@@ -807,7 +816,7 @@ function homography(src: number[][], dst: number[][]): (x: number, y: number) =>
 }
 
 function tryFinders(bin: Uint8Array, w: number, h: number, [tl, tr, bl]: [Finder, Finder, Finder]): QrFound | null {
-  const ms = (tl.size + tr.size + bl.size) / 3;
+  const ms = ((tl.size + tr.size + bl.size) / 3) * slant(tl, tr);
   const across = (Math.hypot(tr.x - tl.x, tr.y - tl.y) + Math.hypot(bl.x - tl.x, bl.y - tl.y)) / 2;
   let estimate = Math.round(across / ms) + 7;
   estimate += [1, 0, -1, 2][estimate & 3]!;

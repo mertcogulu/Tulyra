@@ -4519,3 +4519,20 @@ Files that come with macOS and installed programs were used again (D-260); they 
   blocks now gives a message, indents stop at 100 levels, and HTML to text no longer searches the same text again and again.
 - **Compared without a difference:** 1,500 addresses and 500 ranges with Python's ipaddress, 118 patches with `patch`, 594 JSON files.
   Of 6,000 moments in all time zones, 5 differ: Canadian zones after 2026, where Node has the time zone data 2026a and Python 2026f.
+
+## D-265 — Numbers that binary can't hold exactly (2026-12-30)
+About 67,000 results of the calculators were compared with exact arithmetic in Python: tax, loans, savings, statistics, equations, primes,
+expressions, repeating decimals and colours.
+
+- **Money:** half a cent is rounded up at any size; above about a million, 1,099,119.255 became 1,099,119.25.
+- **Quadratic equations:** the discriminant is worked out exactly from the decimals as written, so x² − 2.6x + 1.69 has the double root 1.3.
+- **Repeating decimals:** a repeating part of exactly 60 digits (1/61) is found.
+- **SMS:** characters of two units, such as € or an emoji, aren't cut in two by the end of a message, which can need one message more.
+- **ROUND in spreadsheets:** places left of the point give whole numbers (ROUND(100000,-5) was 99999.99999999999).
+- **Left:** statistics of numbers near 10¹² with small differences are exact to about 15 digits, as the numbers themselves are.
+
+## D-266 — QR codes that stand on a corner are read (2026-12-30)
+- **Reading:** the width of a module was measured along rows and columns, where a code turned by 45° looks 41% wider, so small ones were
+  passed over and large ones got the wrong size. The measure now follows the angle.
+- **Compared with macOS:** its reader (Vision) read all 250 QR codes and 250 barcodes made here; 300 QR codes and 150 Code 128 barcodes
+  made by Core Image, at many angles and sizes, are read here.

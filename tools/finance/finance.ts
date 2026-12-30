@@ -3,8 +3,14 @@
  * that people pay are rounded to cents only where stated.
  */
 
-/** Round half away from zero to 2 decimals, avoiding binary artefacts (1.005 → 1.01). */
-export const roundCents = (x: number) => Math.sign(x) * Math.round(Math.abs(x) * 100 + 1e-9) / 100;
+/**
+ * Round half away from zero to 2 decimals, avoiding binary artefacts (1.005 → 1.01). The error of a number grows with its
+ * size, and so does what is forgiven: 1,099,119.255 is a little less in binary, but means 1,099,119.26.
+ */
+export const roundCents = (x: number) => {
+  const cents = Math.abs(x) * 100;
+  return (Math.sign(x) * Math.round(cents + Math.max(1e-9, cents * 1e-15))) / 100;
+};
 
 export function discount(price: number, percent: number, extraPercent = 0) {
   const final = price * (1 - percent / 100) * (1 - extraPercent / 100);

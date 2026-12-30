@@ -58,9 +58,22 @@ export function smsInfo(text: string): Sms {
   const units = gsm ? septets : text.length;
   const single = gsm ? 160 : 70;
   const multi = gsm ? 153 : 67;
-  const segments = units === 0 ? 0 : units <= single ? 1 : Math.ceil(units / multi);
+  let segments = units === 0 ? 0 : 1;
+  let used = units;
+  if (units > single) {
+    // A character of two units (€ in GSM-7, most emoji in UCS-2) isn't cut in two: it moves to the next message.
+    used = 0;
+    for (const ch of text) {
+      const size = gsm ? (GSM_EXTENDED.has(ch) ? 2 : 1) : ch.length;
+      if (used + size > multi) {
+        segments++;
+        used = 0;
+      }
+      used += size;
+    }
+  }
   const perSegment = segments > 1 ? multi : single;
-  const remaining = segments === 0 ? single : segments * perSegment - units;
+  const remaining = segments === 0 ? single : perSegment - used;
   return { encoding: gsm ? "gsm7" : "ucs2", units, segments, perSegment, remaining, nonGsm: [...nonGsm].filter(Boolean).slice(0, 10) };
 }
 

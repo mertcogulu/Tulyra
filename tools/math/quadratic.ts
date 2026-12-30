@@ -7,13 +7,34 @@ export type Roots =
   | { kind: "none" }
   | { kind: "all" };
 
+/** Mantissa and power of ten of a number as it is written, so that 0.1 is one tenth. */
+function decimal(x: number): [bigint, number] {
+  const [m, e] = String(x).split("e") as [string, string?];
+  const [int, frac = ""] = m.split(".") as [string, string?];
+  return [BigInt(int + frac), Number(e ?? 0) - frac.length];
+}
+
+/** b² − 4ac, worked out exactly: in binary, x² − 2.6x + 1.69 would have two roots instead of 1.3 twice. */
+function discriminantOf(a: number, b: number, c: number): number {
+  const binary = b * b - 4 * a * c;
+  if (![a, b, c].every(Number.isFinite)) return binary;
+  const [[am, ae], [bm, be], [cm, ce]] = [decimal(a), decimal(b), decimal(c)];
+  const e = Math.min(2 * be, ae + ce);
+  // Far apart, one part is lost beside the other anyway.
+  if (Math.abs(2 * be - (ae + ce)) > 400) return binary;
+  const ten = BigInt(10);
+  const exact = bm * bm * ten ** BigInt(2 * be - e) - BigInt(4) * am * cm * ten ** BigInt(ae + ce - e);
+  const value = Number(`${exact}e${e}`);
+  return Number.isFinite(value) && (value !== 0 || exact === BigInt(0)) ? value : binary;
+}
+
 export function solveQuadratic(a: number, b: number, c: number): Roots & { discriminant: number } {
   if (a === 0) {
     const discriminant = NaN;
     if (b === 0) return c === 0 ? { kind: "all", discriminant } : { kind: "none", discriminant };
     return { kind: "linear", x: -c / b || 0, discriminant };
   }
-  const discriminant = b * b - 4 * a * c;
+  const discriminant = discriminantOf(a, b, c);
   if (discriminant === 0) return { kind: "double", x: -b / (2 * a) || 0, discriminant };
   if (discriminant < 0) return { kind: "complex", re: -b / (2 * a) || 0, im: Math.sqrt(-discriminant) / (2 * Math.abs(a)), discriminant };
   // Avoid subtracting nearly equal numbers: compute the larger root first, the other from x1·x2 = c/a.

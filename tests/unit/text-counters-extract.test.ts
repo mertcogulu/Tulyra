@@ -16,6 +16,10 @@ describe("character counts", () => {
     expect(smsInfo("a".repeat(160))).toMatchObject({ encoding: "gsm7", segments: 1, remaining: 0 });
     expect(smsInfo("a".repeat(161))).toMatchObject({ segments: 2, perSegment: 153, remaining: 145 });
     expect(smsInfo("€".repeat(80))).toMatchObject({ encoding: "gsm7", units: 160, segments: 1 });
+    // A two-unit character isn't cut in two by the end of a message.
+    expect(smsInfo("a".repeat(152) + "€".repeat(77))).toMatchObject({ units: 306, segments: 3, remaining: 151 });
+    expect(smsInfo("ş" + "👍".repeat(67))).toMatchObject({ units: 135, segments: 3, remaining: 65 });
+    expect(smsInfo("👍".repeat(35))).toMatchObject({ units: 70, segments: 1, remaining: 0 });
     const tr = smsInfo("Merhaba, nasılsın?");
     expect(tr).toMatchObject({ encoding: "ucs2", units: 18, segments: 1, remaining: 52, nonGsm: ["ı"] });
     expect(smsInfo("ş".repeat(71))).toMatchObject({ segments: 2, perSegment: 67 });

@@ -69,10 +69,11 @@ export function decimalExpansion(f: Fraction, maxDigits = 60): { sign: string; i
   let rem = n % f.d;
   const seen = new Map<string, number>();
   let digits = "";
-  while (rem !== ZERO && digits.length < maxDigits) {
+  while (rem !== ZERO) {
     const key = rem.toString();
     const at = seen.get(key);
     if (at !== undefined) return { sign, int: (n / f.d).toString(), fixed: digits.slice(0, at), repeat: digits.slice(at), truncated: false };
+    if (digits.length >= maxDigits) break;
     seen.set(key, digits.length);
     rem *= TEN;
     digits += (rem / f.d).toString();

@@ -176,6 +176,14 @@ describe("QR decoding", () => {
     expect(read(big.size, big.dark, { scale: 3, rotate: 4 })?.text).toBe("x".repeat(1000));
   });
 
+  it("reads small and large codes that stand on a corner", () => {
+    for (const n of [5, 40, 120, 300])
+      for (const rotate of [43, 45, 135, 227, 315]) {
+        const q = makeQr("a".repeat(n), "M");
+        expect(read(q.size, (x, y) => q.dark[y]![x]!, { scale: 5, rotate })?.text, `${n} at ${rotate}°`).toBe("a".repeat(n));
+      }
+  });
+
   it("finds nothing in a picture without a code", () => {
     let seed = 7;
     const data = Uint8Array.from({ length: 300 * 300 }, () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 24) & 0xff);

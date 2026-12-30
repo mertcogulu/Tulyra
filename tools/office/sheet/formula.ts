@@ -1108,10 +1108,13 @@ export function matrixArg(args: Args, i: number, ctx: EvalContext): Matrix | For
 }
 
 export function roundTo(x: number, digits: number, mode: "round" | "up" | "down"): number {
-  const f = Math.pow(10, Math.trunc(digits));
-  const scaled = Number((Math.abs(x) * f).toPrecision(15));
+  const places = Math.trunc(digits);
+  // 0.01 isn't exact in binary: whole powers of ten keep the thousands of ROUND(x, -3) whole.
+  const f = Math.pow(10, Math.abs(places));
+  if (!Number.isFinite(Math.abs(x) * f)) return places < 0 ? 0 : x;
+  const scaled = Number((places < 0 ? Math.abs(x) / f : Math.abs(x) * f).toPrecision(15));
   const r = mode === "round" ? Math.round(scaled) : mode === "up" ? Math.ceil(scaled) : Math.floor(scaled);
-  return (Math.sign(x) * r) / f;
+  return places < 0 ? Math.sign(x) * r * f : (Math.sign(x) * r) / f;
 }
 
 /** Lower case letter by letter, so that places in the text stay the same (İ would become two). */
