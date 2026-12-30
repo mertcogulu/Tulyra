@@ -4440,3 +4440,11 @@ The browser tests leave the files they download behind: about 400, made by the r
   the UID comes from the code's text, so saving the same code twice gives the same event.
 - **MKV to MP4:** a VP9 picture is copied as it is, and AVFoundation refuses it in an MP4. The page now says so and names WebM to MP4.
 - **Not opened:** WebM, MKV and AVI, which macOS can't read; browsers play them in the tests.
+
+## D-258 — Archives written by other programs (2026-12-30)
+Archives made by ditto (Finder's "Compress"), zip, bsdtar and 7-Zip with ten methods were read back and compared byte by byte.
+
+- **Names in ZIP files from a Mac:** Finder writes UTF-8 names without the flag that says so, and they were read as DOS names ("boş" became
+  "bo┼ƒ"). Names without the flag are now UTF-8 when they are valid UTF-8, and code page 437 otherwise, in every tool that reads a ZIP.
+- **Right already:** all TAR kinds, 7z with LZMA, LZMA2, Deflate, Copy and the BCJ, BCJ2, ARM64 and Delta filters, ZIP with ZipCrypto and AES.
+- **Still refused, with a message:** BZip2, PPMd and Deflate64, and LZMA inside ZIP files.

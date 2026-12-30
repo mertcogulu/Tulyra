@@ -52,6 +52,19 @@ export function decodeCp437(bytes: Uint8Array): string {
 }
 
 const utf8 = new TextDecoder("utf-8", { fatal: false });
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * A name stored without the UTF-8 flag. Finder, ditto and zip on macOS and Linux write UTF-8 without saying so; old DOS names hardly
+ * ever happen to be valid UTF-8 as well, so what reads as UTF-8 is taken as such.
+ */
+export function decodeUnflaggedName(bytes: Uint8Array): string {
+  try {
+    return strictUtf8.decode(bytes);
+  } catch {
+    return decodeCp437(bytes);
+  }
+}
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -168,7 +181,7 @@ export function listZip(data: Uint8Array, limits: ListLimits = { maxEntries: 50_
     const commentLen = v.getUint16(p + 32, true);
     let offset = v.getUint32(p + 42, true);
     const nameBytes = data.subarray(p + 46, p + 46 + nameLen);
-    let rawName = flags & 0x800 ? utf8.decode(nameBytes) : decodeCp437(nameBytes);
+    let rawName = flags & 0x800 ? utf8.decode(nameBytes) : decodeUnflaggedName(nameBytes);
 
     // Extra fields: ZIP64 sizes/offset, Info-ZIP Unicode Path.
     let e = p + 46 + nameLen;
