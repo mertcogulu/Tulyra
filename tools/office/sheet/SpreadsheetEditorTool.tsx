@@ -83,6 +83,8 @@ import { changeDecimals, formatNumber } from "../num-format";
 import { DEFAULT_PAGE, mm, PAPERS, withMargins, withPaper, type PaperName } from "../page-setup";
 import { findMatches, replaceIn, stepMatch } from "./find";
 import { Conditional } from "./conditional";
+import { CondIcon } from "./CondIcon";
+import { ICON_SETS } from "./icons";
 import { ConditionalPanel } from "./ConditionalPanel";
 import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
@@ -258,6 +260,8 @@ function selectionName(s: Selection, b = box(s)): string {
   return s.row === s.row2 && s.col === s.col2 ? cellName(s.row, s.col) : `${cellName(b.top, b.left)}:${cellName(b.bottom, b.right)}`;
 }
 
+/** The size of conditional formatting's icons. */
+const ICON = 14;
 export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<FileInputSpec>) {
   const ui = (messages as { ui: Ui }).ui;
   const { common, locale } = useI18n();
@@ -1396,8 +1400,19 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const paintUnder = (ra: number, rb: number, ca: number, cb: number) => {
     const fills: React.ReactNode[] = [];
     const barOf = (r: number, c: number, width: number, height: number) => {
-      const bar = cond.at(r, c)?.bar;
-      return bar ? <div key={`b${r}-${c}`} className="absolute" style={{ top: tops[r]! + 1, left: lefts[c]! + 1, width: Math.max(0, (width - 3) * bar.share), height: Math.max(0, height - 3), background: `#${bar.color}` }} aria-hidden="true" data-bar={cellName(r, c)} /> : null;
+      const rule = cond.at(r, c);
+      const bar = rule?.bar;
+      const own = lookOf(r, c);
+      // An icon stands at the cell's left edge, on the text's line; without the value, where the value would be.
+      const side = rule?.hideValue ? own?.align : undefined;
+      const [x, y] = [side === "center" ? (width - ICON) / 2 : side === "right" ? width - ICON - 5 : 4, own?.valign === "top" ? 4 : own?.valign === "middle" ? (height - ICON) / 2 : height - ICON - 6];
+      const icon = rule?.icon && width > ICON / 2 && height > ICON / 2 && (
+        <div key={`i${r}-${c}`} className="absolute overflow-hidden" style={{ top: tops[r], left: lefts[c], width, height }} aria-hidden="true">
+          <CondIcon set={rule.icon.set} index={rule.icon.index} size={ICON} style={{ position: "absolute", left: x, top: y }} data-icon={`${cellName(r, c)} ${rule.icon.set} ${rule.icon.index + 1}`} />
+        </div>
+      );
+      const drawn = bar ? <div key={`b${r}-${c}`} className="absolute" style={{ top: tops[r]! + 1, left: lefts[c]! + 1, width: Math.max(0, (width - 3) * bar.share), height: Math.max(0, height - 3), background: `#${bar.color}` }} aria-hidden="true" data-bar={cellName(r, c)} /> : null;
+      return icon ? [drawn, icon] : drawn;
     };
     for (let r = ra; r <= rb; r++)
       for (let c = ca; c <= lastOf(r, cb); c++) {
@@ -1507,6 +1522,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     const above = look?.valign === "top" ? 0 : look?.valign === "middle" ? Math.floor(room / 2) : room;
     const wrapped = !!look?.wrap && !inCell;
     const spill = spillOf(r, c);
+    const icon = cond.at(r, c)?.icon;
     return (
       <div
         key={c}
@@ -1516,7 +1532,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         aria-colspan={merged && merged.right > merged.left ? merged.right - merged.left + 1 : undefined}
         aria-rowspan={merged && merged.bottom > merged.top ? merged.bottom - merged.top + 1 : undefined}
         aria-selected={r >= b.top && r <= b.bottom && c >= b.left && c <= b.right}
-        aria-label={`${cellName(r, c)}${text ? ` ${text}` : ""}${look?.note ? `, ${ui.cellNote}: ${look.note}` : ""}`}
+        aria-label={`${cellName(r, c)}${text ? ` ${text}` : ""}${icon ? `, ${format(ui.cfIconOf!, { n: icon.index + 1, count: ICON_SETS[icon.set]! })}` : ""}${look?.note ? `, ${ui.cellNote}: ${look.note}` : ""}`}
         data-cell={cellName(r, c)}
         title={[look?.note, look?.link && format(ui.linkHint!, { link: look.link })].filter(Boolean).join("\n\n") || undefined}
         data-link={look?.link}
@@ -1527,6 +1543,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           width: merged ? lefts[merged.right + 1]! - lefts[c]! : spill ? spill.boxR - spill.boxL : colW(c),
           clipPath: spill && (spill.clipL > spill.boxL || spill.clipR < spill.boxR) ? `inset(0 ${spill.boxR - spill.clipR}px 0 ${spill.clipL - spill.boxL}px)` : undefined,
           height,
+          paddingLeft: icon && align === "text-left" && !inCell ? ICON + 8 : undefined,
           ...(wrapped
             ? { paddingBlock: WRAP_PAD, lineHeight: `${wrapLine(px)}px`, justifyContent: look?.valign === "top" ? "flex-start" : look?.valign === "middle" ? "center" : "flex-end" }
             : { paddingTop: above || undefined, lineHeight: `${lineH}px` }),

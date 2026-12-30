@@ -3906,3 +3906,17 @@ The rules of D-204 are read from and saved in ODS files too, and carried over by
 - **Not written:** averages with standard deviations and reversed icon sets, which the format has no words for. Date
   conditions of LibreOffice are not read.
 - Checked by reading written files back and with XML written by hand after LibreOffice's; not opened in LibreOffice.
+
+## D-207 — Icon sets drawn in the spreadsheet editor (2026-12-29)
+The icon sets of conditional formatting, which D-204 only kept, are drawn in the grid and on paper, and can be added
+from the Rules panel.
+
+- **Icons** (`tools/office/sheet/icons.ts`): the 17 sets of Excel 2007, in own drawings, not Excel's pictures. A cell's
+  label says which icon it has ("icon 3 of 3"), as the pictures are not read out.
+- **Which icon:** the last step the value reaches; steps for values over a limit only (`gte="0"`), reversed sets and
+  icons without values are followed. An icon stands at the left edge of the cell.
+- **Panel:** eight sets, with Excel's usual equal steps. Limits a file sets are kept, not edited.
+- **Fixed:** sets LibreOffice has and Excel 2007 doesn't (such as `3Smilies`), or sets with the wrong number of steps,
+  were written to XLSX as they were, which the format doesn't allow. They are left out of XLSX files and not drawn, but
+  kept in ODS files. Ranks of highest and lowest values read from ODS files are made whole numbers in the allowed range.
+- Checked by reading written files back; not opened in Excel or LibreOffice.

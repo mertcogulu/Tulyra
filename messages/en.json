@@ -22761,7 +22761,7 @@
         },
         {
           "q": "Is conditional formatting kept?",
-          "a": "Rules in XLSX and ODS files are shown, printed and saved in both: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. Icon sets are saved but not drawn. Choose Rules to add, change or remove them; new rules come first. Rules that point to other files are dropped, and copying cells doesn't copy their rules. XLS and CSV files are saved without them. In ODS files they are stored the way LibreOffice does, which Excel may not show."
+          "a": "Rules in XLSX and ODS files are shown, printed and saved in both: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. The icon sets of Excel 2007 are drawn with our own icons; newer or unknown sets are left out of XLSX files. Choose Rules to add, change or remove them; new rules come first. Rules that point to other files are dropped, and copying cells doesn't copy their rules. XLS and CSV files are saved without them. In ODS files they are stored the way LibreOffice does, which Excel may not show."
         },
         {
           "q": "Can I keep the header row in view while scrolling?",
@@ -23046,7 +23046,18 @@
         "cfBar_green": "Green",
         "cfBar_red": "Red",
         "cfBar_orange": "Orange",
-        "cfBar_purple": "Purple"
+        "cfBar_purple": "Purple",
+        "cfIcons": "Icons",
+        "cfIconOf": "icon {n} of {count}",
+        "cf_icons": "marked with icons (icon set)",
+        "cfIcon_3Arrows": "Arrows",
+        "cfIcon_3TrafficLights1": "Traffic lights",
+        "cfIcon_3Signs": "Signs",
+        "cfIcon_3Symbols": "Symbols",
+        "cfIcon_3Flags": "Flags",
+        "cfIcon_5Arrows": "Five arrows",
+        "cfIcon_5Rating": "Signal bars",
+        "cfIcon_5Quarters": "Quarter circles"
       }
     },
     "presentation-editor": {

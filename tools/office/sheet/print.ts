@@ -4,6 +4,7 @@
  * A sheet wider than the paper is made smaller, down to MIN_SCALE; past that its columns are split
  * over several tables, each starting a page.
  */
+import { iconSvg } from "./icons";
 import { borderCss, parseBorder, type Edge } from "../cell-border";
 import { LINK_COLOR, type CellStyle } from "../cell-style";
 import { widthToPx } from "../col-width";
@@ -203,6 +204,9 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
     if (st?.align) align = st.align;
     const rule = cond.at(vr, vc);
     if (rule?.hideValue) text = "";
+    // An icon stands at the cell's left edge; without the value, where the value would be.
+    const side = text || !st?.align ? "left" : align;
+    const icon = first && rule?.icon ? iconSvg(rule.icon.set, rule.icon.index, `width:${px(14)};height:${px(14)};${side === "center" ? "display:block;margin:0 auto" : `float:${side === "right" ? "right" : "left"}`}`) : "";
     const bar = rule?.bar && `background-image:linear-gradient(#${rule.bar.color},#${rule.bar.color});background-repeat:no-repeat;background-size:${Math.round(rule.bar.share * 1000) / 10}% 100%;`;
     color ??= st?.color ?? (st?.link ? LINK_COLOR : undefined);
     // Unwrapped text goes on over the empty cells beside it, as on screen.
@@ -240,7 +244,7 @@ export function sheetToPrintHtml(book: EditBook, calc: Calculator, sheet: number
         }">${escapeHtml(text)}</div>`
       : "";
     const span = (mCols.length > 1 ? ` colspan="${mCols.length}"` : "") + (mRows.length > 1 ? ` rowspan="${mRows.length}"` : "");
-    return `<td${span} style="${css}">${inner}</td>`;
+    return `<td${span} style="${css}">${icon}${inner}</td>`;
   };
 
   return pages.map(([a, z]) => {

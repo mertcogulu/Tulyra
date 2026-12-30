@@ -2,6 +2,7 @@
 import { anchorOf, type CondRule, type CondStep } from "../conditional";
 import type { CellStyle } from "../cell-style";
 import type { MergedRange } from "../merges";
+import { DEFAULT_ICONS, knownIcons } from "./icons";
 import { compare, isError, MAX_COLS, shiftFormula, toBool, type Scalar } from "./formula";
 import type { Calculator, EditBook } from "./model";
 
@@ -11,6 +12,8 @@ export interface CondLook {
   /** A data bar from the cell's left edge: its colour and share of the cell's width (0–1). */
   bar?: { color: string; share: number };
   hideValue?: true;
+  /** An icon of a set (icons.ts), counted from 0. */
+  icon?: { set: string; index: number };
 }
 
 /** How long the rules may take for one state of a sheet, in milliseconds, and how many cells they may go through. */
@@ -97,12 +100,18 @@ export class Conditional {
   /** What a rule gives a cell; null when it doesn't apply. */
   private apply(rule: CondRule, row: number, col: number): CondLook | null {
     const v = this.calc.value(this.sheet, row, col);
-    if (rule.type === "iconSet") return null;
-    if (rule.type === "colorScale" || rule.type === "dataBar") {
-      if (typeof v !== "number") return null;
+    if (rule.type === "colorScale" || rule.type === "dataBar" || rule.type === "iconSet") {
+      if (typeof v !== "number" || (rule.type === "iconSet" && !knownIcons(rule.attrs.iconSet, rule.steps?.length ?? 0))) return null;
       const f = this.facts(rule);
       const steps = f && rule.steps!.map((s) => this.step(rule, s, f, row, col));
       if (!steps || !steps.every((s) => s !== null)) return null;
+      if (rule.type === "iconSet") {
+        // The last step reached; the first one is for every lower value.
+        let index = steps.length - 1;
+        while (index > 0 && !(rule.steps![index]!.over ? v > steps[index]! : v >= steps[index]!)) index--;
+        const back = rule.attrs.reverse === "1" || rule.attrs.reverse === "true";
+        return { icon: { set: rule.attrs.iconSet ?? DEFAULT_ICONS, index: back ? steps.length - 1 - index : index }, ...(rule.hideValue ? { hideValue: true } : {}) };
+      }
       const share = (lo: number, hi: number) => (hi > lo ? Math.max(0, Math.min(1, (v - lo) / (hi - lo))) : v >= hi ? 1 : 0);
       const colors = rule.colors!;
       // Excel's first data bars: the smallest value gets a tenth of the cell, the largest nine tenths.

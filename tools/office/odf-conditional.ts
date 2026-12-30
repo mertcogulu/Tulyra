@@ -73,7 +73,7 @@ function condition(value: string, cell: string, typed: (src: string) => string):
     case "bottom-elements":
     case "top-percent":
     case "bottom-percent":
-      return Number(body) > 0 ? { type: "top10", attrs: { rank: String(Number(body)), ...(name.endsWith("percent") ? { percent: "1" } : {}), ...(name.startsWith("bottom") ? { bottom: "1" } : {}) }, formulas: [] } : null;
+      return Number(body) > 0 ? { type: "top10", attrs: { rank: String(Math.max(1, Math.min(name.endsWith("percent") ? 100 : 1000, Math.floor(Number(body))))), ...(name.endsWith("percent") ? { percent: "1" } : {}), ...(name.startsWith("bottom") ? { bottom: "1" } : {}) }, formulas: [] } : null;
     case "above-average":
     case "below-average":
     case "above-equal-average":

@@ -1359,6 +1359,15 @@ test.describe("Spreadsheet editor", () => {
 
     await page.getByTestId("sheet-cf-remove-0").click();
     await expect(grid.locator("[data-bar]")).toHaveCount(0);
+
+    await page.getByTestId("sheet-cf-condition").selectOption("icons");
+    await page.getByTestId("sheet-cf-look").selectOption("3Signs");
+    await page.getByTestId("sheet-cf-range").fill("A1:A3");
+    await page.getByTestId("sheet-cf-save").click();
+    await expect(grid.locator("[data-icon]")).toHaveCount(3);
+    await expect(grid.locator('[data-icon="A3 3Signs 3"]')).toBeVisible();
+    await expect(cell(page, "A1")).toHaveAccessibleName("A1 1, icon 1 of 3");
+    await expect(rules.first().locator("svg[viewBox='0 0 16 16']")).toHaveCount(3);
     await page.getByTestId("sheet-cf-close").click();
     await expect(page.getByTestId("sheet-cf")).toHaveCount(0);
   });

@@ -6,8 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { format } from "@/lib/i18n/format";
 import type { CondRule } from "../conditional";
 import { anchorOf } from "../conditional";
-import { COND_BARS, COND_SCALES, CONDITIONS, draftOf, parseRanges, rangesText, ruleOf, valuesOf, wantsLook, type CondDraft, type Condition, type CondProblem } from "./cond-edit";
+import { COND_BARS, COND_ICONS, COND_SCALES, CONDITIONS, draftOf, parseRanges, rangesText, ruleOf, valuesOf, wantsLook, type CondDraft, type Condition, type CondProblem } from "./cond-edit";
+import { CondIcon } from "./CondIcon";
 import { cellName } from "./formula";
+import { DEFAULT_ICONS } from "./icons";
 
 /** The most rules listed; a file may have thousands. */
 const LISTED = 100;
@@ -111,11 +113,11 @@ export function ConditionalPanel({ ui, rules = EMPTY, selection, onChange, onClo
             </label>
           )}
           <label className="flex max-w-full flex-col gap-1">
-            <span>{draft.condition === "scale" || draft.condition === "bar" ? ui.cfColors : ui.cfLook}</span>
+            <span>{draft.condition === "scale" || draft.condition === "bar" ? ui.cfColors : draft.condition === "icons" ? ui.cfIcons : ui.cfLook}</span>
             <select className="input min-h-9 max-w-full" value={draft.look} onChange={(e) => change({ look: e.target.value })} data-testid="sheet-cf-look">
               {Object.keys(looks).map((k) => (
                 <option key={k} value={k}>
-                  {ui[`${looks === COND_SCALES ? "cfScale" : looks === COND_BARS ? "cfBar" : "cfLook"}_${k}`]}
+                  {ui[`${looks === COND_SCALES ? "cfScale" : looks === COND_BARS ? "cfBar" : looks === COND_ICONS ? "cfIcon" : "cfLook"}_${k}`]}
                 </option>
               ))}
               {(draft.look === "own" || (from && draftOf(from)?.look === "own" && wantsLook(draftOf(from)!.condition) === looks)) && <option value="own">{ui.cfLookOwn}</option>}
@@ -152,7 +154,7 @@ export function ConditionalPanel({ ui, rules = EMPTY, selection, onChange, onClo
               return (
                 <li key={i} className="flex items-center gap-2">
                   <span className="inline-flex h-6 w-14 shrink-0 items-center justify-center rounded border border-[var(--color-border)] text-xs" style={sample(rule)} aria-hidden="true">
-                    {rule.colors ? "" : "123"}
+                    {rule.type === "iconSet" ? rule.steps?.map((_, k) => <CondIcon key={k} set={rule.attrs.iconSet ?? DEFAULT_ICONS} index={rule.attrs.reverse === "1" || rule.attrs.reverse === "true" ? rule.steps!.length - 1 - k : k} size={10} />) : rule.colors ? "" : "123"}
                   </span>
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     {text}

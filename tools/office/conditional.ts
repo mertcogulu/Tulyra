@@ -2,6 +2,7 @@
  * Conditional formatting as Excel files store it: rules read from a sheet's XML and written back.
  * Own code; sheet/conditional.ts works out what the rules show.
  */
+import { knownIcons } from "./sheet/icons";
 import { elements, localName, type XNode } from "./xml";
 import type { CellStyle } from "./cell-style";
 import { shiftBox, type MergedRange } from "./merges";
@@ -10,6 +11,8 @@ import { shiftBox, type MergedRange } from "./merges";
 export interface CondStep {
   type: "min" | "max" | "num" | "percent" | "percentile" | "formula";
   val?: string;
+  /** An icon only for values over this one, not for the value itself. */
+  over?: true;
 }
 export interface CondRule {
   /** The cells it applies to; may be single cells. */
@@ -111,7 +114,7 @@ export function readConditional(worksheet: XNode, looks: (CellStyle | undefined)
       if (scale) {
         rule.steps = kids(scale, "cfvo").slice(0, 5).map((v): CondStep => {
           const val = v.attrs.val;
-          return { type: STEPS.find((t) => t === v.attrs.type) ?? "num", ...(val !== undefined ? { val: val === "" || Number.isFinite(Number(val)) ? val || "0" : "=" + val } : {}) };
+          return { type: STEPS.find((t) => t === v.attrs.type) ?? "num", ...(val !== undefined ? { val: val === "" || Number.isFinite(Number(val)) ? val || "0" : "=" + val } : {}), ...(type === "iconSet" && (v.attrs.gte === "0" || v.attrs.gte === "false") ? { over: true as const } : {}) };
         });
         rule.colors = kids(scale, "color").slice(0, 3).map((c) => color(c.attrs) ?? "FFFFFF");
         for (const a of ["iconSet", "reverse"] as const) if (scale.attrs[a] !== undefined) rule.attrs[a] = scale.attrs[a];
@@ -139,10 +142,12 @@ export function conditionalXml(rules: CondRule[], lookId: (look: CellStyle) => n
   const plain = (f: string) => esc(f.replace(/^=/, ""));
   return rules
     .map((r, i) => {
+      // Files from other programs may name icon sets Excel doesn't know, which it would call damaged.
+      if (r.type === "iconSet" && !knownIcons(r.attrs.iconSet, r.steps?.length ?? 0)) return "";
       const inScale = r.type === "iconSet" ? (["iconSet", "reverse"] as const) : [];
       const attr = (names: readonly (typeof ATTRS)[number][]) => names.map((a) => (r.attrs[a] === undefined ? "" : ` ${a}="${esc(r.attrs[a]!)}"`)).join("");
       const scale = r.steps
-        ? `<${r.type}${attr(inScale)}${r.hideValue ? ' showValue="0"' : ""}>${r.steps.map((s) => `<cfvo type="${s.type}"${s.val === undefined ? "" : ` val="${plain(s.val)}"`}/>`).join("")}${(r.colors ?? []).map((c) => `<color rgb="FF${c}"/>`).join("")}</${r.type}>`
+        ? `<${r.type}${attr(inScale)}${r.hideValue ? ' showValue="0"' : ""}>${r.steps.map((s) => `<cfvo type="${s.type}"${s.val === undefined ? "" : ` val="${plain(s.val)}"`}${s.over ? ' gte="0"' : ""}/>`).join("")}${(r.colors ?? []).map((c) => `<color rgb="FF${c}"/>`).join("")}</${r.type}>`
         : "";
       return `<conditionalFormatting sqref="${r.ranges.map(ref).join(" ")}"><cfRule type="${r.type}"${r.look ? ` dxfId="${lookId(r.look)}"` : ""} priority="${i + 1}"${r.stop ? ' stopIfTrue="1"' : ""}${attr(ATTRS.filter((a) => a !== "iconSet" && a !== "reverse"))}>${r.formulas.map((f) => `<formula>${plain(f)}</formula>`).join("")}${scale}</cfRule></conditionalFormatting>`;
     })
