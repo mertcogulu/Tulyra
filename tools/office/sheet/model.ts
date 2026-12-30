@@ -488,6 +488,27 @@ export class Calculator {
 /* ---------- files ---------- */
 
 /** A book opened from a reader's sheets: values, with each cell's formula where the file had one. */
+/**
+ * The readers give dates as year-month-day text and leave that format out, since a date cell shows it
+ * anyway. A formula's result is a number again once it is calculated, so its cell needs the format.
+ */
+function formulaDates(s: Sheet): StyleGrid | undefined {
+  if (!s.formulas) return s.styles;
+  let out: StyleGrid | null = null;
+  s.formulas.forEach((line, r) =>
+    line.forEach((f, c) => {
+      const date = f && !s.styles?.[r]?.[c]?.numFmt ? isoToSerial(s.rows[r]?.[c] ?? "") : null;
+      if (!date) return;
+      out ??= (s.styles ?? []).map((row) => row.slice());
+      while (out.length <= r) out.push([]);
+      const row = out[r]!;
+      while (row.length < c) row.push(undefined);
+      row[c] = { ...row[c], numFmt: { 2: "yyyy-mm-dd", 3: "yyyy-mm-dd hh:mm:ss", 4: "[hh]:mm:ss" }[date.style] };
+    }),
+  );
+  return out ?? s.styles;
+}
+
 export function bookFromSheets(sheets: Sheet[]): EditBook {
   return {
     sheets: sheets.map((s) => {
@@ -504,7 +525,8 @@ export function bookFromSheets(sheets: Sheet[]): EditBook {
       if (s.freeze) sheet.freeze = s.freeze;
       if (s.hiddenRows) sheet.hiddenRows = s.hiddenRows;
       if (s.hiddenCols) sheet.hiddenCols = s.hiddenCols;
-      if (s.styles) sheet.styles = s.styles;
+      const styles = formulaDates(s);
+      if (styles) sheet.styles = styles;
       if (s.merges) sheet.merges = s.merges;
       return sheet;
     }),

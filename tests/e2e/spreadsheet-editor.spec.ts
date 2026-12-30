@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { rangeRef, type MergedRange } from "../../tools/office/merges";
 import { readOds } from "../../tools/office/ods";
+import { xlsFile } from "../unit/xls-builder";
 import { readXlsx, writeXlsx } from "../../tools/office/xlsx";
 import { assertNoFileUpload, downloadResult, recordRequests } from "./helpers";
 
@@ -225,6 +226,22 @@ test.describe("Spreadsheet editor", () => {
     await page.keyboard.type("5");
     await page.keyboard.press("Enter");
     await expect(cell(page, "C2")).toHaveText("50");
+  });
+
+  test("opens an old XLS file with its formulas and number formats", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await page.getByTestId("file-input").setInputFiles({ name: "old.xls", mimeType: "application/vnd.ms-excel", buffer: Buffer.from(xlsFile()) });
+    await expect(page.getByTestId("sheet-opened")).toHaveText("old.xls opened: 2 sheet(s).");
+    await expect(cell(page, "C1")).toHaveText("2x");
+    await expect(cell(page, "D2")).toHaveText("50%");
+    await expect(cell(page, "D3")).toHaveText("2024-03-01");
+    await clickCell(page, "A1");
+    await page.keyboard.type("5");
+    await page.keyboard.press("Enter");
+    await expect(cell(page, "B1")).toHaveText("50");
+    await expect(cell(page, "C1")).toHaveText("5x");
+    await clickCell(page, "B2");
+    await expect(page.getByTestId("sheet-formula")).toHaveValue("=A2*10");
   });
 
   test("sorts the rows around a cell by a column, keeping the header and row formulas, and undoes it", async ({ page }) => {
