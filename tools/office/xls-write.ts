@@ -52,8 +52,10 @@ export function makePalette(colors: Iterable<string>): { palette: string[]; inde
 export interface XlsFormats {
   /** The number of the cell format for a look, with a number format for looks without one; null when there is no room for more. */
   add(look: CellStyle, format: number): number | null;
-  /** The records' contents, once every look is added. */
-  records(): { fonts: Uint8Array[]; formats: Uint8Array[]; cells: Uint8Array[]; palette: Uint8Array | null };
+  /** A colour used outside cells' looks. */
+  use(color: string): void;
+  /** The records' contents, once every look is added, and the colours' numbers. */
+  records(): { color: (c: string) => number; fonts: Uint8Array[]; formats: Uint8Array[]; cells: Uint8Array[]; palette: Uint8Array | null };
 }
 
 /** `firstCell` and `firstFont`: the numbers of the first cell format and font made here; `firstCode`: of the first number format. */
@@ -103,10 +105,14 @@ export function xlsFormats(firstCell: number, firstFont: number, firstCode: numb
       places.set(key, at);
       return at;
     },
+    use(color) {
+      colors.add(color);
+    },
     records() {
       const { palette, index } = makePalette(colors);
       const changed = palette.some((c, i) => c !== INDEXED_COLORS[8 + i]);
       return {
+        color: index,
         fonts: fonts.map((f) =>
           pack([2, (f.size ?? 10) * 20], [2, (f.italic ? 2 : 0) | (f.strike ? 8 : 0)], [2, f.color ? index(f.color) : 0x7fff], [2, f.bold ? 700 : 400], [2, 0], [1, f.underline ? 1 : 0], [1, 0], [1, 0], [1, 0], text((f.font ?? "Arial").slice(0, 31), 1)),
         ),

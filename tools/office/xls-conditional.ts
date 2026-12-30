@@ -4,11 +4,12 @@
  */
 import { borderValue } from "./cell-border";
 import { ooxmlColor, tidyStyle, type CellStyle } from "./cell-style";
-import { MAX_RANGES, MAX_RULES, type CondRule, type CondStep } from "./conditional";
+import { anchorOf, MAX_RANGES, MAX_RULES, type CondRule, type CondStep } from "./conditional";
 import type { MergedRange } from "./merges";
 import { numberText } from "./sheet/formula";
 import { asNumber } from "./xlsx";
 import type { XlsTokens } from "./xls-formula";
+import { knownFormula } from "./xls-conditional-write";
 import { LINES } from "./xls-style";
 
 export const XLS_CONDITIONAL = new Set([0x01b0, 0x01b1, 0x0879, 0x087a, 0x087b]);
@@ -132,7 +133,7 @@ export class XlsConditional {
   }
 
   private text(rgce: Uint8Array, ranges: MergedRange[]): string {
-    const [row, col] = [Math.min(...ranges.map((m) => m.top)), Math.min(...ranges.map((m) => m.left))];
+    const { row, col } = anchorOf(ranges);
     const f = rgce.length ? this.from.formula({ rgce, extra: new Uint8Array() }, row, col) : null;
     if (f === null) throw new Damaged();
     return f;
@@ -140,7 +141,11 @@ export class XlsConditional {
 
   /** What a comparison (1) or a formula (2) asks for. */
   private asks(ct: number, cp: number, one: Uint8Array, two: Uint8Array, ranges: MergedRange[]): Pick<CondRule, "type" | "attrs" | "formulas"> {
-    if (ct === 2) return { type: "expression", attrs: {}, formulas: [this.text(one, ranges)] };
+    if (ct === 2) {
+      const f = this.text(one, ranges);
+      const { row, col } = anchorOf(ranges);
+      return { ...(knownFormula(f, row, col) ?? { type: "expression", attrs: {} }), formulas: [f] };
+    }
     const operator = OPERATORS[cp];
     if (ct !== 1 || !operator) throw new Damaged();
     return { type: "cellIs", attrs: { operator }, formulas: [this.text(one, ranges), ...(cp <= 2 ? [this.text(two, ranges)] : [])] };

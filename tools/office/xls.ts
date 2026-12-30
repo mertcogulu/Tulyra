@@ -11,6 +11,7 @@ import { roundWidth, tidyWidths } from "./col-width";
 import { ordered, tidyMerges, type MergedRange } from "./merges";
 import { fileRowHeight } from "./row-height";
 import { linkRecord, pack, xlsFormats } from "./xls-write";
+import { conditionalRecords, ruleColors } from "./xls-conditional-write";
 import { XLS_CONDITIONAL, XlsConditional } from "./xls-conditional";
 import { readLink, readPalette, xlsLooks, XlsNotes } from "./xls-style";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
@@ -509,7 +510,7 @@ export interface WriteXlsOptions {
   types: boolean;
   /** Bold, frozen first row. */
   header: boolean;
-  /** Also write the sheets' formatting: looks, number formats, links, merged cells, sizes, hidden lines and frozen panes (not notes). */
+  /** Also write the sheets' formatting: looks, number formats, links, merged cells, sizes, hidden lines, frozen panes and the conditional formatting that fits (not notes). */
   styles?: boolean;
 }
 
@@ -635,10 +636,10 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     return i;
   };
   // Sheet substreams first, to collect the shared strings.
-  const bodies = sheets.map((sheet, si) => {
+  const drafts = sheets.map((sheet, si) => {
     const b = new Out();
     b.record(0x0809, fields([["u16", 0x0600], ["u16", 0x0010], ["u16", 0x0dbb], ["u16", 0x07cc], ["u32", 0], ["u32", 6]]));
-    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze } = o.styles ? sheet.from : ({} as Partial<Sheet>);
+    const { styles = [], widths = [], heights = [], merges = [], hiddenRows = [], hiddenCols = [], freeze, conditional = [] } = o.styles ? sheet.from : ({} as Partial<Sheet>);
     const width = Math.min(XLS_MAX_COLS, styles.reduce((w, r) => Math.max(w, r.length), sheet.rows.reduce((w, r) => Math.max(w, r.length), 0)));
     const length = Math.min(XLS_MAX_ROWS, Math.max(sheet.rows.length, styles.length));
     const [noRows, noCols] = [new Set(hiddenRows), new Set(hiddenCols)];
@@ -685,9 +686,14 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
       const part = joined.slice(i, i + 1000);
       b.record(0x00e5, pack([2, part.length], ...part.flatMap((m): [2, number][] => [[2, m.top], [2, m.bottom], [2, m.left], [2, m.right]])));
     }
-    for (const l of links) b.record(0x01b8, l);
-    b.record(0x000a, new Uint8Array(0));
-    return b.bytes();
+    for (const c of ruleColors(conditional)) formats.use(c);
+    // The colours' numbers are known only once every sheet is done.
+    return (color: (c: string) => number) => {
+      for (const [type, body] of conditionalRecords(conditional, color)) b.record(type, body);
+      for (const l of links) b.record(0x01b8, l);
+      b.record(0x000a, new Uint8Array(0));
+      return b.bytes();
+    };
   });
 
   const g = new Out();
@@ -700,6 +706,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   for (let i = 0; i < 4; i++) g.record(0x0031, font(false));
   g.record(0x0031, font(true));
   const extra = formats.records();
+  const bodies = drafts.map((finish) => finish(extra.color));
   for (const f of extra.fonts) g.record(0x0031, f);
   // Elapsed times use the built-in format 46 ("[h]:mm:ss"), which every reader knows.
   const FORMATS: [number, string][] = [[164, "yyyy\\-mm\\-dd"], [165, "yyyy\\-mm\\-dd\\ hh:mm:ss"]];

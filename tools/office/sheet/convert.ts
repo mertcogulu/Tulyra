@@ -6,6 +6,7 @@ import { asNumber, isoToSerial, sheetName, type Sheet, type XlsxCell } from "../
 import { mapReferences, needsArray, parseFormula, spanText, unknownFunctions, usesNames, type ErrorCode, type Node } from "./formula";
 import { fileFormula, typedFormula } from "./functions";
 import { mapRule } from "../conditional";
+import { fitsXls } from "../xls-conditional-write";
 import { formulaDates, readableRules } from "./model";
 import { toOdf } from "./odf-formula";
 
@@ -86,8 +87,9 @@ export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: Con
   const sheets = input.map((s, si): Sheet => {
     const base: Sheet = o.formatting ? { ...s } : { name: s.name, rows: s.rows };
     delete base.formulas;
-    const rules = to === "xls" ? undefined : readableRules(base.conditional);
-    if (rules) base.conditional = rules.map((rule) => mapRule(rule, (f) => (to === "xlsx" ? "=" + fileFormula(follow(f).slice(1)) : follow(f))));
+    const read = readableRules(base.conditional);
+    const rules = to === "xls" ? read?.filter(fitsXls) : read;
+    if (rules?.length) base.conditional = rules.map((rule) => mapRule(rule, (f) => (to === "xlsx" ? "=" + fileFormula(follow(f).slice(1)) : follow(f))));
     else delete base.conditional;
     // A formula's date needs its format beside it; values have the writers' own.
     const lines = formulas[si]!;

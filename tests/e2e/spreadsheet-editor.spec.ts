@@ -1315,8 +1315,13 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.getByTestId("sheet-conditional-note")).toHaveCount(0);
     const ods = readOds(new Uint8Array(readFileSync((await downloadResult(page, "marks.ods")).path)), { styles: true, conditional: true }).sheets[0]!;
     expect(ods.conditional).toMatchObject([{ type: "cellIs", formulas: ["=5"], look: { fill: "FFC7CE", color: "9C0006", bold: true } }, { type: "dataBar", colors: ["638EC6"] }]);
+    // XLS keeps the comparison, not the data bar, and says so.
     await page.getByTestId("sheet-format").selectOption("xls");
-    await expect(page.getByTestId("sheet-conditional-note")).toBeVisible();
+    await expect(page.getByTestId("sheet-conditional-note")).toContainText("In .xls files only rules");
+    const xls = readXls(new Uint8Array(readFileSync((await downloadResult(page, "marks.xls")).path)), { styles: true, conditional: true }).sheets[0]!;
+    expect(xls.conditional).toMatchObject([{ type: "cellIs", formulas: ["=5"], look: { fill: "FFC7CE", color: "9C0006", bold: true } }]);
+    await page.getByTestId("sheet-format").selectOption("csv");
+    await expect(page.getByTestId("sheet-conditional-note")).toContainText("saved without it");
   });
 
   test("adds, changes and removes conditional formatting rules", async ({ page }) => {
