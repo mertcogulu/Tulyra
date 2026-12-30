@@ -10620,7 +10620,8 @@
           "match": "The extension matches the content.",
           "mismatch": "The extension doesn't match the content.",
           "none": "The file has no extension.",
-          "unknown": "Format not recognised."
+          "unknown": "Format not recognised.",
+          "open": "Many kinds of files share this format, so the extension can be right."
         },
         "unknown": "Not a format this tool recognises: likely raw data, or a format without a fixed signature.",
         "empty": "Empty file: there is nothing to identify.",
@@ -10711,7 +10712,17 @@
           "xlsx": "Excel spreadsheet",
           "pptx": "PowerPoint presentation",
           "apk": "Android app (APK)",
-          "jar": "Java archive (JAR)"
+          "jar": "Java archive (JAR)",
+          "text8": "Plain text in an older encoding",
+          "icns": "macOS icon",
+          "exr": "OpenEXR image",
+          "icc": "Colour profile (ICC)",
+          "deb": "Debian or Ubuntu package",
+          "ar": "Unix library archive (ar)",
+          "xar": "macOS installer package or XAR archive",
+          "bplist": "Apple property list (binary)",
+          "mo": "Compiled translations (gettext)",
+          "eot": "Embedded OpenType font (EOT)"
         }
       }
     },

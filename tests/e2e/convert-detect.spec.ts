@@ -132,6 +132,16 @@ test.describe("Detect file type", () => {
     assertNoFileUpload(requests, new URL(baseURL!).origin);
   });
 
+  test("doesn't call an extension wrong when many kinds of files share the format", async ({ page }) => {
+    await page.goto("/tr/tools/detect-file-type/");
+    await page.getByTestId("file-input").setInputFiles([file("yerler.geojson", '{"type":"FeatureCollection"}'), file("eski.txt", new Uint8Array([0x53, 0xfd, 0x6e, 0xfd, 0x66, 0x20, 0x6c, 0x69, 0x73, 0x74, 0x65, 0x73, 0x69, 0x20, 0x68, 0x61, 0x7a, 0xfd, 0x72]))]);
+    const items = page.getByTestId("ft-item");
+    await expect(items.nth(0)).toContainText("Birçok dosya türü bu biçimi kullanır; uzantı doğru olabilir.");
+    await expect(items.nth(1)).toHaveAttribute("data-format", "text8");
+    await expect(items.nth(1)).toHaveAttribute("data-match", "match");
+    await expect(page.getByTestId("ft-verdict")).toHaveText("Uyuşmayan uzantı bulunmadı.");
+  });
+
   test("names formats in Russian", async ({ page }) => {
     await page.goto("/ru/tools/detect-file-type/");
     await page.getByTestId("file-input").setInputFiles(file("doc.pdf", "%PDF-1.7\n%âãÏÓ\n"));

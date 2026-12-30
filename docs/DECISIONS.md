@@ -4550,3 +4550,13 @@ ImageIO, and 19 icon files of installed programs.
   of words, runs, dates and signs give the same result as before.
 - **Addresses in text** with thousands of closing brackets, and subtitle files with thousands of digits in a row, are read in linear time.
   Another 22 readers were fed 330 kinds of repeated text without a further find.
+
+## D-269 — File types checked against 4,396 real files (2026-12-30)
+- 4,396 files of the system and of programs, of many extensions, were identified by the tool and by the `file` command. Two were wrong:
+  UTF-16 text counted as MP3 (its first bytes FF FE look like a sound frame) and an old Mac font as an icon.
+- Text in an older one-byte encoding (Windows-1254, ISO 8859-9…) is recognised instead of "not a format this tool recognises"; so are
+  XML files in such encodings, and SVG and HTML after a comment.
+- New: Apple binary property lists, macOS icons and installer packages, colour profiles, OpenEXR, EOT, Debian packages, ar archives, gettext.
+- **An extension is called wrong only when it is one of another known format.** `.geojson`, `.plist` or `.usdz` were reported as mismatches,
+  with an offer to rename them to `.json`, `.xml` or `.zip`. The page now says that many kinds of files share the format.
+- 6,300 paths of real SVG files pass the path checker.

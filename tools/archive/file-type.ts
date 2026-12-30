@@ -43,7 +43,7 @@ function fromFtyp(brands: string[]): Detection {
   if (brands.some((x) => /^he[iv][cxms]$/.test(x))) return d("heic", "image/heic", "heic");
   if (brands.includes("mif1") || brands.includes("msf1")) return d("heif", "image/heif", "heif");
   if (major === "qt  ") return d("mov", "video/quicktime", "mov");
-  if (major.startsWith("M4A") || major.startsWith("M4B")) return d("m4a", "audio/mp4", "m4a", "m4b");
+  if (major.startsWith("M4A") || major.startsWith("M4B")) return d("m4a", "audio/mp4", "m4a", "m4b", "m4r");
   if (major.startsWith("3g")) return d("3gp", "video/3gpp", "3gp", "3g2");
   if (major === "crx ") return d("cr3", "image/x-canon-cr3", "cr3");
   return d("mp4", "video/mp4", "mp4", "m4v");
@@ -63,11 +63,15 @@ export function detectHead(b: Uint8Array): Detection | null {
   if (has(b, 0, "RIFF") && has(b, 8, "WEBP")) return d("webp", "image/webp", "webp");
   if (has(b, 0, "BM") && b.length > 14 && [12, 40, 52, 56, 64, 108, 124].includes(b[14]!) && b[15] === 0) return d("bmp", "image/bmp", "bmp", "dib");
   if (at(b, 0, [0x49, 0x49, 0x2a, 0x00]) || at(b, 0, [0x4d, 0x4d, 0x00, 0x2a])) return d("tiff", "image/tiff", "tif", "tiff", "dng", "nef", "cr2", "arw");
-  if (at(b, 0, [0, 0, 1, 0]) && b.length > 5 && b[4]! + b[5]! > 0) return d("ico", "image/vnd.microsoft.icon", "ico");
+  // The first entry of an icon: a zero byte, and a picture that starts after the list. Old Mac fonts begin alike.
+  if (at(b, 0, [0, 0, 1, 0]) && b.length > 5 && b[4]! + b[5]! > 0 && (b.length < 22 || (b[9] === 0 && (b[18]! | (b[19]! << 8) | (b[20]! << 16)) >= 22))) return d("ico", "image/vnd.microsoft.icon", "ico");
   if (has(b, 0, "8BPS") && at(b, 4, [0, 1])) return d("psd", "image/vnd.adobe.photoshop", "psd");
   if (at(b, 0, [0xff, 0x0a]) || at(b, 0, [0, 0, 0, 0x0c, 0x4a, 0x58, 0x4c, 0x20, 0x0d, 0x0a, 0x87, 0x0a])) return d("jxl", "image/jxl", "jxl");
   const brands = ftypBrands(b);
   if (brands) return fromFtyp(brands);
+  if (has(b, 0, "icns") && b.length > 8) return d("icns", "image/icns", "icns");
+  if (at(b, 0, [0x76, 0x2f, 0x31, 0x01])) return d("exr", "image/x-exr", "exr");
+  if (has(b, 36, "acsp")) return d("icc", "application/vnd.iccprofile", "icc", "icm");
   // Audio and video
   if (has(b, 0, "RIFF") && has(b, 8, "WAVE")) return d("wav", "audio/wav", "wav");
   if (has(b, 0, "RIFF") && has(b, 8, "AVI ")) return d("avi", "video/x-msvideo", "avi");
@@ -83,7 +87,8 @@ export function detectHead(b: Uint8Array): Detection | null {
   if (has(b, 0, "FORM") && (has(b, 8, "AIFF") || has(b, 8, "AIFC"))) return d("aiff", "audio/aiff", "aif", "aiff");
   if (has(b, 0, "ID3")) return d("mp3", "audio/mpeg", "mp3");
   if (b[0] === 0xff && b.length > 1 && (b[1]! & 0xf6) === 0xf0) return d("aac", "audio/aac", "aac");
-  if (b[0] === 0xff && b.length > 1 && (b[1]! & 0xe0) === 0xe0 && ((b[1]! >> 1) & 3) !== 0) return d("mp3", "audio/mpeg", "mp3");
+  // Layer II or III with a possible bit rate and sampling rate; FF FE is the byte order mark of UTF-16 text.
+  if (b[0] === 0xff && b.length > 2 && (b[1]! & 0xe0) === 0xe0 && [1, 2].includes((b[1]! >> 1) & 3) && b[2]! >> 4 !== 15 && ((b[2]! >> 2) & 3) !== 3) return d("mp3", "audio/mpeg", "mp3");
   if (at(b, 0, [0, 0, 1, 0xba])) return d("mpeg", "video/mpeg", "mpg", "mpeg", "vob");
   // Transport stream packets are 188 bytes, each starting with 0x47 ("G"); text can't hold the binary between them.
   if (b[0] === 0x47 && b[188] === 0x47 && (b.length < 377 || b[376] === 0x47) && b.subarray(0, 188).some((x) => x < 9)) return d("ts", "video/mp2t", "ts", "mts", "m2ts");
@@ -91,15 +96,19 @@ export function detectHead(b: Uint8Array): Detection | null {
   // Archives and compressed files
   if (at(b, 0, [0x50, 0x4b]) && (at(b, 2, [3, 4]) || at(b, 2, [5, 6]) || at(b, 2, [7, 8]))) return d("zip", "application/zip", "zip");
   if (at(b, 0, [0x1f, 0x8b, 0x08])) return d("gzip", "application/gzip", "gz", "tgz");
-  if (has(b, 0, "BZh") && b[3]! >= 0x31 && b[3]! <= 0x39) return d("bzip2", "application/x-bzip2", "bz2", "tbz2");
+  if (has(b, 0, "BZh") && b[3]! >= 0x31 && b[3]! <= 0x39) return d("bzip2", "application/x-bzip2", "bz2", "tbz2", "tbz");
   if (at(b, 0, [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00])) return d("xz", "application/x-xz", "xz", "txz");
   if (at(b, 0, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) return d("7z", "application/x-7z-compressed", "7z");
   if (has(b, 0, "Rar!\x1a\x07")) return d("rar", "application/vnd.rar", "rar");
   if (at(b, 0, [0x28, 0xb5, 0x2f, 0xfd])) return d("zstd", "application/zstd", "zst");
   if (has(b, 0, "MSCF")) return d("cab", "application/vnd.ms-cab-compressed", "cab");
+  if (has(b, 0, "!<arch>\n")) return has(b, 8, "debian-binary") ? d("deb", "application/vnd.debian.binary-package", "deb", "udeb") : d("ar", "application/x-archive", "a", "lib");
+  if (has(b, 0, "xar!")) return d("xar", "application/x-xar", "pkg", "xar", "xip");
   if (has(b, 257, "ustar")) return d("tar", "application/x-tar", "tar");
   if (has(b, 0x8001, "CD001")) return d("iso", "application/x-iso9660-image", "iso");
   // Programs, data and fonts
+  if (has(b, 0, "bplist0")) return d("bplist", "application/x-bplist", "plist", "strings", "webarchive", "nib");
+  if (at(b, 0, [0xde, 0x12, 0x04, 0x95]) || at(b, 0, [0x95, 0x04, 0x12, 0xde])) return d("mo", "application/x-gettext-translation", "mo", "gmo");
   if (has(b, 0, "SQLite format 3\0")) return d("sqlite", "application/vnd.sqlite3", "sqlite", "sqlite3", "db");
   if (at(b, 0, [0x00, 0x61, 0x73, 0x6d])) return d("wasm", "application/wasm", "wasm");
   if (at(b, 0, [0x7f, 0x45, 0x4c, 0x46])) return d("elf", "application/x-elf", "so", "o", "elf");
@@ -118,15 +127,44 @@ export function detectHead(b: Uint8Array): Detection | null {
   if (has(b, 0, "OTTO") && tables > 0 && tables < 100) return d("otf", "font/otf", "otf");
   if ((at(b, 0, [0, 1, 0, 0]) || has(b, 0, "true")) && tables > 0 && tables < 100) return d("ttf", "font/ttf", "ttf");
   if (has(b, 0, "ttcf")) return d("ttc", "font/collection", "ttc");
+  if (at(b, 34, [0x4c, 0x50]) && [1, 2].includes(b[10]!) && b[11] === 0) return d("eot", "application/vnd.ms-fontobject", "eot");
   if (has(b, 0, "glTF") && b[4] === 2) return d("glb", "model/gltf-binary", "glb");
   return detectText(b);
 }
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
+/** The text from its first tag on, when only comments and blanks come before it. */
+function markupStart(t: string): string {
+  let i = 0;
+  while (t.startsWith("<!--", i)) {
+    const end = t.indexOf("-->", i + 4);
+    if (end < 0) break;
+    i = end + 3;
+    while (/\s/.test(t[i] ?? "")) i++;
+  }
+  return i ? t.slice(i) : t;
+}
+/** Control characters that text files don't hold. */
+const CONTROLS = /[\0-\x08\x0e-\x1f\x7f]/g;
 
-/** Text formats, when the bytes decode as text: UTF-16 by BOM, otherwise UTF-8 without NULs. */
+/**
+ * Text in an older one-byte encoding (Windows-1254, ISO 8859-9, Windows-1251…): no control characters at all, and
+ * enough ASCII for spaces and signs. Short pieces of random data can look alike, so those need to be mostly ASCII.
+ */
+function oldText(b: Uint8Array): string | null {
+  let ascii = 0;
+  for (const x of b) {
+    if (x === 0x7f || (x < 32 && !(x >= 9 && x <= 13))) return null;
+    if (x < 0x7f) ascii++;
+  }
+  const share = ascii / b.length;
+  return share >= (b.length < 64 ? 0.7 : 0.05) ? new TextDecoder("windows-1252").decode(b) : null;
+}
+
+/** Text formats, when the bytes decode as text: UTF-16 by BOM, UTF-8, or an older encoding, without NULs. */
 export function detectText(b: Uint8Array): Detection | null {
   let text: string;
+  let plain = d("text", "text/plain", "txt", "md", "csv", "log");
   if (at(b, 0, [0xff, 0xfe]) || at(b, 0, [0xfe, 0xff])) {
     text = new TextDecoder(b[0] === 0xff ? "utf-16le" : "utf-16be").decode(b.subarray(2, Math.min(b.length, 4096) & ~1));
   } else {
@@ -141,15 +179,18 @@ export function detectText(b: Uint8Array): Detection | null {
         if (slice.length < 4096) break;
       }
     }
-    if (decoded === null) return null;
-    // Mostly control characters is binary, not text.
-    const controls = decoded.replace(/[\t\n\r\f\v -\u{10ffff}]/gu, "").length;
-    if (controls > decoded.length * 0.05) return null;
-    text = decoded.replace(/^﻿/, "");
+    if (decoded === null) {
+      decoded = oldText(slice);
+      if (decoded === null) return null;
+      plain = { ...plain, id: "text8" };
+    }
+    text = decoded.replace(/^\ufeff/, "");
   }
+  // Mostly control characters is binary, not text.
+  if ((text.match(CONTROLS)?.length ?? 0) > text.length * 0.05) return null;
   const t = text.trimStart();
-  const lower = t.slice(0, 1000).toLowerCase();
-  if (lower.startsWith("<?xml") || lower.startsWith("<svg")) {
+  const lower = markupStart(t).slice(0, 1000).toLowerCase();
+  if (lower.startsWith("<?xml") || /^<svg[\s>]/.test(lower)) {
     if (/<svg[\s>]/.test(lower)) return d("svg", "image/svg+xml", "svg");
     return d("xml", "application/xml", "xml");
   }
@@ -162,7 +203,7 @@ export function detectText(b: Uint8Array): Detection | null {
   if (/^-----begin [a-z0-9 ]+-----/.test(lower)) return d("pem", "application/x-pem-file", "pem", "crt", "cer", "key", "csr");
   if (t.startsWith("#!")) return d("script", "text/x-shellscript", "sh", "py", "pl", "rb");
   if (lower.startsWith("webvtt")) return d("vtt", "text/vtt", "vtt");
-  return d("text", "text/plain", "txt", "md", "csv", "log");
+  return plain;
 }
 
 /** Refine a ZIP by the names inside it: Office, OpenDocument, EPUB, JAR, APK. */
@@ -195,16 +236,30 @@ export function storedMimetype(head: Uint8Array): string | null {
   return head.length >= start + size ? ascii(head, start, size).trim() : null;
 }
 
+/** "unknown": the format isn't recognised, or many kinds of files share it and the extension is not a known one. */
 export type ExtensionMatch = "match" | "mismatch" | "none" | "unknown";
+
+/** Text is text: any extension of a text format is fine for plain text and scripts. */
+const TEXT_EXTENSIONS =
+  /^(txt|text|md|markdown|rst|adoc|csv|tsv|log|ini|cfg|conf|config|properties|yaml|yml|toml|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|css|scss|sass|less|html?|py|pyi|rb|rbi|pl|pm|lua|r|go|rs|java|kt|kts|swift|scala|dart|c|h|cc|cxx|cpp|hh|hpp|m|mm|cs|vb|php|sql|sh|bash|zsh|fish|bat|cmd|command|ps1|psm1|psd1|srt|sub|ass|tex|sty|bib|diff|patch|po|pot|env|gitignore|gitattributes|editorconfig|lock|cmake|mk|gradle|asm|s|eml|mbox|reg|strings|obj|mtl|stl|ply|gcode|nfo|asc)$/;
+/** Formats that many other kinds of files are built on. */
+const CONTAINERS = new Set(["text", "text8", "script", "xml", "html", "json", "pem", "zip", "gzip", "bzip2", "xz", "zstd", "tar", "ole", "sqlite", "exe", "elf", "macho", "bplist", "ar", "xar"]);
+/** Extensions of the formats told apart here that text and containers never have. */
+const KNOWN =
+  /^(pdf|rtf|e?ps|docx?|docm|dotx?|xlsx?|xlsm|pptx?|pptm|od[tsp]|epub|png|jpe?g|jpe|jfif|gif|webp|bmp|dib|tiff?|dng|nef|cr[23]|arw|ico|icns|psd|jxl|avif|hei[cf]|svg|exr|icc|icm|mp[34]|m4[abv]|mov|3g[p2]|wav|avi|web[ma]|mk[va]|opus|og[gva]|flac|midi?|aiff?|aac|mpe?g|vob|m2ts|flv|zip|t?gz|t?bz2|t?xz|7z|rar|zst|cab|tar|iso|deb|sqlite3?|wasm|dylib|class|exe|dll|dex|woff2?|[ot]tf|ttc|eot|glb|xml|json|ics|vcf|vtt|apk|jar|war|ear)$/;
 
 export function extensionMatch(fileName: string, detection: Detection | null): ExtensionMatch {
   if (!detection) return "unknown";
   const dot = fileName.lastIndexOf(".");
   if (dot <= 0 || dot === fileName.length - 1) return "none";
   const ext = fileName.slice(dot + 1).toLowerCase();
-  // Text is text: any extension of a text format is fine for plain text.
-  if (detection.id === "text") return /^(txt|text|md|markdown|csv|tsv|log|ini|cfg|conf|yaml|yml|toml|js|mjs|ts|tsx|jsx|css|scss|py|rb|go|rs|java|c|h|cpp|hpp|cs|php|sql|sh|bat|ps1|srt|tex|env|gitignore)$/.test(ext) || detection.extensions.includes(ext) ? "match" : "mismatch";
-  return detection.extensions.includes(ext) ? "match" : "mismatch";
+  if (detection.extensions.includes(ext)) return "match";
+  const { id } = detection;
+  if (["text", "text8", "script"].includes(id) && TEXT_EXTENSIONS.test(ext)) return "match";
+  // A Java archive may come without its list, and programs go by many names.
+  if (id === "zip" && /^(jar|war|ear)$/.test(ext)) return "match";
+  if (CONTAINERS.has(id) && !KNOWN.test(ext)) return "unknown";
+  return "mismatch";
 }
 
 export interface FileReport {

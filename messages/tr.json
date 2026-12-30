@@ -10620,7 +10620,8 @@
           "match": "Uzantı içerikle uyuşuyor.",
           "mismatch": "Uzantı içerikle uyuşmuyor.",
           "none": "Dosyanın uzantısı yok.",
-          "unknown": "Biçim tanınamadı."
+          "unknown": "Biçim tanınamadı.",
+          "open": "Birçok dosya türü bu biçimi kullanır; uzantı doğru olabilir."
         },
         "unknown": "Bu aracın tanıdığı bir biçim değil: büyük olasılıkla ham veri ya da sabit imzası olmayan bir biçim.",
         "empty": "Boş dosya: tanınacak bir şey yok.",
@@ -10711,7 +10712,17 @@
           "xlsx": "Excel hesap tablosu",
           "pptx": "PowerPoint sunumu",
           "apk": "Android uygulaması (APK)",
-          "jar": "Java arşivi (JAR)"
+          "jar": "Java arşivi (JAR)",
+          "text8": "Eski kodlamalı düz metin",
+          "icns": "macOS simgesi",
+          "exr": "OpenEXR görseli",
+          "icc": "Renk profili (ICC)",
+          "deb": "Debian veya Ubuntu paketi",
+          "ar": "Unix kütüphane arşivi (ar)",
+          "xar": "macOS yükleyici paketi veya XAR arşivi",
+          "bplist": "Apple özellik listesi (ikili)",
+          "mo": "Derlenmiş çeviri dosyası (gettext)",
+          "eot": "Gömülü OpenType yazı tipi (EOT)"
         }
       }
     },

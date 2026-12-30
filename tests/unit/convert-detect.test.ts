@@ -122,7 +122,59 @@ describe("ZIP-based formats", () => {
   });
 });
 
+describe("look-alikes", () => {
+  it("tells UTF-16 text and old Mac fonts from sound and icons", () => {
+    expect(id(bytes([0xff, 0xfe], "#", [0], "r", [0], "e", [0]))).toBe("text");
+    expect(id(bytes([0xff, 0xfb, 0x90, 0x64]))).toBe("mp3");
+    expect(id(bytes([0xff, 0xfb, 0xf0, 0x64]))).not.toBe("mp3");
+    expect(id(bytes([0, 0, 1, 0, 0, 9, 1, 0, 0, 8, 1, 0, 0, 0, 0x32], new Array(20).fill(0)))).toBeNull();
+    expect(id(bytes([0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, 40, 1, 0, 0, 22, 0, 0, 0]))).toBe("ico");
+  });
+
+  it("reads text in older encodings, but not random data", () => {
+    // "Şişli'de çay içtik" in Windows-1254.
+    const old = bytes([0xde, 0x69, 0xfe], "li'de ", [0xe7], "ay i", [0xe7], "tik ve sohbet ettik");
+    expect(detectText(old)?.id).toBe("text8");
+    expect(extensionMatch("not.txt", detectText(old))).toBe("match");
+    expect(detectText(bytes('<?xml version="1.0" encoding="ISO-8859-9"?><a>', [0xfe], "</a>"))?.id).toBe("xml");
+    expect(detectText(Uint8Array.from({ length: 4096 }, (_, i) => ((i * 197 + 31) % 255) + 1))).toBeNull();
+    expect(detectText(bytes([0xe0, 0xe1, 0xf5, 0xc8, 0x41]))).toBeNull();
+  });
+
+  it("looks past comments at the start", () => {
+    expect(detectText(strToU8("<!-- made by hand -->\n<!-- 2 --><svg viewBox='0 0 1 1'>"))?.id).toBe("svg");
+    expect(detectText(strToU8("<!-- a --><!DOCTYPE html>"))?.id).toBe("html");
+    expect(detectText(strToU8("<!-- a"))?.id).toBe("text");
+  });
+
+  it("knows more formats", () => {
+    expect(id(bytes("bplist00", [0xd1]))).toBe("bplist");
+    expect(id(bytes("icns", [0, 0, 1, 0, 1]))).toBe("icns");
+    expect(id(bytes([0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0]))).toBe("exr");
+    expect(id(bytes(new Array(36).fill(0), "acsp"))).toBe("icc");
+    expect(id(bytes("!<arch>\ndebian-binary   "))).toBe("deb");
+    expect(id(bytes("!<arch>\n#1/20 "))).toBe("ar");
+    expect(id(bytes("xar!", [0, 28]))).toBe("xar");
+    expect(id(bytes([0xde, 0x12, 0x04, 0x95, 0, 0, 0, 0]))).toBe("mo");
+    expect(id(bytes(new Array(8).fill(1), [1, 0, 2, 0], new Array(22).fill(0), "LP"))).toBe("eot");
+  });
+});
+
 describe("extensionMatch", () => {
+  it("doesn't blame an extension it can't judge", () => {
+    const text = detectText(strToU8("def f(): pass"));
+    const zip = zipSubtype(["Payload/a"], null);
+    expect(["a.pyi", "a.patch", "a.cc"].map((n) => extensionMatch(n, text))).toEqual(["match", "match", "match"]);
+    expect(extensionMatch("a.qwerty", text)).toBe("unknown");
+    expect(extensionMatch("a.jpg", text)).toBe("mismatch");
+    expect(extensionMatch("a.usdz", zip)).toBe("unknown");
+    expect(extensionMatch("a.jar", zip)).toBe("match");
+    expect(extensionMatch("a.docx", zip)).toBe("mismatch");
+    expect(extensionMatch("a.geojson", detectText(strToU8('{"a":1}')))).toBe("unknown");
+    expect(extensionMatch("run.js", detectText(strToU8("#!/usr/bin/env node")))).toBe("match");
+  });
+
+
   it("compares the name with the detected format", () => {
     const png = detectHead(bytes([0x89], "PNG\r\n", [0x1a, 0x0a]));
     expect(extensionMatch("photo.PNG", png)).toBe("match");

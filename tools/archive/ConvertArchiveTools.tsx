@@ -353,7 +353,7 @@ export function DetectFileTypeTool({ slug, input, messages }: ToolUiProps) {
                           <span className="text-muted">{item.size === 0 ? ui.empty : ui.unknown}</span>
                         )}
                       </span>
-                      <span className={`block ${STATUS_CLASS[report.match]}`}>{ui.status[report.match]}</span>
+                      <span className={`block ${STATUS_CLASS[report.match]}`}>{d && report.match === "unknown" ? ui.status.open : ui.status[report.match]}</span>
                       {report.head && (
                         <span className="text-muted block font-mono text-xs break-all">
                           {ui.firstBytes}: {report.head}
