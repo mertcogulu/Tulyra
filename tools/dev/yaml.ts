@@ -849,6 +849,8 @@ const FLOAT_RE = /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?$/;
 const INF_RE = /^[-+]?\.(?:inf|Inf|INF)$/;
 const NAN_RE = /^\.(?:nan|NaN|NAN)$/;
 const YAML11_BOOL = /^(?:y|Y|yes|Yes|YES|n|N|no|No|NO|on|On|ON|off|Off|OFF)$/;
+/** Texts that many programs read as a date, or as an instruction ("<<" merges another mapping). Written in quotes. */
+const YAML11_OTHER = /^(?:\d{4}-\d\d?-\d\d?(?:(?:[Tt]|[ \t]+)\d\d?:\d\d:\d\d(?:\.\d*)?(?:[ \t]*(?:Z|[-+]\d\d?(?::?\d\d)?))?)?|<<|=)$/;
 const YAML11_NUMBER = /^[-+]?(?:0[0-7_]+|0b[01_]+|0x[0-9a-fA-F_]*_[0-9a-fA-F_]*|[0-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0-9_]*)?|[0-9][0-9_]*_[0-9_]*(?:\.[0-9_]*)?|[0-9]+\.[0-9]*_[0-9_]*)$/;
 const JSON_NUMBER = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?$/;
 
@@ -1124,7 +1126,7 @@ function doubleQuoted(v: string): string {
 
 /** Text of a string scalar that must read back as a string. */
 function stringText(v: string, flow: boolean): string {
-  if (plainSafe(v, flow) && plainType(v) === "str" && !YAML11_BOOL.test(v) && !YAML11_NUMBER.test(v)) return v;
+  if (plainSafe(v, flow) && plainType(v) === "str" && !YAML11_BOOL.test(v) && !YAML11_NUMBER.test(v) && !YAML11_OTHER.test(v)) return v;
   if (!/[\n\r]/.test(v) && printable(v) && !/\t/.test(v)) return `'${v.replace(/'/g, "''")}'`;
   return doubleQuoted(v);
 }
@@ -1308,7 +1310,8 @@ class Writer {
     if (marker || d.directives.length) this.out.push("---");
     if (d.contents) {
       const c = d.contents;
-      if ((c.kind === "map" || c.kind === "seq") && !c.flow) {
+      // An empty one has no lines of its own and is written as {} or [] below.
+      if ((c.kind === "map" && !c.flow && c.pairs.length) || (c.kind === "seq" && !c.flow && c.items.length)) {
         if (c.before) this.comments(c.before, 0);
         const first = c.kind === "map" ? c.pairs[0] : undefined;
         if (first?.before) {

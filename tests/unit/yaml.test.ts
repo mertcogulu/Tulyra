@@ -126,7 +126,7 @@ describe("JSON to YAML", () => {
   it("quotes only strings that would read as something else", () => {
     const { root } = parseJson('{"name":"Ada","on":"yes","n":"123","no":"null","date":"2024-01-01","multi":"a\\nb\\n","colon":"a: b","list":[1,true,null,"#x"],"empty":{},"big":123456789012345678901234567890,"k: x":""}');
     expect(jsonToYaml(root, O2).text).toBe(
-      "name: Ada\n'on': 'yes'\n'n': '123'\n'no': 'null'\ndate: 2024-01-01\nmulti: |\n  a\n  b\ncolon: 'a: b'\nlist:\n  - 1\n  - true\n  - null\n  - '#x'\nempty: {}\nbig: 123456789012345678901234567890\n'k: x': ''\n",
+      "name: Ada\n'on': 'yes'\n'n': '123'\n'no': 'null'\ndate: '2024-01-01'\nmulti: |\n  a\n  b\ncolon: 'a: b'\nlist:\n  - 1\n  - true\n  - null\n  - '#x'\nempty: {}\nbig: 123456789012345678901234567890\n'k: x': ''\n",
     );
     expect(jsonToYaml(parseJson('[{"a":1,"b":[2,3]},[]]').root, { indent: 4, indentSequences: false }).text).toBe("- a: 1\n  b:\n  - 2\n  - 3\n- []\n");
     expect(jsonToYaml(parseJson('{"a":1,"a":2}').root, O2)).toEqual({ text: "a: 2\n", warnings: [{ kind: "duplicate_json_key", line: 0, text: "a" }] });

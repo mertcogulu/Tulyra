@@ -383,7 +383,28 @@ const CLAUSES = [
 ];
 const JOINS = ["left outer join", "right outer join", "full outer join", "left join", "right join", "full join", "inner join", "cross join", "natural join", "join"];
 
+/** Operators of more than one character in the common databases, longest first: a space inside one would break the query. */
+const SQL_OPERATORS = "!~~* <<= >>= <=> ->> #>> @@@ ||/ -|- &&& !~~ !~* ~~* :: := <> != <= >= == || |/ -> => #> #- @> <@ @@ @? ?| ?& !~ ~~ ~* && &< &> << >> <| |> ** += -= *= /= %=".split(" ").sort((a, b) => b.length - a.length);
+/** Placeholders of programs and templates: %s, %(name)s, ${name}, {{ name }}. */
+const SQL_PLACEHOLDER = /^(?:%(?:\(\w+\))?s(?![\p{L}\p{N}_])|\$\{[^}\n]{0,200}\}|\{\{[^\n]{0,200}?\}\})/u;
+/** Names of temporary tables in SQL Server start with "#", which begins a comment in MySQL. */
+const BEFORE_TABLE = new Set(["from", "join", "into", "table", "update", "exists", "on"]);
+
+/** In standard SQL a backslash in a string is a character like any other ('C:\\'), in MySQL it takes the next one with it ('it\\'s'). */
 export function tokenizeSql(src: string): SqlToken[] {
+  const mysql = sqlTokens(src, "'");
+  if (!mysql.open || !src.includes("\\")) return mysql.tokens;
+  // Read one way, a string never ends: the other way is meant.
+  for (const escapes of ["", "'\""]) {
+    const r = sqlTokens(src, escapes);
+    if (!r.open) return r.tokens;
+  }
+  return mysql.tokens;
+}
+
+/** `escapes`: the quotes inside which a backslash escapes. `open`: whether the last string has no end. */
+function sqlTokens(src: string, escapes: string): { tokens: SqlToken[]; open: boolean } {
+  let open = false;
   const out: SqlToken[] = [];
   let i = 0;
   while (i < src.length) {
@@ -391,7 +412,11 @@ export function tokenizeSql(src: string): SqlToken[] {
     const rest = src.slice(i);
     let m: RegExpExecArray | null;
     if (/\s/.test(c)) i++;
-    else if (rest.startsWith("--") || c === "#") {
+    else if (c === "#" && /^##?[\p{L}_]/u.test(rest) && out.length && BEFORE_TABLE.has(out[out.length - 1]!.text.toLowerCase())) {
+      const text = /^#+[\p{L}\p{N}_$]*/u.exec(rest)![0];
+      out.push({ kind: "ident", text });
+      i += text.length;
+    } else if (rest.startsWith("--") || (c === "#" && !/^#>/.test(rest))) {
       const e = src.indexOf("\n", i);
       const text = src.slice(i, e < 0 ? src.length : e).trimEnd();
       out.push({ kind: "line_comment", text });
@@ -401,41 +426,52 @@ export function tokenizeSql(src: string): SqlToken[] {
       const text = src.slice(i, e < 0 ? src.length : e + 2);
       out.push({ kind: "block_comment", text });
       i += text.length;
-    } else if (c === "'" || c === '"' || c === "`") {
+    } else if ((m = /^\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$/u.exec(rest)) && src.indexOf(m[0], i + m[0].length) > 0) {
+      // PostgreSQL's $$ … $$ holds any text, often a function's body.
+      const e = src.indexOf(m[0], i + m[0].length) + m[0].length;
+      out.push({ kind: "string", text: src.slice(i, e) });
+      i = e;
+    } else if ((m = SQL_PLACEHOLDER.exec(rest)) && !(c === "%" && /[\p{L}\p{N}_)\]"'`]/u.test(src[i - 1] ?? ""))) {
+      out.push({ kind: "ident", text: m[0] });
+      i += m[0].length;
+    } else if (c === "'" || c === '"' || c === "`" || (m = /^(?:[nNeEbBxXrR]|[uU]&|_\w+)(?=')/.exec(rest))) {
+      // A letter before the quote belongs to the string: N'…', E'…', x'1F'.
+      const start = i;
+      if (c !== "'" && c !== '"' && c !== "`") i += m![0].length;
+      const c0 = src[i]!;
       // A doubled quote escapes itself; backslash escapes are kept as written.
       let j = i + 1;
       while (j < src.length) {
-        if (src[j] === "\\" && c === "'") j += 2;
-        else if (src[j] === c && src[j + 1] === c) j += 2;
-        else if (src[j] === c) break;
+        if (src[j] === "\\" && escapes.includes(c0)) j += 2;
+        else if (src[j] === c0 && src[j + 1] === c0) j += 2;
+        else if (src[j] === c0) break;
         else j++;
       }
-      out.push({ kind: c === "'" ? "string" : "ident", text: src.slice(i, j + 1) });
+      if (j >= src.length) open = true;
+      out.push({ kind: c0 === "'" ? "string" : "ident", text: src.slice(start, j + 1) });
       i = j + 1;
     } else if (c === "[") {
       const e = src.indexOf("]", i);
       const text = src.slice(i, e < 0 ? src.length : e + 1);
       out.push({ kind: "ident", text });
       i += text.length;
-    } else if ((m = /^(?:\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?)/i.exec(rest))) {
+    } else if ((m = /^(?:0x[0-9a-f_]+|\d[\d_]*\.?\d*(?:e[+-]?\d+)?[\p{L}\p{N}_$]*|\.\d+(?:e[+-]?\d+)?)/iu.exec(rest))) {
       out.push({ kind: "number", text: m[0] });
       i += m[0].length;
-    } else if ((m = /^[\p{L}_@$:][\p{L}\p{N}_$]*/u.exec(rest)) && !rest.startsWith("::")) {
+    } else if ((m = /^(?:@@?|[$:])?[\p{L}\p{N}_$]+/u.exec(rest))) {
       out.push({ kind: "word", text: m[0] });
       i += m[0].length;
     } else if (c === "," || c === "(" || c === ")" || c === ";" || c === ".") {
       const kind = ({ ",": "comma", "(": "open", ")": "close", ";": "semi", ".": "dot" } as const)[c];
       out.push({ kind, text: c, ...(c === "(" ? { space: i > 0 && /\s/.test(src[i - 1]!) } : {}) });
       i++;
-    } else if ((m = /^(?:::|<>|!=|<=|>=|\|\||->>|->|=>|[-+*/%=<>!~^&|?])/.exec(rest))) {
-      out.push({ kind: "op", text: m[0] });
-      i += m[0].length;
     } else {
-      out.push({ kind: "op", text: c });
-      i++;
+      const text = SQL_OPERATORS.find((op) => rest.startsWith(op)) ?? String.fromCodePoint(rest.codePointAt(0)!);
+      out.push({ kind: "op", text });
+      i += text.length;
     }
   }
-  return out;
+  return { tokens: out, open };
 }
 
 export interface SqlFormatOptions {
@@ -460,6 +496,7 @@ export function formatSql(src: string, o: SqlFormatOptions): string {
   let base = 0;
   let betweenPending = false;
   let prev: SqlToken | null = null;
+  let beforePrev: SqlToken | null = null;
   const words = (k: number, n: number) =>
     toks
       .slice(k, k + n)
@@ -477,6 +514,8 @@ export function formatSql(src: string, o: SqlFormatOptions): string {
       p?.kind === "open" ||
       (t.kind === "op" && t.text === "::") ||
       (p?.kind === "op" && p.text === "::") ||
+      // The sign of "-1"; never two of them together, that would begin a comment.
+      (p?.kind === "op" && (p.text === "-" || p.text === "+") && t.kind !== "op" && t.kind !== "line_comment" && (!beforePrev || ["op", "comma", "open"].includes(beforePrev.kind) || (beforePrev.kind === "word" && SQL_KEYWORDS.has(beforePrev.text.toLowerCase())))) ||
       // "count(" and "my_func(" stay together; "t (a, b)" keeps the space it was written with.
       (t.kind === "open" && p !== null && (FUNCTION_LIKE.has(p.text.toLowerCase()) || ((p.kind === "ident" || (p.kind === "word" && !SQL_KEYWORDS.has(p.text.toLowerCase()))) && !t.space)));
     cur += (noSpace ? "" : " ") + text;
@@ -484,6 +523,7 @@ export function formatSql(src: string, o: SqlFormatOptions): string {
 
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k]!;
+    beforePrev = k > 1 ? toks[k - 2]! : null;
     if (t.kind === "word") {
       const clause = CLAUSES.find((c) => words(k, c.split(" ").length) === c);
       const join = JOINS.find((c) => words(k, c.split(" ").length) === c);

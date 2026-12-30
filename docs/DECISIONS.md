@@ -4726,3 +4726,10 @@ All other number fields of the site were checked and already did.
 - **CSS:** spaces in strings were collapsed, and escaped quotes ("content-\[\'\'\]", Tailwind) stopped the tool. Both are kept as written.
   A comment in a selector no longer becomes a space, selectors in @supports and @scope are left alone, and empty @layer, @keyframes and
   @property rules stay, because they have an effect.
+
+## D-290 — SQL and YAML tools (2026-12-30)
+- **SQL:** operators ("&&", "@>", ":=", "<<"), prefixed strings (N'…'), 0x1F, 1_000 and placeholders (%s, ${x}, {{ y }}) got spaces inside, which
+  broke the query; they stay in one piece. $$ … $$ bodies are kept as they are. A backslash in a string is read as MySQL does, and as
+  standard SQL does when a string would otherwise never end ('C:\'). "#name" after FROM and the like is a temporary table, not a comment.
+- **YAML:** 119 real files and 6,000 random values were compared with Ruby's libyaml. An empty [] or {} at the top was written as nothing. Texts that
+  look like dates, and "<<", are written in quotes from JSON, because PyYAML, js-yaml and others read them as something else.
