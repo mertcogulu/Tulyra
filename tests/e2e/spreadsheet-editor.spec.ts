@@ -1535,6 +1535,38 @@ test.describe("Spreadsheet editor", () => {
     await expect(cell(page, "C1")).toHaveText("#NAME?");
   });
 
+  test("moves, copies, colours and hides sheets", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const sheets = [{ name: "Secret", rows: [["9"]], state: "hidden" as const }, { name: "One", rows: [["1"]] }, { name: "Two", rows: [["2"]] }];
+    await page.getByTestId("file-input").setInputFiles({ name: "tabs.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from(writeXlsx(sheets, { numbers: true, header: false })) });
+    const tabs = page.locator('[data-testid^="sheet-tab-"]:not(select)');
+    await expect(tabs).toHaveText(["One", "Two"]);
+    // The first visible sheet is the one shown.
+    await expect(cell(page, "A1")).toHaveText("1");
+    await expect(page.getByTestId("sheet-move-left")).toBeDisabled();
+    await page.getByTestId("sheet-move-right").click();
+    await expect(tabs).toHaveText(["Two", "One"]);
+    await expect(cell(page, "A1")).toHaveText("1");
+    await page.getByTestId("sheet-copy").click();
+    await expect(tabs).toHaveText(["Two", "One", "One (2)"]);
+    await page.getByTestId("sheet-tab-color").selectOption({ label: "Blue" });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(axe.violations).toEqual([]);
+    await page.getByTestId("sheet-tab-1").click();
+    await page.getByTestId("sheet-hide-sheet").click();
+    await expect(tabs).toHaveText(["One", "One (2)"]);
+    await page.getByTestId("sheet-hide-sheet").click();
+    await expect(page.getByTestId("sheet-hide-sheet")).toBeDisabled();
+    await expect(page.getByTestId("sheet-delete")).toBeDisabled();
+    await expect(page.getByTestId("sheet-show")).toContainText("Hidden sheets: 3");
+    await page.getByTestId("sheet-show").selectOption({ label: "Secret" });
+    await expect(tabs).toHaveText(["Secret", "One (2)"]);
+    await expect(cell(page, "A1")).toHaveText("9");
+    const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "tabs.xlsx")).path)), { hidden: true, styles: true }).sheets;
+    expect(saved.map((s) => [s.name, s.state, s.tabColor])).toEqual([["Secret", undefined, undefined], ["Two", "hidden", undefined], ["One", "hidden", undefined], ["One (2)", undefined, "0070C0"]]);
+  });
+
   test("filters rows, leaves hidden ones alone and saves the filter in XLSX", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const rows = [["Name", "Qty"], ["apple", "5"], ["pear", "12"], ["apple", "7"], ["fig", "12"]];

@@ -22788,6 +22788,10 @@
           "a": "Evet. Onları seçip Satırları gizle ya da Sütunları gizle'yi seçin. Satır numaraları ya da sütun harfleri arasındaki bir işaret gizli satırların yerini gösterir: yeniden göstermek için ona çift tıklayın ya da onları kapsayan bir alan seçip seçimdeki (ya da tüm) gizli satır veya sütunları göstermeyi seçin. Ok tuşları gizli satır ve sütunların üzerinden atlar. XLSX veya ODS dosyasındaki gizli satır ve sütunlar dosyayı açınca gizli kalır ve gizli olarak kaydedilir; çevrelerine eklenen satır ve sütunlarla birlikte kayarlar."
         },
         {
+          "q": "Sayfaların sırasını değiştirebilir, kopyalayabilir ya da gizleyebilir miyim?",
+          "a": "Evet, sayfa sekmelerinin yanındaki düğmelerle. Sayfa ekleme, yeniden adlandırma, silme ve sekmeye renk verme de oradadır. Formüller sayfalarını izler. Açılan dosyada gizli olan sayfalar gizli kalır ve yeniden göstermek için sekmelerin yanında listelenir; sayfayı gizlemek içindekileri korumaz. Gizli sayfalar XLSX, ODS ve XLS, sekme renkleri XLSX ve ODS dosyalarında saklanır. CSV dosyasında gördüğünüz sayfa bulunur."
+        },
+        {
           "q": "Hücreler web sayfalarına bağlantı verebilir mi?",
           "a": "Evet. Hücreleri seçin, Bağlantı'yı seçin (veya Ctrl+K'ye basın) ve bir web adresi, bir e-posta adresi ya da #Sayfa2!A1 gibi çalışma kitabında bir yer yazın. Bağlantılı hücrelerin altı çizilir; Ctrl+tık (Mac'te ⌘+tık) ya da paneldeki Bağlantıyı aç, web sayfasını yeni sekmede açar veya o yeri seçer. Yalnızca web, e-posta ve çalışma kitabı bağlantıları korunur: bilgisayardaki dosyalara giden bağlantılar atılır. XLSX veya ODS dosyasındaki bağlantılar dosyayı açınca korunur ve dosyaya kaydedilir."
         },
@@ -23175,7 +23179,15 @@
         "nameNone": "Henüz ad yok. Seçili hücrelere bir ad verin ve formüllerde kullanın: =SUM(Satislar) gibi.",
         "nameBad": "Ad bir harfle ya da _ ile başlar, boşluk içermez ve A1 gibi bir hücreye benzeyemez.",
         "nameCellsBad": "A1:B9 gibi hücreler, bir değer ya da başka ad içermeyen bir formül girin.",
-        "nameNote": "Adlar yalnızca .xlsx ve .ods dosyalarında korunur; bu biçime değerler kaydedilir."
+        "nameNote": "Adlar yalnızca .xlsx ve .ods dosyalarında korunur; bu biçime değerler kaydedilir.",
+        "sheetLeft": "Sayfayı sola taşı",
+        "sheetRight": "Sayfayı sağa taşı",
+        "sheetCopy": "Sayfayı kopyala",
+        "sheetHide": "Sayfayı gizle",
+        "sheetColor": "Sekme rengi",
+        "sheetNoColor": "Sekme rengi yok",
+        "sheetShow": "Gizli bir sayfayı göster",
+        "sheetsHidden": "Gizli sayfa: {count}"
       }
     },
     "presentation-editor": {

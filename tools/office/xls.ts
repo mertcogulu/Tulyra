@@ -6,6 +6,7 @@
  * and times as ISO text when their number format shows a date, TRUE/FALSE and error codes as
  * written. Formulas give their last calculated values (the stored result), and with `formulas` their text too.
  */
+import { firstShown, tidyStates } from "./tabs";
 import { INDEXED_COLORS, linkLook, tidyLink, tidyStyle, tidyStyles, withLink, withNotes, type StyleGrid } from "./cell-style";
 import { roundWidth, tidyWidths } from "./col-width";
 import { ordered, tidyMerges, type MergedRange } from "./merges";
@@ -178,7 +179,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
   const xfs: Uint8Array[] = [];
   const fonts: Uint8Array[] = [];
   let palette: string[] = INDEXED_COLORS;
-  const sheetsAt: { name: string; at: number; type: number }[] = [];
+  const sheetsAt: { name: string; at: number; type: number; state: number }[] = [];
   let sst: string[] = [];
   let sstParts: Uint8Array[] | null = null;
   // What formulas point to: other sheets (by way of the books they are in) and names.
@@ -216,7 +217,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
     else if (r.type === 0x0092 && d.length >= 2) palette = readPalette(d);
     else if (r.type === 0x0085) {
       const name = biff === 8 ? biff8String(d, 6, 1).text : latin(d, 7, d[6]!, decoder);
-      sheetsAt.push({ name, at: u32(d, 0), type: d[5]! });
+      sheetsAt.push({ name, at: u32(d, 0), type: d[5]!, state: d[4]! & 3 });
     } else if (r.type === 0x00fc) sstParts = [d];
     else if (withFormulas) {
       if (r.type === 0x01ae && d.length >= 4) books.push({ own: u16(d, 2) === 0x0401, addIn: u16(d, 2) === 0x3a01, names: [] });
@@ -491,6 +492,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
         ...some("widths", tidyWidths(widths)),
         ...some("heights", tidyWidths(lines)),
         ...some("hiddenRows", tidyHidden(hiddenRows, rows.length + 64)),
+        ...(s.state === 1 || s.state === 2 ? { state: s.state === 1 ? "hidden" : "veryHidden" } : {}),
         ...some("hiddenCols", tidyHidden(hiddenCols, cap)),
         ...some("freeze", freeze),
         ...some("conditional", rules?.list()),
@@ -500,6 +502,7 @@ export function readXls(data: Uint8Array, o: { formulas?: boolean; styles?: bool
     sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format", { detail: "no worksheets" });
+  tidyStates(sheets);
   return { sheets, info };
 }
 
@@ -621,6 +624,9 @@ const XF_BOLD = 19;
 export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   const used = new Set<string>();
   const sheets = (input.length ? input : [{ name: "Sheet1", rows: [] }]).map((s) => ({ name: sheetName(s.name, used), rows: s.rows.slice(0, XLS_MAX_ROWS).map((r) => r.slice(0, XLS_MAX_COLS)), from: s }));
+  // Hidden sheets come with the formatting; one has to be visible.
+  const hides = !!o.styles && input.some((s) => !s.state);
+  const shownFirst = hides ? firstShown(input) : 0;
   const formats = xlsFormats(XF_BOLD + 1, 6, 166);
   const strings: string[] = [];
   const index = new Map<string, number>();
@@ -679,7 +685,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
     }
     const panes = freeze ?? (o.header && sheet.rows.length > 1 ? { rows: 1, cols: 0 } : null);
     const frozen = !!panes;
-    b.record(0x023e, fields([["u16", (si === 0 ? 0x0600 : 0) | 0x00b6 | (frozen ? 0x0108 : 0)], ["u16", 0], ["u16", 0], ["u16", 0x40], ["u16", 0], ["u16", 0], ["u16", 0], ["u32", 0]]));
+    b.record(0x023e, fields([["u16", (si === shownFirst ? 0x0600 : 0) | 0x00b6 | (frozen ? 0x0108 : 0)], ["u16", 0], ["u16", 0], ["u16", 0x40], ["u16", 0], ["u16", 0], ["u16", 0], ["u32", 0]]));
     if (panes) b.record(0x0041, fields([["u16", panes.cols], ["u16", panes.rows], ["u16", panes.rows], ["u16", panes.cols], ["u8", panes.rows && panes.cols ? 0 : panes.rows ? 2 : 1], ["u8", 0]]));
     const joined = tidyMerges(merges, XLS_MAX_ROWS, XLS_MAX_COLS) ?? [];
     for (let i = 0; i < joined.length; i += 1000) {
@@ -699,7 +705,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   const g = new Out();
   g.record(0x0809, fields([["u16", 0x0600], ["u16", 0x0005], ["u16", 0x0dbb], ["u16", 0x07cc], ["u32", 0], ["u32", 6]]));
   g.record(0x0042, fields([["u16", 1200]]));
-  g.record(0x003d, fields([["u16", 0], ["u16", 0], ["u16", 0x3a5c], ["u16", 0x23be], ["u16", 0x0038], ["u16", 0], ["u16", 0], ["u16", 1], ["u16", 0x0258]]));
+  g.record(0x003d, fields([["u16", 0], ["u16", 0], ["u16", 0x3a5c], ["u16", 0x23be], ["u16", 0x0038], ["u16", shownFirst], ["u16", 0], ["u16", 1], ["u16", 0x0258]]));
   g.record(0x0022, fields([["u16", 0]]));
   const font = (bold: boolean) => fields([["u16", 200], ["u16", 0], ["u16", 0x7fff], ["u16", bold ? 700 : 400], ["u16", 0], ["u8", 0], ["u8", 0], ["u8", 0], ["u8", 0], xlString("Arial", 1)]);
   // Font index 4 doesn't exist in BIFF, so the fifth FONT record is index 5 (bold).
@@ -726,7 +732,7 @@ export function writeXls(input: Sheet[], o: WriteXlsOptions): Uint8Array {
   const boundAt: number[] = [];
   for (const s of sheets) {
     boundAt.push(g.length + 4);
-    g.record(0x0085, fields([["u32", 0], ["u8", 0], ["u8", 0], xlString(s.name, 1)]));
+    g.record(0x0085, fields([["u32", 0], ["u8", hides && s.from.state ? (s.from.state === "hidden" ? 1 : 2) : 0], ["u8", 0], xlString(s.name, 1)]));
   }
   writeSst(g, strings, total);
   g.record(0x000a, new Uint8Array(0));

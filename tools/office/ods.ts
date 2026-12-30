@@ -5,6 +5,7 @@
  * "14:30:00", booleans as TRUE/FALSE and text as is. Formulas are read as
  * their last calculated values. Own code.
  */
+import { firstShown, tidyStates } from "./tabs";
 import { inlineNames, keptNames, type DefinedName } from "./sheet/names";
 import { fromOdf, odfNameText, odfNameXml } from "./sheet/odf-formula";
 import { zipSync } from "fflate";
@@ -299,6 +300,11 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     .forEach((t, i) => addNames(t, String(i)));
   const kept = o.names ? keptNames(names, labels, elements(book).filter((x) => x.name === "table:table").map((x) => x.attrs["table:name"] ?? "")) : [];
   const inline = inlineNames(names);
+  // The properties of each sheet's style: whether it is shown, and its tab's colour.
+  const tabs = new Map<string, Record<string, string>>();
+  const auto = o.hidden || o.styles ? find(root, "office:automatic-styles") : undefined;
+  for (const st of auto ? elements(auto) : [])
+    if (st.name === "style:style" && st.attrs["style:family"] === "table") tabs.set(st.attrs["style:name"] ?? "", elements(st).find((p) => p.name === "style:table-properties")?.attrs ?? {});
   const filters = o.filter ? readOdfFilters(book) : null;
   for (const table of elements(book)) {
     if (table.name !== "table:table") continue;
@@ -492,6 +498,12 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
       const tidy = tidyStyles(grid);
       if (tidy) sheet.styles = tidy;
     }
+    if (o.hidden && tabs.get(table.attrs["table:style-name"] ?? "")?.["table:display"] === "false") sheet.state = "hidden";
+    if (o.styles) {
+      const at = tabs.get(table.attrs["table:style-name"] ?? "");
+      const tab = /^#([\da-f]{6})$/i.exec(at?.["table:tab-color"] ?? at?.["tableooo:tab-color"] ?? "");
+      if (tab) sheet.tabColor = tab[1]!.toUpperCase();
+    }
     if (linkRuns.length) {
       // Links are kept within the data.
       const grid = (sheet.styles ?? []).map((line) => line.slice());
@@ -509,6 +521,7 @@ export function readOds(data: Uint8Array, o: { widths?: boolean; heights?: boole
     sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format");
+  tidyStates(sheets);
   return { sheets, ...(kept.length ? { names: kept } : {}) };
 }
 
@@ -550,6 +563,15 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     return name;
   };
   const colStyles = new Map<string, string>();
+  const hides = sheets.some((s) => !s.state);
+  const tabStyles = new Map<string, string>();
+  const tabStyle = (s: Sheet) => {
+    const hidden = hides && !!s.state;
+    if (!hidden && !s.tabColor) return "";
+    const props = `table:display="${!hidden}"${s.tabColor ? ` table:tab-color="#${s.tabColor.toLowerCase()}"` : ""}`;
+    if (!tabStyles.has(props)) tabStyles.set(props, `ta${tabStyles.size + 1}`);
+    return ` table:style-name="${tabStyles.get(props)!}"`;
+  };
   const colStyle = (length: string) => {
     let name = colStyles.get(length);
     if (!name) {
@@ -659,12 +681,15 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     return entry.name;
   };
   const frozenTables: [string, Freeze][] = [];
+  const opens = firstShown(sheets);
+  let openName = "";
   const entryRules: string[] = [];
   const filterRanges: string[] = [];
   const tables = sheets
     .map((sheet, sheetIndex) => {
       const width = sheet.rows.reduce((w, r) => Math.max(w, r.length), 0);
       const name = sheetName(sheet.name, used);
+      if (sheetIndex === opens) openName = name;
       // Rules for entries: listed for the whole workbook, and named by their cells.
       const entries = rowsOfRules(
         (sheet.validations ?? []).map((v) => {
@@ -770,7 +795,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
         .join("");
       const freeze = sheet.freeze && tidyFreeze(sheet.freeze);
       if (freeze) frozenTables.push([name, freeze]);
-      return `<table:table table:name="${esc(name)}">${cols}${moreCols}${rows + below || "<table:table-row><table:table-cell/></table:table-row>"}${sheet.conditional ? odfConditionalXml(sheet.conditional, name, ruleStyle, esc) : ""}</table:table>`;
+      return `<table:table table:name="${esc(name)}"${tabStyle(sheet)}>${cols}${moreCols}${rows + below || "<table:table-row><table:table-cell/></table:table-row>"}${sheet.conditional ? odfConditionalXml(sheet.conditional, name, ruleStyle, esc) : ""}</table:table>`;
     })
     .join("");
 
@@ -780,7 +805,10 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
     '<number:date-style style:name="N1"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/></number:date-style>' +
     '<number:date-style style:name="N2"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/><number:text> </number:text><number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/></number:date-style>' +
     '<number:time-style style:name="N3" number:truncate-on-overflow="false"><number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/></number:time-style>';
+  // Frozen panes, and the sheet shown first when that isn't the first one, are view settings.
+  const viewed = frozenTables.length > 0 || opens > 0;
   const automatic =
+    [...tabStyles].map(([props, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties ${props}/></style:style>`).join("") +
     [...colStyles].map(([length, name]) => `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${length}"/></style:style>`).join("") +
     [...rowStyles].map(([length, name]) => `<style:style style:name="${name}" style:family="table-row"><style:table-row-properties style:row-height="${length}" style:use-optimal-row-height="false"/></style:style>`).join("") +
     '<style:style style:name="ceH" style:family="table-cell" style:parent-style-name="Default"><style:text-properties fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"/></style:style>' +
@@ -796,11 +824,11 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta ${NS}><office:meta><meta:generator>Tulyra</meta:generator></office:meta></office:document-meta>`;
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>
-<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODS_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${frozenTables.length ? '<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>' : ""}</manifest:manifest>`;
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${ODS_MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>${viewed ? '<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>' : ""}</manifest:manifest>`;
   // Frozen panes live in the view settings, as LibreOffice writes them.
   const item = (name: string, type: string, value: string | number) => `<config:config-item config:name="${name}" config:type="${type}">${value}</config:config-item>`;
   const settings = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:view-settings"><config:config-item-map-indexed config:name="Views"><config:config-item-map-entry>${item("ViewId", "string", "view1")}<config:config-item-map-named config:name="Tables">${frozenTables
+<office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:view-settings"><config:config-item-map-indexed config:name="Views"><config:config-item-map-entry>${item("ViewId", "string", "view1")}${opens ? item("ActiveTable", "string", esc(openName)) : ""}<config:config-item-map-named config:name="Tables">${frozenTables
     .map(
       ([name, f]) =>
         `<config:config-item-map-entry config:name="${esc(name)}">${item("HorizontalSplitMode", "short", f.cols ? 2 : 0)}${item("VerticalSplitMode", "short", f.rows ? 2 : 0)}${item("HorizontalSplitPosition", "int", f.cols)}${item("VerticalSplitPosition", "int", f.rows)}${item("ActiveSplitRange", "short", 2)}${item("PositionLeft", "int", 0)}${item("PositionRight", "int", f.cols)}${item("PositionTop", "int", 0)}${item("PositionBottom", "int", f.rows)}</config:config-item-map-entry>`,
@@ -815,7 +843,7 @@ export function writeOds(sheets: Sheet[], o: WriteOdsOptions): Uint8Array {
       "content.xml": [enc.encode(content), { mtime }],
       "styles.xml": [enc.encode(styles), { mtime }],
       "meta.xml": [enc.encode(meta), { mtime }],
-      ...(frozenTables.length ? { "settings.xml": [enc.encode(settings), { mtime }] as [Uint8Array, { mtime: Date }] } : {}),
+      ...(viewed ? { "settings.xml": [enc.encode(settings), { mtime }] as [Uint8Array, { mtime: Date }] } : {}),
     },
     { level: 6 },
   );

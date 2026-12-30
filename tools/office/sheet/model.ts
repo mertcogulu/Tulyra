@@ -3,6 +3,7 @@
  * that keep formulas pointing at the same cells (as Excel does when rows, columns or sheets
  * change), and recalculation on demand with circular references reported.
  */
+import type { SheetState } from "../tabs";
 import { inlineNames, type DefinedName } from "./names";
 import { styleKey, tidyStyle, tidyStyles, type CellStyle, type StyleGrid } from "../cell-style";
 import { roundWidth, tidyWidths } from "../col-width";
@@ -41,6 +42,9 @@ export interface EditSheet {
   validations?: Validation[];
   /** The table with filter buttons (see filter.ts); the rows it hides are among the hidden ones. */
   filter?: SheetFilter;
+  /** Whether the sheet is hidden, and its tab's colour ("C00000"). */
+  state?: SheetState;
+  tabColor?: string;
 }
 export interface EditBook {
   sheets: EditSheet[];
@@ -366,6 +370,46 @@ export function deleteSheet(book: EditBook, sheet: number): EditBook {
   return rewriteFormulas(rest, (src) => renameSheetReferences(src, old, null));
 }
 
+/** A sheet moved to another place in the order. */
+export function moveSheet(book: EditBook, from: number, to: number): EditBook {
+  if (from === to || !book.sheets[from] || !book.sheets[to]) return book;
+  const sheets = book.sheets.filter((_, i) => i !== from);
+  sheets.splice(to, 0, book.sheets[from]);
+  return { ...book, sheets };
+}
+
+/** A copy of a sheet right after it; formulas that name the sheet point to the copy. */
+export function copySheet(book: EditBook, sheet: number): EditBook {
+  const s = { ...book.sheets[sheet]! };
+  delete s.state;
+  // "Data (2)", "Data (3)" and so on, as in Excel.
+  const base = s.name.replace(/ \(\d{1,4}\)$/, "");
+  const taken = new Set(book.sheets.map((x) => x.name.toLowerCase()));
+  let n = 2;
+  const numbered = () => `${base.slice(0, 28 - String(n).length)} (${n})`;
+  while (taken.has(numbered().toLowerCase())) n++;
+  const name = freeSheetName(book, numbered());
+  const copy = rewriteFormulas({ sheets: [s] }, (src) => renameSheetReferences(src, s.name, name)).sheets[0]!;
+  return { ...book, sheets: [...book.sheets.slice(0, sheet + 1), { ...copy, name }, ...book.sheets.slice(sheet + 1)] };
+}
+
+/** A sheet hidden or shown; the last visible one stays. */
+export function hideSheet(book: EditBook, sheet: number, hide: boolean): EditBook {
+  if (hide && !book.sheets.some((s, i) => i !== sheet && !s.state)) return book;
+  const s = { ...book.sheets[sheet]! };
+  if (hide) s.state = "hidden";
+  else delete s.state;
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? s : x)) };
+}
+
+/** The colour of a sheet's tab ("C00000"), or none. */
+export function setTabColor(book: EditBook, sheet: number, color: string | null): EditBook {
+  const s = { ...book.sheets[sheet]! };
+  if (color) s.tabColor = color;
+  else delete s.tabColor;
+  return { ...book, sheets: book.sheets.map((x, i) => (i === sheet ? s : x)) };
+}
+
 /** Cells copied from (r0, c0) and pasted at (row, col): formulas move with relative references unless `shift` is false (cut and paste). */
 export function pasteEdits(block: string[][], r0: number, c0: number, row: number, col: number, shift: boolean): CellEdit[] {
   const edits: CellEdit[] = [];
@@ -660,6 +704,8 @@ export function bookFromSheets(sheets: Sheet[], names?: DefinedName[]): EditBook
       const validations = readableRules(s.validations, known);
       if (validations) sheet.validations = validations;
       if (s.filter) sheet.filter = s.filter;
+      if (s.state) sheet.state = s.state;
+      if (s.tabColor) sheet.tabColor = s.tabColor;
       return sheet;
     }),
   };
@@ -684,7 +730,7 @@ export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[];
     (s, si): Sheet => ({
       name: s.name,
       // Formulas the editor can't read would break the file: it gets their values.
-      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
+      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && (calc.note(si, r, c) === "kept" || foreign(calc.note(si, r, c), /^(ORG|COM)\./i)) ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
       ...(s.conditional ? { conditional: s.conditional.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
       ...(s.validations ? { validations: s.validations.map((rule) => mapRule(rule, (f) => "=" + fileFormula(f.slice(1)))) } : {}),
       ...(s.filter ? { filter: s.filter } : {}),
@@ -734,7 +780,7 @@ export function valueSheets(book: EditBook, calc: Calculator): Sheet[] {
     rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) ? calc.display(si, r, c) : raw.startsWith("'") ? raw.slice(1) : raw))),
     ...(s.widths ? { widths: s.widths } : {}),
     ...(s.heights ? { heights: s.heights } : {}),
-    ...(s.freeze ? { freeze: s.freeze } : {}),
+    ...(s.state ? { state: s.state } : {}), ...(s.tabColor ? { tabColor: s.tabColor } : {}), ...(s.freeze ? { freeze: s.freeze } : {}),
     ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}),
     ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}),
     ...(s.styles ? { styles: s.styles } : {}),
