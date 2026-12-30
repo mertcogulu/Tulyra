@@ -13,6 +13,7 @@
 import { deflateSync, Inflate } from "fflate";
 import { crc32 } from "./zip-reader";
 import { archivePaths, isPrecompressed } from "./zip-writer";
+import { UNIX_ENTRY } from "./zip-entry";
 
 /* ---------- AES block cipher (FIPS-197), encryption direction only ---------- */
 
@@ -269,7 +270,7 @@ export async function createEncryptedZip(inputs: readonly EncryptInput[], passwo
     const central = new Uint8Array(46 + name.length + extra.length);
     const cv = new DataView(central.buffer);
     cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 63, true);
+    cv.setUint16(4, (UNIX_ENTRY.os << 8) | 63, true);
     cv.setUint16(6, version, true);
     cv.setUint16(8, flags, true);
     cv.setUint16(10, storedMethod, true);
@@ -280,6 +281,7 @@ export async function createEncryptedZip(inputs: readonly EncryptInput[], passwo
     cv.setUint32(24, input.data.length, true);
     cv.setUint16(28, name.length, true);
     cv.setUint16(30, extra.length, true);
+    cv.setUint32(38, UNIX_ENTRY.attrs, true);
     cv.setUint32(42, offset, true);
     central.set(name, 46);
     central.set(extra, 46 + name.length);

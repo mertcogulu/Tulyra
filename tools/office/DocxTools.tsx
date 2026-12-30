@@ -17,6 +17,7 @@ import { TextBox, useTextBox } from "@/tools/text/TextBox";
 import type { ToolUiProps } from "@/tools/types";
 import { docxStats, docxToHtml, docxToText, readDocx, type DocxDocument } from "./docx";
 import { textToDocx } from "./write-docx";
+import { UNIX_ENTRY } from "@/tools/archive/zip-entry";
 
 type Ui = Record<string, string>;
 const uiOf = (m: unknown) => (m as { ui: Ui }).ui;
@@ -178,7 +179,7 @@ export function DocxImagesTool({ slug, input, messages }: ToolUiProps<FileInputS
   function downloadAll() {
     const zip: Record<string, Uint8Array> = {};
     for (const m of items) if (m.bytes) zip[m.name] = m.bytes;
-    saveBlob(zipSync(zip, { level: 0 }) as Uint8Array<ArrayBuffer>, sanitizeFileName(`${base}-images.zip`, ".zip", "images"), "application/zip");
+    saveBlob(zipSync(zip, { level: 0, ...UNIX_ENTRY }) as Uint8Array<ArrayBuffer>, sanitizeFileName(`${base}-images.zip`, ".zip", "images"), "application/zip");
   }
 
   return (

@@ -14,6 +14,7 @@ import { sanitizeFileName } from "@/lib/validation/files";
 import { readMetadata, removeLocation, type Gps } from "@/tools/image/metadata";
 import type { ToolUiProps } from "@/tools/types";
 import { cleanDocument, DocError, readDocument, type DocInfo } from "./docmeta";
+import { UNIX_ENTRY } from "@/tools/archive/zip-entry";
 
 type Ui = Record<string, string>;
 const uiOf = (m: unknown) => (m as { ui: Ui }).ui;
@@ -105,7 +106,7 @@ export function RemoveLocationTool({ slug, input, messages }: ToolUiProps<FileIn
       used.add(name.toLowerCase());
       zip[name] = d.result!.bytes;
     }
-    saveBlob(zipSync(zip, { level: 0 }), "no-location.zip", "application/zip");
+    saveBlob(zipSync(zip, { level: 0, ...UNIX_ENTRY }), "no-location.zip", "application/zip");
   }
   const coord = (g: Gps) => `${g.latitude.toLocaleString(locale, { maximumFractionDigits: 5 })}, ${g.longitude.toLocaleString(locale, { maximumFractionDigits: 5 })}`;
 

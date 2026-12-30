@@ -13,6 +13,7 @@ import { sanitizeFileName } from "@/lib/validation/files";
 import type { ToolUiProps } from "@/tools/types";
 import { canvasBlob, drawFrame, evenTimes, everyTimes, fitWidth, openVideo, seek, VideoDecodeError } from "./capture";
 import { clock, ErrorLine, parseClock, stemOf, useObjectUrl, useVideoFile, videoCodec, VideoPicker } from "./shared";
+import { UNIX_ENTRY } from "@/tools/archive/zip-entry";
 
 const MAX_FRAMES = 500;
 type Mode = "interval" | "count" | "times";
@@ -106,7 +107,7 @@ export function VideoFramesTool({ slug, input, messages }: ToolUiProps<FileInput
   async function downloadZip() {
     const entries: Record<string, Uint8Array> = {};
     for (const f of frames) entries[f.name] = new Uint8Array(await f.blob.arrayBuffer());
-    const zip = zipSync(entries, { level: 0 });
+    const zip = zipSync(entries, { level: 0, ...UNIX_ENTRY });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([zip as Uint8Array<ArrayBuffer>], { type: "application/zip" }));
     a.download = sanitizeFileName(`${file ? stemOf(file) : "video"}${ui.suffix}.zip`, ".zip", "frames");

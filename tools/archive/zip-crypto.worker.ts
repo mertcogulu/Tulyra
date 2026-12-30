@@ -5,6 +5,7 @@ import { serveWorker } from "@/lib/workers/serve";
 import { createEncryptedZip, decryptEntry, encryptionOf } from "./zip-crypto";
 import type { CryptoEntry, ZipCryptoWorkerMethods } from "./zip-crypto-api";
 import { listZip, type ZipEntry } from "./zip-reader";
+import { UNIX_ENTRY } from "./zip-entry";
 
 type P<M extends keyof ZipCryptoWorkerMethods> = ZipCryptoWorkerMethods[M]["payload"];
 
@@ -57,6 +58,6 @@ serveWorker({
       done += e.size;
       progress(done, total);
     }
-    return { result: { ok: true as const, files: files.length, blob: new Blob([zipSync(out) as Uint8Array<ArrayBuffer>], { type: "application/zip" }) } };
+    return { result: { ok: true as const, files: files.length, blob: new Blob([zipSync(out, { ...UNIX_ENTRY }) as Uint8Array<ArrayBuffer>], { type: "application/zip" }) } };
   },
 });

@@ -4,6 +4,7 @@
  * compressed), which keeps zipping fast and memory use predictable.
  */
 import { zipSync, type Zippable } from "fflate";
+import { UNIX_ENTRY } from "@/tools/archive/zip-entry";
 
 export interface ZipEntry {
   name: string;
@@ -31,5 +32,5 @@ export function zipFiles(entries: readonly ZipEntry[]): Uint8Array {
   entries.forEach((e, i) => {
     tree[names[i]] = [e.bytes, { level: 0 }];
   });
-  return zipSync(tree);
+  return zipSync(tree, { ...UNIX_ENTRY });
 }

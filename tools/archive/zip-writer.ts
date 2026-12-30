@@ -7,6 +7,7 @@
  */
 import { Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { ToolError } from "@/lib/validation/errors";
+import { UNIX_ENTRY } from "./zip-entry";
 
 export type ZipLevel = "store" | "normal" | "max";
 
@@ -68,6 +69,11 @@ export async function createZip(
   for (const [i, input] of inputs.entries()) {
     const path = paths[i];
     const entry = level === "store" || isPrecompressed(path) ? new ZipPassThrough(path) : new ZipDeflate(path, { level: LEVEL[level] });
+    Object.assign(entry, UNIX_ENTRY);
+    // The entry's sizes follow its data (bit 3). fflate says so before the data only, not in the archive's directory, and 7-Zip
+    // reports the difference as a headers error. Its flag is stored shifted by one bit.
+    const flagged = entry as { flag?: number };
+    flagged.flag = (flagged.flag ?? 0) | 4;
     // DOS timestamps start in 1980; fflate rejects earlier dates.
     entry.mtime = Math.max(input.lastModified || Date.now(), Date.UTC(1980, 0, 2));
     zip.add(entry);

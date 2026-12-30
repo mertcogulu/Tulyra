@@ -21,6 +21,7 @@ import { encodeDib, writeIco } from "./ico";
 import { MAX_INPUT_PIXELS } from "./shared/geometry";
 import { containRect, coverRect, FAVICON_PNGS, faviconHtml, fitFontSize, ICO_SIZES, ogTags, SOCIAL_PRESETS, webManifest, wrapText, type SocialPresetId } from "./social";
 import { DEFAULT_SVGO, optimizeSvg, SvgError, withPixelSize, type SvgoOptions } from "./svg-optimize";
+import { UNIX_ENTRY } from "@/tools/archive/zip-entry";
 
 type Ui = Record<string, string> & { presets?: Record<string, string>; options?: Record<string, string> };
 const uiOf = (m: unknown) => (m as { ui: Ui }).ui;
@@ -455,7 +456,7 @@ export function FaviconGeneratorTool({ slug, input, messages }: ToolUiProps<File
       );
       files["site.webmanifest"] = new TextEncoder().encode(webManifest(appName.trim(), appName.trim().slice(0, 12), theme, transparent ? "#ffffff" : bg));
       files["favicon-snippet.html"] = new TextEncoder().encode(html + "\n");
-      save(zipSync(files, { level: 6 }), sanitizeFileName(`${source && mode === "image" ? source.name : "favicon"}-favicons`, ".zip", "favicons"), "application/zip");
+      save(zipSync(files, { level: 6, ...UNIX_ENTRY }), sanitizeFileName(`${source && mode === "image" ? source.name : "favicon"}-favicons`, ".zip", "favicons"), "application/zip");
       setDone(format(ui.done!, { n: Object.keys(files).length }));
       recordRecent(slug);
     } finally {
@@ -587,7 +588,7 @@ export function SocialImageResizerTool({ slug, input, messages }: ToolUiProps<Fi
       } else {
         const files: Record<string, Uint8Array> = {};
         for (const p of presets) files[fileFor(p)] = new Uint8Array(await (await encode(p)).arrayBuffer());
-        save(zipSync(files, { level: 0 }), sanitizeFileName(`${source.name}-social`, ".zip", "social"), "application/zip");
+        save(zipSync(files, { level: 0, ...UNIX_ENTRY }), sanitizeFileName(`${source.name}-social`, ".zip", "social"), "application/zip");
       }
       recordRecent(slug);
     } finally {

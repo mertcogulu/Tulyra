@@ -4409,3 +4409,14 @@ with this project. What they showed wrong is fixed:
 - **RTF, reading:** the separator macOS writes for a line break (U+2028) becomes a line break.
 - **Not changed:** macOS doesn't show DOCX highlights. Shading as well would show there, but Word's "no highlight" wouldn't remove it.
 - **Still open:** no file was opened in Word, Excel, PowerPoint or LibreOffice.
+
+## D-255 — ZIP files that unzip and 7-Zip open without complaint (2026-12-30)
+Written archives, media and slides were opened with programs that share no code with this project. ZIP files had two faults, now fixed:
+
+- **Names with letters like "ğ" or "你":** entries said they came from DOS, so the unzip command of macOS took their UTF-8 names for an old code
+  page and could not extract them. Entries now say Unix, as ordinary files (`rw-r--r--`), in every tool that saves a ZIP of the user's files.
+- **Create ZIP:** fflate's streaming writer says "sizes follow the data" before the data but not in the archive's directory, and 7-Zip reported a
+  headers error for every entry. Both now say it. This sets fflate's own `flag` field; `zip-headers.test.ts` fails if an update changes it.
+- **Checked:** ZIP (plain, ZipCrypto, AES), 7z and TAR with 7-Zip, unzip, bsdtar, ditto and Python; WAV and FLAC with afconvert; PNG, GIF and ICO with
+  sips; a PPTX slide with text, lists, shapes, a table and a picture in Quick Look.
+- **Not checked:** AVIF and video, which need a browser's encoder, and Windows Explorer.

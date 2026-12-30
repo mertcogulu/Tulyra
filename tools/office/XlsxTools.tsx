@@ -16,6 +16,7 @@ import { detectDelimiter, parseCsv, writeCsv, type Delimiter } from "@/tools/dat
 import { TextBox, useTextBox } from "@/tools/text/TextBox";
 import type { ToolUiProps } from "@/tools/types";
 import { readXlsx, writeXlsx, type XlsxBook } from "./xlsx";
+import { UNIX_ENTRY } from "@/tools/archive/zip-entry";
 
 type Ui = Record<string, string>;
 const uiOf = (m: unknown) => (m as { ui: Ui }).ui;
@@ -193,7 +194,7 @@ export function XlsxToCsvTool({ slug, input, messages }: ToolUiProps<FileInputSp
     const enc = new TextEncoder();
     const files: Record<string, Uint8Array> = {};
     for (const s of book.sheets) files[sanitizeFileName(`${s.name}${ext}`, ext, "sheet")] = enc.encode(csvOf(s.rows));
-    saveBlob(zipSync(files) as Uint8Array<ArrayBuffer>, sanitizeFileName(`${base}.zip`, ".zip", "sheets"), "application/zip");
+    saveBlob(zipSync(files, { ...UNIX_ENTRY }) as Uint8Array<ArrayBuffer>, sanitizeFileName(`${base}.zip`, ".zip", "sheets"), "application/zip");
   }
 
   return (

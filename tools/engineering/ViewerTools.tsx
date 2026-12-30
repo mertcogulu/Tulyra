@@ -15,6 +15,7 @@ import { formatNumber } from "@/tools/units/units";
 import { glbToGltf, gltfToGlb, gltfTriangles, GltfParseError, parseGlb, parseGltfJson, resolveBuffers, resourceKey, summarize, type GltfJson, type GltfSummary } from "./gltf";
 import { MeshParseError, parseMesh } from "./mesh";
 import { MeshViewer, type ViewerLabels } from "./MeshViewer";
+import { UNIX_ENTRY } from "@/tools/archive/zip-entry";
 
 type Ui = Record<string, string> & { errors?: Record<string, string> };
 const uiOf = (m: unknown) => (m as { ui: Ui }).ui;
@@ -294,7 +295,7 @@ export function GlbToGltfTool({ slug, input, messages }: ToolUiProps<FileInputSp
       } else {
         const entries: Record<string, Uint8Array> = { [gltfName]: new TextEncoder().encode(res.gltf) };
         for (const x of res.files) entries[x.name] = x.bytes;
-        const zip = zipSync(entries, { level: 0 });
+        const zip = zipSync(entries, { level: 0, ...UNIX_ENTRY });
         setBlob(new Blob([zip as BlobPart], { type: "application/zip" }));
         setState({ kind: "ready", name: sanitizeFileName(base, ".zip", "model"), size: zip.length, files: Object.keys(entries), summary });
       }
