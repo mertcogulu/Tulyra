@@ -256,11 +256,23 @@ function flatten(obj: Record<string, unknown>, prefix: string, out: Record<strin
   }
 }
 
+type RowsResult = { ok: true; rows: string[][] } | { ok: false; error: JsonToCsvError };
+
 /**
  * An array of objects becomes a table with the union of keys (in order of first use);
  * an array of arrays is written as is; a single object is one row; an array of plain values is one column.
  */
-export function jsonToRows(text: string, flattenNested: boolean): { ok: true; rows: string[][] } | { ok: false; error: JsonToCsvError } {
+export function jsonToRows(text: string, flattenNested: boolean): RowsResult {
+  try {
+    return readRows(text, flattenNested);
+  } catch (e) {
+    // Thousands of levels are more than the browser can follow.
+    if (e instanceof RangeError) return { ok: false, error: "not_table" };
+    throw e;
+  }
+}
+
+function readRows(text: string, flattenNested: boolean): RowsResult {
   let value: unknown;
   try {
     value = parseExact(text, true);

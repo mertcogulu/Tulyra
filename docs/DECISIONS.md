@@ -4659,3 +4659,11 @@ All other number fields of the site were checked and already did.
 - **Order:** columns named with whole numbers, such as years, keep their place between CSV and JSON; JavaScript objects put them first.
 - **Extra cells:** cells beyond the header row are kept when CSV files are merged by name too.
 - The JSON, YAML and XML tools were checked and already kept numbers as written.
+
+## D-282 — Long numbers in tables, and nesting without gaps (2026-12-30)
+- **Order and account numbers:** two numbers of more than 15 digits could count as equal. Sorting and "greater/less than" compare all digits.
+  The column profile shows such columns as text: a sum or an average of them has no meaning.
+- **Nesting flat JSON:** "sales.2024" made a list of 2,025 places, a large number could stop the page, and "s.x" next to "s.0" was lost. A list
+  is made only when its places run from 0 without a gap; otherwise the numbers are keys. An empty object or null gives way to keys below it.
+- **Very deep JSON** (thousands of levels) is refused with a message instead of an error of the page.
+- The spreadsheet editor was checked: it already keeps numbers of more than 15 digits as text.

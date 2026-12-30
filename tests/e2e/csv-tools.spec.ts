@@ -72,6 +72,17 @@ test.describe("CSV tools", () => {
     await expect(page.getByTestId("csv-output")).toHaveValue('[{"city":"Van","2024":1,"2023":2,"column_4":"extra"}]\n');
   });
 
+  test("nests years and long numbers, and explains JSON with too many levels", async ({ page }) => {
+    await page.goto("/en/tools/flatten-nested-json/");
+    await page.getByTestId("fj-mode").selectOption("unflatten");
+    const input = page.locator("textarea").first();
+    await input.fill('{"sales.2024":12345678901234567890,"tags.0":"a"}');
+    await expect(page.locator("textarea").last()).toHaveValue(/"2024": 12345678901234567890\n\s+\},\n\s+"tags": \[\n\s+"a"/);
+    await page.getByTestId("fj-mode").selectOption("flatten");
+    await input.fill("[".repeat(20000) + "]".repeat(20000));
+    await expect(page.getByTestId("fj-error")).toHaveText("This JSON is nested too deeply.");
+  });
+
   test("TSV to CSV, CSV to TSV and the delimiter converter", async ({ page }) => {
     await page.goto("/en/tools/tsv-to-csv/");
     await expect(page.getByTestId("csv-output")).toHaveValue('id,name,city\n1,Ada Lovelace,London\n2,"Doe, Jane",Paris\n');

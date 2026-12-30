@@ -53,6 +53,17 @@ export function toNumber(s: string, style: NumberStyle = "unknown"): number | nu
   return Number.isFinite(n) ? n : null;
 }
 
+const WHOLE = /^-?\d{16,400}$/;
+
+/** The order of two cells read as `a` and `b`; whole numbers too long for that, such as order numbers, by all their digits. */
+export function compareNumbers(a: number, b: number, x: string, y: string): number {
+  if (a !== b) return a - b;
+  const [s, t] = [x.trim(), y.trim()];
+  if (s === t || !WHOLE.test(s) || !WHOLE.test(t)) return 0;
+  const [m, n] = [BigInt(s), BigInt(t)];
+  return m < n ? -1 : m > n ? 1 : 0;
+}
+
 /** The style of each column of a table; a column that doesn't tell follows the rest of the table. */
 export function columnStyles(rows: readonly (readonly string[])[]): (column: number) => NumberStyle {
   const known = new Map<number, NumberStyle>();

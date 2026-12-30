@@ -4,7 +4,7 @@
  * kept in place and never filtered, deduplicated or sorted.
  */
 import { dateReader, monthFirst } from "./dates";
-import { columnNumbers, toNumber as readNumber } from "./numbers";
+import { compareNumbers, columnNumbers, toNumber as readNumber } from "./numbers";
 import { anyCase, lowerCaseFor } from "@/lib/letter-case";
 import { rectangular } from "./csv";
 
@@ -86,7 +86,9 @@ export function filterRows(t: Table, rule: FilterRule, monthLeads?: boolean): Fi
       if (limit === null) return { ok: false, error: "not_number" };
       test = (c) => {
         const n = read(c);
-        return n !== null && (rule.op === "gt" ? n > limit : n < limit);
+        if (n === null) return false;
+        const cmp = compareNumbers(n, limit, c, rule.value);
+        return rule.op === "gt" ? cmp > 0 : cmp < 0;
       };
       break;
     }
@@ -172,7 +174,7 @@ export function sortRows(t: Table, keys: SortKey[], locale: string): Table {
           const ny = k.read(y);
           // In a number sort, text that isn't a number goes after the numbers, like empties.
           if ((nx === null) !== (ny === null)) return nx === null ? 1 : -1;
-          cmp = nx === null || ny === null ? collator.compare(x, y) : nx - ny;
+          cmp = nx === null || ny === null ? collator.compare(x, y) : compareNumbers(nx, ny, x, y);
         } else cmp = collator.compare(x, y);
         if (cmp) return k.order === "asc" ? cmp : -cmp;
       }

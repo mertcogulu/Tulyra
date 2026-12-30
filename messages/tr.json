@@ -16137,7 +16137,8 @@
           "not_json": "Bu geçerli bir JSON değil. JSON doğrulayıcıyla kontrol edin.",
           "not_object": "Geri almak için düz bir JSON nesnesi (anahtar ve değerler) girin.",
           "clash": "Bazı anahtarlar çakışıyor (örneğin a.b ve a.b.c); veri kaybetmeden iç içe yapılamaz.",
-          "unsafe_key": "__proto__, constructor veya prototype adlı anahtarlar güvenle iç içe yapılamaz; reddedilir."
+          "unsafe_key": "__proto__, constructor veya prototype adlı anahtarlar güvenle iç içe yapılamaz; reddedilir.",
+          "too_deep": "Bu JSON çok fazla iç içe geçmiş."
         }
       }
     },

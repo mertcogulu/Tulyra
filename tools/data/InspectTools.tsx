@@ -550,10 +550,15 @@ export function FlattenJsonTool({ slug, input, messages }: ToolUiProps<TextInput
       return { ok: false, error: "not_json" };
     }
     const sep = separator || ".";
-    if (mode === "flatten") return { ok: true, text: stringifyExact(flattenJson(value, { separator: sep, arrays }), 2) + "\n" };
-    if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "not_object" };
-    const back = unflattenJson(value as Record<string, JsonValue>, { separator: sep, arrays });
-    return back.ok ? { ok: true, text: stringifyExact(back.value, 2) + "\n" } : { ok: false, error: back.error };
+    try {
+      if (mode === "flatten") return { ok: true, text: stringifyExact(flattenJson(value, { separator: sep, arrays }), 2) + "\n" };
+      if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "not_object" };
+      const back = unflattenJson(value as Record<string, JsonValue>, { separator: sep, arrays });
+      return back.ok ? { ok: true, text: stringifyExact(back.value, 2) + "\n" } : { ok: false, error: back.error };
+    } catch {
+      // Thousands of levels are more than the browser can follow.
+      return { ok: false, error: "too_deep" };
+    }
   }, [deferred, mode, separator, arrays]);
 
   return (

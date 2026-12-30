@@ -16137,7 +16137,8 @@
           "not_json": "This is not valid JSON. Check it with the JSON validator.",
           "not_object": "To unflatten, enter a flat JSON object (keys and values).",
           "clash": "Some keys clash (for example a.b and a.b.c), so they can't be nested without losing data.",
-          "unsafe_key": "Keys named __proto__, constructor or prototype can't be nested safely, so they are refused."
+          "unsafe_key": "Keys named __proto__, constructor or prototype can't be nested safely, so they are refused.",
+          "too_deep": "This JSON is nested too deeply."
         }
       }
     },

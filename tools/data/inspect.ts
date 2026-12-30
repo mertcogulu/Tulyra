@@ -102,7 +102,8 @@ export function profileColumn(name: string, values: string[], read?: (s: string)
   if (!filled.length) return { ...base, type: "empty" };
   const style = read ? "unknown" : numberStyle(filled);
   const nums = filled.map(read ?? ((v) => toNumber(v, style)));
-  if (nums.every((n) => n !== null)) {
+  // Whole numbers this long are numbers of orders, accounts or cards: they have no sum, and would be rounded.
+  if (nums.every((n) => n !== null) && !filled.some((v) => /^-?\d{16,}$/.test(v))) {
     const xs = (nums as number[]).slice().sort((a, b) => a - b);
     const sum = xs.reduce((s, x) => s + x, 0);
     const mid = xs.length >> 1;
@@ -299,43 +300,71 @@ export function flattenJson(value: JsonValue, o: FlattenOptions): Record<string,
 }
 
 const UNSAFE = new Set(["__proto__", "constructor", "prototype"]);
-type Slot = Record<string | number, JsonValue>;
-const own = (obj: object, key: string | number): JsonValue | undefined => (Object.hasOwn(obj, key) ? (obj as Slot)[key] : undefined);
-
 export type UnflattenResult = { ok: true; value: JsonValue } | { ok: false; error: "clash" | "unsafe_key" };
+
+/** An object or array being built; numbers as keys are places in an array. */
+type Branch = Map<string | number, Branch | { leaf: JsonValue }>;
+
+/** A list when its places run from 0 without a gap, so {"sales.2024": 5} doesn't give two thousand empty ones. */
+function build(b: Branch): JsonValue | undefined {
+  const values = new Map<string | number, JsonValue>();
+  for (const [k, x] of b) {
+    const v = x instanceof Map ? build(x) : x.leaf;
+    if (v === undefined) return undefined;
+    values.set(k, v);
+  }
+  const list: JsonValue[] = [];
+  while (values.has(list.length)) list.push(values.get(list.length)!);
+  if (list.length === values.size) return list;
+  const obj: Record<string, JsonValue> = {};
+  for (const [k, v] of values) {
+    if (Object.hasOwn(obj, k)) return undefined;
+    obj[k] = v;
+  }
+  return obj;
+}
+
+const isEmpty = (v: JsonValue) => !!v && typeof v === "object" && Object.keys(v).length === 0;
 
 /**
  * Undo flattenJson; numeric keys (or [i]) become arrays. Refuses keys that clash (a.b and a.b.c)
  * and path parts that could reach an object prototype (__proto__, constructor, prototype).
  */
 export function unflattenJson(flat: Record<string, JsonValue>, o: FlattenOptions): UnflattenResult {
-  const root: { v: JsonValue } = { v: null };
   const parse = (k: string): (string | number)[] => {
     const parts: (string | number)[] = [];
     for (const seg of k.split(o.separator)) {
-      const m = /^([^[]*)((?:\[\d+\])*)$/.exec(seg);
+      const m = /^([^[]*)((?:\[(?:0|[1-9]\d{0,8})\])*)$/.exec(seg);
       if (o.arrays === "bracket" && m) {
-        if (m[1]) parts.push(m[1]);
+        if (m[1] || !m[2]) parts.push(m[1]!);
         for (const i of m[2]!.matchAll(/\[(\d+)\]/g)) parts.push(Number(i[1]));
-      } else parts.push(o.arrays === "dot" && /^\d+$/.test(seg) ? Number(seg) : seg);
+      } else parts.push(o.arrays === "dot" && /^(?:0|[1-9]\d{0,8})$/.test(seg) ? Number(seg) : seg);
     }
     return parts;
   };
-  for (const [k, val] of Object.entries(flat)) {
+  const entries = Object.entries(flat);
+  if (!entries.length) return { ok: true, value: {} };
+  const root: Branch = new Map();
+  for (const [k, val] of entries) {
     const path = parse(k);
     if (path.some((p) => typeof p === "string" && UNSAFE.has(p))) return { ok: false, error: "unsafe_key" };
-    let parent: { v: JsonValue } | Record<string, JsonValue> | JsonValue[] = root;
-    let key: string | number = "v";
+    let branch = root;
+    const last = path.pop()!;
     for (const p of path) {
-      const cur = own(parent, key);
-      if (cur === undefined || cur === null) (parent as Slot)[key] = typeof p === "number" ? [] : {};
-      else if (typeof cur !== "object") return { ok: false, error: "clash" };
-      parent = (parent as Slot)[key] as Record<string, JsonValue>;
-      key = p;
+      const next = branch.get(p);
+      // An empty object or null with keys below it elsewhere only says that something is there.
+      if (next instanceof Map) branch = next;
+      else if (!next || next.leaf === null || isEmpty(next.leaf)) {
+        const made: Branch = new Map();
+        branch.set(p, made);
+        branch = made;
+      } else return { ok: false, error: "clash" };
     }
-    const existing = own(parent, key);
-    if (existing !== undefined && existing !== null && typeof existing === "object" && !(Array.isArray(existing) ? existing.length === 0 : Object.keys(existing).length === 0)) return { ok: false, error: "clash" };
-    (parent as Slot)[key] = val;
+    const there = branch.get(last);
+    if (there && (val === null || isEmpty(val))) continue;
+    if (there instanceof Map) return { ok: false, error: "clash" };
+    branch.set(last, { leaf: val });
   }
-  return { ok: true, value: root.v };
+  const value = build(root);
+  return value === undefined ? { ok: false, error: "clash" } : { ok: true, value };
 }
