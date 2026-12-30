@@ -3956,3 +3956,17 @@ XLS files saved by the spreadsheet editor and by XLSX to XLS keep the rules Exce
 - In such a block Excel 97–2003 uses the first condition that holds, so two rules can't both format a cell there.
 - The formulas are the ones Excel writes for these rules, so they are known again when the file is opened.
 - Checked by reading written files back; not opened in Excel or LibreOffice.
+
+## D-211 — Copied cells keep their formatting (2026-12-29)
+Copying, cutting and filling cells in the spreadsheet editor carried only their contents. Now their look goes along
+(`tools/office/sheet/copy.ts`, own code).
+
+- **What goes along:** everything in a cell's formatting (links and notes included), merged cells that are wholly in the
+  copy, and rules of conditional formatting. As in Excel, the look of the cells pasted over is replaced.
+- **Rules:** a rule copied within a sheet gets the new cells added to it; on another sheet it becomes a new rule. Its
+  relative references go with the cells. Ranges that touch are joined, so filling doesn't leave a rule in pieces.
+- **Cutting** takes the look away with the contents, at once, as one step of undo.
+- **Values only:** Ctrl+Shift+V, and text from other programs, which leaves the look of the cells as it is. It holds wherever the browser
+  sends the paste (Chromium on Linux sent it to the grid), and one key press pastes once.
+- One copied cell pasted on a merged cell fills it without splitting it, or writing into the cells it covers.
+- Only formatting copied in this tab is known: the clipboard itself gets plain text.

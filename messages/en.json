@@ -22761,7 +22761,11 @@
         },
         {
           "q": "Is conditional formatting kept?",
-          "a": "Rules in XLSX, ODS and XLS files are shown and printed, and saved in XLSX and ODS, and partly in XLS: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. The icon sets of Excel 2007 are drawn with our own icons; newer or unknown sets are left out of XLSX files. Choose Rules to add, change or remove them; new rules come first. Where two rules set the same thing, the one higher in the list wins: the arrows change the order, and a rule can also skip the later ones. Rules that point to other files are dropped, and copying cells doesn't copy their rules. XLS files keep only rules that compare with a value or look for text, empty cells or errors, and CSV files none. In ODS files they are stored the way LibreOffice does, which Excel may not show."
+          "a": "Rules in XLSX, ODS and XLS files are shown and printed, and saved in XLSX and ODS, and partly in XLS: comparisons, formulas, text, dates, blanks and errors, top and bottom values, above and below average, duplicate and unique values, colour scales and data bars (drawn in one colour). They follow the values as you type and move with inserted and deleted rows and columns. The icon sets of Excel 2007 are drawn with our own icons; newer or unknown sets are left out of XLSX files. Choose Rules to add, change or remove them; new rules come first. Where two rules set the same thing, the one higher in the list wins: the arrows change the order, and a rule can also skip the later ones. Rules that point to other files are dropped, and copied cells take their rules along. XLS files keep only rules that compare with a value or look for text, empty cells or errors, and CSV files none. In ODS files they are stored the way LibreOffice does, which Excel may not show."
+        },
+        {
+          "q": "Does copying keep formatting?",
+          "a": "Yes. Copy and paste, and Fill down and Fill right, take along fonts, colours, borders, number formats, links, notes, merged cells and rules as well as the contents; cutting moves them. Ctrl+Shift+V (Cmd+Shift+V on a Mac) pastes only the values, and so does pasting from other programs."
         },
         {
           "q": "Can I keep the header row in view while scrolling?",

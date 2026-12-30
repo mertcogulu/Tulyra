@@ -85,6 +85,7 @@ import { findMatches, replaceIn, stepMatch } from "./find";
 import { Conditional } from "./conditional";
 import { fitsXls } from "../xls-conditional-write";
 import { CondIcon } from "./CondIcon";
+import { clearLook, pasteLook, type CopiedLook } from "./copy";
 import { ICON_SETS } from "./icons";
 import { ConditionalPanel } from "./ConditionalPanel";
 import { rangesText, setRules } from "./cond-edit";
@@ -309,7 +310,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const barRef = useRef<HTMLInputElement>(null);
   const cellInputRef = useRef<HTMLInputElement>(null);
   const editRef = useRef<Editing | null>(null);
-  const clip = useRef<{ text: string; block: string[][]; row: number; col: number; shift: boolean } | null>(null);
+  const clip = useRef<{ text: string; block: string[][]; row: number; col: number; shift: boolean; look: CopiedLook } | null>(null);
+  /** Takes the paste of Ctrl+Shift+V (values only): browsers send that one only to text fields. */
+  const plainRef = useRef<HTMLTextAreaElement>(null);
+  /** After Ctrl+Shift+V: the next paste takes values only wherever the browser sends it, and one more from the same key is ignored. */
+  const plainPaste = useRef<"off" | "armed" | "done">("off");
+  const plainTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const drag = useRef(false);
   const pointerType = useRef("mouse");
 
@@ -722,7 +728,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         const src = cells[r]?.[b.left] ?? "";
         for (let c = b.left + 1; c <= b.right; c++) edits.push({ row: r, col: c, raw: isFormula(src) ? shiftFormula(src, 0, c - b.left) : src });
       }
-    if (edits.length) apply((bk) => setCells(bk, sheet, edits));
+    const first = dir === "down" ? { ...b, bottom: b.top } : { ...b, right: b.left };
+    const rest = dir === "down" ? { ...b, top: b.top + 1 } : { ...b, left: b.left + 1 };
+    if (edits.length) apply((bk) => pasteLook(setCells(bk, sheet, edits), sheet, { sheet: bk.sheets[sheet]!, box: first }, rest, true));
   };
   /** Opens the sort panel for the selection, or for the block of data around a single selected cell. */
   const openSort = () => {
@@ -1038,10 +1046,22 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
 
   const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== bodyRef.current) return;
+    plainPaste.current = "off";
     const k = e.key;
     // Ctrl or Cmd shortcuts; Ctrl+Alt is AltGr on Windows keyboards and types characters.
     const shortcut = (e.ctrlKey || e.metaKey) && !(e.ctrlKey && e.altKey);
     const arrow = ARROWS[k];
+    if (shortcut && e.shiftKey && k.toLowerCase() === "v") {
+      plainPaste.current = "armed";
+      plainRef.current?.focus({ preventScroll: true });
+      // Back to the grid, also when nothing was pasted.
+      clearTimeout(plainTimer.current);
+      plainTimer.current = setTimeout(() => {
+        plainPaste.current = "off";
+        if (document.activeElement === plainRef.current) focusGrid();
+      }, 300);
+      return;
+    }
     if (arrow) {
       e.preventDefault();
       // A selection grows from the edge of what it already holds; a cell steps out of its merged range.
@@ -1193,8 +1213,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const onCopy = (e: ClipboardEvent<HTMLDivElement>, cut = false) => {
     if (e.target !== bodyRef.current) return;
     e.preventDefault();
-    const bottom = Math.min(b.bottom, Math.max(b.top, used.rows - 1));
-    const right = Math.min(b.right, Math.max(b.left, used.cols - 1));
+    const { styles } = book.sheets[sheet]!;
+    // Formatted cells count too, also empty ones.
+    const bottom = Math.min(b.bottom, Math.max(b.top, used.rows - 1, (styles?.length ?? 0) - 1));
+    const right = Math.min(b.right, Math.max(b.left, used.cols - 1, (styles ?? []).reduce((w, line) => Math.max(w, line.length), 0) - 1));
     if ((bottom - b.top + 1) * (right - b.left + 1) > MAX_BLOCK) return;
     const block: string[][] = [];
     const shown: string[][] = [];
@@ -1210,15 +1232,21 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     }
     const text = writeCsv(shown, { delimiter: "\t", lineEnding: "\r\n" }).replace(/\r\n$/, "");
     e.clipboardData.setData("text/plain", text);
-    clip.current = { text, block, row: b.top, col: b.left, shift: !cut };
-    if (cut) clearSelection();
+    const box = { top: b.top, left: b.left, bottom, right };
+    clip.current = { text, block, row: b.top, col: b.left, shift: !cut, look: { sheet: book.sheets[sheet]!, box } };
+    if (cut) apply((bk) => clearLook(setCells(bk, sheet, block.flatMap((line, r) => line.flatMap((raw, c) => (raw === "" ? [] : [{ row: b.top + r, col: b.left + c, raw: "" }])))), sheet, box));
   };
-  const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
-    if (e.target !== bodyRef.current) return;
+  const onPaste = (e: ClipboardEvent<HTMLElement>) => {
+    const inPlain = e.target === plainRef.current;
+    if (e.target !== bodyRef.current && !inPlain) return;
+    if (inPlain) focusGrid();
+    if (plainPaste.current === "done") return e.preventDefault();
+    const plain = inPlain || plainPaste.current === "armed";
+    if (plain) plainPaste.current = "done";
     const text = e.clipboardData.getData("text/plain");
+    if (plain || text) e.preventDefault();
     if (!text) return;
-    e.preventDefault();
-    const own = clip.current && clip.current.text === text ? clip.current : null;
+    const own = !plain && clip.current && clip.current.text === text ? clip.current : null;
     let block: string[][];
     if (own) block = own.block;
     else {
@@ -1227,17 +1255,26 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     }
     const width = block.reduce((w, line) => Math.max(w, line.length), 0);
     let edits: CellEdit[];
+    let to: MergedRange;
+    const single = block.length === 1 && width === 1;
     if (block.length === 1 && width === 1 && (b.bottom > b.top || b.right > b.left)) {
       // One copied cell fills the whole selection.
       if ((b.bottom - b.top + 1) * (b.right - b.left + 1) > MAX_BLOCK) return;
       edits = [];
-      for (let r = b.top; r <= b.bottom; r++) for (let c = b.left; c <= b.right; c++) edits.push(...pasteEdits(block, own ? own.row : r, own ? own.col : c, r, c, !!own?.shift));
+      to = b;
+      // Cells that a merged one covers stay empty.
+      const covered = (r: number, c: number) => {
+        const m = mergeOf(r, c);
+        return !!m && (m.top !== r || m.left !== c);
+      };
+      for (let r = b.top; r <= b.bottom; r++) for (let c = b.left; c <= b.right; c++) if (!covered(r, c)) edits.push(...pasteEdits(block, own ? own.row : r, own ? own.col : c, r, c, !!own?.shift));
     } else {
       if (block.length * width > MAX_BLOCK) return;
       edits = pasteEdits(block, own ? own.row : b.top, own ? own.col : b.left, b.top, b.left, !!own?.shift).filter((x) => x.row < MAX_ROWS && x.col < MAX_COLS);
-      setSel({ row: b.top, col: b.left, row2: Math.min(MAX_ROWS - 1, b.top + block.length - 1), col2: Math.min(MAX_COLS - 1, b.left + width - 1) });
+      to = { top: b.top, left: b.left, bottom: Math.min(MAX_ROWS - 1, b.top + block.length - 1), right: Math.min(MAX_COLS - 1, b.left + width - 1) };
+      setSel({ row: to.top, col: to.left, row2: to.bottom, col2: to.right });
     }
-    apply((bk) => setCells(bk, sheet, edits));
+    apply((bk) => (own ? pasteLook(setCells(bk, sheet, edits), sheet, own.look, to, single) : setCells(bk, sheet, edits)));
   };
 
   /* ----- files ----- */
@@ -2616,6 +2653,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
                 {frozenBands}
               </div>
             </div>
+            <textarea ref={plainRef} className="sr-only" tabIndex={-1} aria-hidden="true" onPaste={onPaste} />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label={ui.sheets}>
