@@ -112,7 +112,7 @@ import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, PrintTooLarge, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
 import { firstShown } from "../tabs";
-import { addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, ruledSheets, valueSheets, xlsxSheets } from "./model";
+import { xlsFormulaCells, addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, ruledSheets, valueSheets, xlsxSheets } from "./model";
 
 type Ui = Record<string, string>;
 /** Colours offered for text and for fills, with the message key of each one's name. */
@@ -1608,6 +1608,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     return l.rows || l.columns || l.longText ? l : null;
   }, [saveFormat, book]);
 
+  const xlsLeft = useMemo(() => (saveFormat === "xls" ? xlsFormulaCells(book, calc).left : 0), [saveFormat, book, calc]);
+
   function download() {
     const base = fileName ? fileName.replace(/\.[^.]+$/, "") : ui.defaultName!;
     let data: Uint8Array | string;
@@ -1617,7 +1619,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     } else if (saveFormat === "ods") {
       const { sheets, formula, names } = odsSheets(book, calc);
       data = writeOds(sheets, { types: true, header: false, formula, names });
-    } else if (saveFormat === "xls") data = writeXls(ruledSheets(book, calc, true), { types: true, header: false, styles: true });
+    } else if (saveFormat === "xls") data = writeXls(ruledSheets(book, calc, true), { types: true, header: false, styles: true, formula: xlsFormulaCells(book, calc).formula });
     else data = "\ufeff" + writeCsv(valueSheets(book, calc)[sheet]!.rows, { delimiter: ",", lineEnding: "\r\n" });
     const blob = typeof data === "string" ? new Blob([data], { type: `${MIME.csv};charset=utf-8` }) : new Blob([data as Uint8Array<ArrayBuffer>], { type: MIME[saveFormat] });
     const url = URL.createObjectURL(blob);
@@ -3407,6 +3409,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <Download size={18} aria-hidden="true" /> {ui.download}
           </button>
         </div>
+        {xlsLeft > 0 && (
+          <p className="text-muted text-xs" data-testid="sheet-xls-left">
+            {format(ui.xlsLeft!, { count: nf.format(xlsLeft) })}
+          </p>
+        )}
         {xlsWarning && (
           <p className="text-danger text-sm" data-testid="sheet-xls-limit">
             {ui.limitXls}

@@ -29,7 +29,7 @@ describe("convertSheets", () => {
     const x = convertSheets(sheets, "xlsx", KEEP);
     expect([x.kept, x.left]).toEqual([1, 2]);
     expect(x.cell(0, 0, 0)).toBeNull();
-    expect(convertSheets(sheets, "xls", KEEP)).toMatchObject({ kept: 0, left: 3 });
+    expect(convertSheets(sheets, "xls", KEEP)).toMatchObject({ kept: 1, left: 2 });
     expect(convertSheets(sheets, "ods", { ...KEEP, formulas: false })).toMatchObject({ kept: 0, left: 3 });
   });
 

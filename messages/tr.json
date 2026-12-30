@@ -22733,7 +22733,7 @@
         },
         {
           "q": "Kaydederken ne korunur?",
-          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri ve biçimlendirmeyi (formüller ve notlar olmadan), CSV ise bulunduğunuz sayfanın değerlerini saklar. Eski XLS dosyalarından (Excel 97–2003) değerlerle birlikte formüller ve biçimlendirme de okunur; bunları korumak için XLSX veya ODS olarak kaydedin."
+          "a": "XLSX her sayfayı değerleri, formülleri ve biçimlendirmesiyle, hesaplanan sonuçlarla birlikte saklar; Excel, LibreOffice ve Google E-Tablolar dosyayı kullanıma hazır açar. ODS de aynılarını, XLS değerleri, biçimlendirmeyi ve eski işlevlerinin yettiği formülleri (notlar olmadan), CSV ise bulunduğunuz sayfanın değerlerini saklar. IFERROR ya da SUMIFS gibi Excel 2003’ten yeni işlevler içeren formüller XLS’e değerleriyle kaydedilir."
         },
         {
           "q": "Satırları sıralayabilir miyim?",
@@ -22979,7 +22979,7 @@
         "saveAs": "Farklı kaydet",
         "fmtXlsx": "Excel çalışma kitabı (.xlsx) — değerler ve formüller",
         "fmtOds": "OpenDocument hesap tablosu (.ods) — değerler",
-        "fmtXls": "Excel 97–2003 (.xls) — değerler ve biçimlendirme",
+        "fmtXls": "Excel 97–2003 (.xls) — değerler ve formüller",
         "fmtCsv": "CSV (.csv) — bu sayfanın değerleri",
         "download": "İndir",
         "print": "Yazdır veya PDF kaydet",
@@ -23179,7 +23179,7 @@
         "nameNone": "Henüz ad yok. Seçili hücrelere bir ad verin ve formüllerde kullanın: =SUM(Satislar) gibi.",
         "nameBad": "Ad bir harfle ya da _ ile başlar, boşluk içermez ve A1 gibi bir hücreye benzeyemez.",
         "nameCellsBad": "A1:B9 gibi hücreler, bir değer ya da başka ad içermeyen bir formül girin.",
-        "nameNote": "Adlar yalnızca .xlsx ve .ods dosyalarında korunur; bu biçime değerler kaydedilir.",
+        "nameNote": "Adlar yalnızca .xlsx ve .ods dosyalarında korunur; bu biçime adların karşılıkları kaydedilir.",
         "sheetLeft": "Sayfayı sola taşı",
         "sheetRight": "Sayfayı sağa taşı",
         "sheetCopy": "Sayfayı kopyala",
@@ -23203,7 +23203,8 @@
         "printSizeAuto": "Otomatik",
         "printSizeWide": "Tüm sütunları bir sayfaya sığdır",
         "printSizeOne": "Bir sayfaya sığdır",
-        "printSizeFile": "Dosyadaki gibi sığdır"
+        "printSizeFile": "Dosyadaki gibi sığdır",
+        "xlsLeft": ".xls biçimine sığmadığı için (örneğin daha yeni işlevler) değeriyle kaydedilen formüller: {count}."
       }
     },
     "presentation-editor": {
@@ -27234,7 +27235,7 @@
         },
         {
           "q": "Formüllere ne oluyor?",
-          "a": "Formüller, XLSX dosyasında saklanan son hesaplanan değerlerine dönüşür. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri, bağlantılar, birleştirilmiş hücreler, boyutlar ve sabit bölmeler korunur; eski biçim en fazla 56 farklı renk tutar. Notlar, grafikler ve görseller aktarılmaz. Koşullu biçimlendirmeden, bir değerle karşılaştıran ya da metin, boş hücre veya hata arayan kurallar korunur."
+          "a": "Formüller son sonuçlarıyla birlikte korunur. Excel 2003’ten yeni işlevler (IFERROR, SUMIFS veya XLOOKUP gibi), tanımlı adlar ya da biçimin sınırlarını aşan hücreler içerenler son hesaplanan değerlerine dönüşür; araç kaç tane olduğunu söyler. Yazı tipleri, renkler, kenarlıklar, sayı biçimleri, bağlantılar, birleştirilmiş hücreler, boyutlar ve sabit bölmeler korunur; eski biçim en fazla 56 farklı renk tutar. Notlar, grafikler ve görseller aktarılmaz. Koşullu biçimlendirmeden, bir değerle karşılaştıran ya da metin, boş hücre veya hata arayan kurallar korunur."
         },
         {
           "q": "Dosya denetleniyor mu?",
@@ -27253,7 +27254,7 @@
         "keepTypes": "Sayıları, tarihleri, saatleri ve DOĞRU/YANLIŞ değerlerini türleriyle koru",
         "boldHeader": "İlk satırı kalın yap ve sabitle",
         "download": "XLS indir",
-        "note": "Her sayfayı değerleri ve biçimlendirmesiyle dönüştürür. Formüller son hesaplanan değerlerine dönüşür; notlar, grafikler ve görseller aktarılmaz, koşullu biçimlendirmenin yalnızca basit kuralları aktarılır.",
+        "note": "Her sayfayı değerleri ve biçimlendirmesiyle dönüştürür. Formüller eski biçimin izin verdiği ölçüde korunur, diğerleri son hesaplanan değerlerine dönüşür; notlar, grafikler ve görseller aktarılmaz, koşullu biçimlendirmenin yalnızca basit kuralları aktarılır.",
         "previewSheet": "Önizlenecek sayfa",
         "size": "{name}: {rows} satır × {cols} sütun",
         "emptySheet": "{name} boş.",
@@ -27267,7 +27268,9 @@
         "limitCols": "256'yı aşan sütunlar alınmayacak: bir satırda en çok {count}.",
         "limitText": "32.767 karakterden uzun hücreler kısaltılacak: {count}.",
         "keepFormatting": "Biçimlendirmeyi, bağlantıları, birleştirilmiş hücreleri, boyutları ve sabit bölmeleri koru",
-        "formulasNote": "Son hesaplanan değeriyle yazılan formül hücreleri: {count}."
+        "formulasNote": "Son hesaplanan değeriyle yazılan formül hücreleri: {count}.",
+        "keepFormulas": "Formülleri koru",
+        "formulasKept": "Dosyadaki sonuçlarıyla birlikte korunan formüller: {count}."
       }
     },
     "doc-to-docx": {

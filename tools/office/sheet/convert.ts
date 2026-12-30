@@ -9,6 +9,7 @@ import { mapRule } from "../conditional";
 import { fitsXls } from "../xls-conditional-write";
 import { formulaDates, readableRules } from "./model";
 import { toOdf } from "./odf-formula";
+import { xlsTokens } from "../xls-formula-write";
 
 export interface ConvertOptions {
   /** Keep the formulas; else, and where one can't be carried over, its result is written. */
@@ -26,6 +27,8 @@ export interface Converted {
   cell: (sheet: number, row: number, col: number) => XlsxCell | null;
   /** For writeOds. */
   formula: (sheet: number, row: number, col: number) => { formula: string; array?: boolean } | null;
+  /** For writeXls. */
+  tokens: (sheet: number, row: number, col: number) => { node: Node; array?: boolean } | null;
   /** Formulas carried over, and ones written as their results. */
   kept: number;
   left: number;
@@ -57,28 +60,31 @@ export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: Con
   const follow = (src: string) =>
     renamed.size ? mapReferences(src, (span) => (span.sheet !== undefined && renamed.has(span.sheet.toLowerCase()) ? spanText({ ...span, sheet: renamed.get(span.sheet.toLowerCase())! }) : null)) : src;
 
+  // In XLS files, formulas the format holds; not those of the bold row, or past its last row and column.
+  const places = new Set([...input.map((s) => s.name.toLowerCase()), ...[...renamed.values()].map((n) => n.toLowerCase())]);
+  const fits = (node: Node, r: number, c: number) => r < 65_536 && c < 256 && xlsTokens(node, (name) => (places.has(name.toLowerCase()) ? 0 : null), needsArray(node)) !== null;
   let kept = 0;
   let left = 0;
   const formulas = input.map((s) => {
-    const out = new Map<number, Map<number, { src: string; array: boolean }>>();
+    const out = new Map<number, Map<number, { src: string; array: boolean; node: Node }>>();
     s.formulas?.forEach((line, r) =>
       line.forEach((f, c) => {
         if (!f) return;
         let node: Node | null = null;
-        if (o.formulas && to !== "xls") {
+        if (o.formulas) {
           try {
-            node = parseFormula(typedFormula(f));
+            node = parseFormula(to === "xls" ? follow(typedFormula(f)) : typedFormula(f));
           } catch {
             // Written as its result.
           }
         }
         const unknown = node ? unknownFunctions(node) : [];
-        if (!node || to === "xls" || usesNames(node) || unknown.some((x) => FOREIGN[to].test(x))) return void left++;
+        if (!node || usesNames(node) || (to === "xls" ? !fits(node, r, c) : unknown.some((x) => FOREIGN[to].test(x)))) return void left++;
         kept++;
         // Newer functions this site doesn't know may give arrays to others.
         const array = needsArray(node) || (to === "xlsx" && unknown.length > 0 && /_xlfn\./i.test(f));
         if (!out.has(r)) out.set(r, new Map());
-        out.get(r)!.set(c, { src: follow(typedFormula(f)), array });
+        out.get(r)!.set(c, { src: follow(typedFormula(f)), array, node });
       }),
     );
     return out;
@@ -114,6 +120,10 @@ export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: Con
     cell: (si, r, c) => {
       const f = at(si, r, c);
       return f ? { formula: fileFormula(f.src.replace(/^=/, "")), ...(f.array ? { array: true } : {}), value: resultOf(sheets[si]!.rows[r]?.[c] ?? "") } : null;
+    },
+    tokens: (si, r, c) => {
+      const f = at(si, r, c);
+      return f ? { node: f.node, ...(f.array ? { array: true } : {}) } : null;
     },
     formula: (si, r, c) => {
       const f = at(si, r, c);

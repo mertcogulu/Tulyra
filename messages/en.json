@@ -22733,7 +22733,7 @@
         },
         {
           "q": "What is kept when I save?",
-          "a": "XLSX keeps every sheet with its values, formulas and formatting, together with the calculated results, so Excel, LibreOffice and Google Sheets open it ready to use. ODS keeps the same, XLS the values and formatting (not formulas and notes), and CSV the values of the sheet you are on. From an old XLS file (Excel 97–2003), the formulas and formatting are read along with the values; save it as XLSX or ODS to keep them."
+          "a": "XLSX keeps every sheet with its values, formulas and formatting, together with the calculated results, so Excel, LibreOffice and Google Sheets open it ready to use. ODS keeps the same, XLS the values, formatting and the formulas its older functions allow (not notes), and CSV the values of the sheet you are on. Formulas with functions newer than Excel 2003, such as IFERROR or SUMIFS, are saved in XLS as their values."
         },
         {
           "q": "Can I sort rows?",
@@ -22979,7 +22979,7 @@
         "saveAs": "Save as",
         "fmtXlsx": "Excel workbook (.xlsx) — values and formulas",
         "fmtOds": "OpenDocument spreadsheet (.ods) — values",
-        "fmtXls": "Excel 97–2003 (.xls) — values and formatting",
+        "fmtXls": "Excel 97–2003 (.xls) — values and formulas",
         "fmtCsv": "CSV (.csv) — this sheet's values",
         "download": "Download",
         "print": "Print or save as PDF",
@@ -23179,7 +23179,7 @@
         "nameNone": "No names yet. Give the selected cells one and use it in formulas, as in =SUM(Sales).",
         "nameBad": "A name starts with a letter or _, has no spaces, and can’t look like a cell such as A1.",
         "nameCellsBad": "Enter cells such as A1:B9, a value, or a formula without other names.",
-        "nameNote": "Names are kept only in .xlsx and .ods files; this format gets the values.",
+        "nameNote": "Names are kept only in .xlsx and .ods files; this format gets what they stand for.",
         "sheetLeft": "Move sheet left",
         "sheetRight": "Move sheet right",
         "sheetCopy": "Copy sheet",
@@ -23203,7 +23203,8 @@
         "printSizeAuto": "Automatic",
         "printSizeWide": "Fit all columns on a page",
         "printSizeOne": "Fit on one page",
-        "printSizeFile": "Fit as set in the file"
+        "printSizeFile": "Fit as set in the file",
+        "xlsLeft": "Formulas saved as their values, because the .xls format can’t hold them (newer functions, for example): {count}."
       }
     },
     "presentation-editor": {
@@ -27234,7 +27235,7 @@
         },
         {
           "q": "What about formulas?",
-          "a": "Formulas become their last calculated values, as stored in the XLSX file. Fonts, colours, borders, number formats, links, merged cells, sizes and frozen panes are kept, with at most 56 different colours, which is all the old format holds. Notes, charts and images are not carried over. Of conditional formatting, rules that compare with a value or look for text, empty cells or errors are kept."
+          "a": "Formulas are kept, with their last results. Those with functions newer than Excel 2003 (such as IFERROR, SUMIFS or XLOOKUP), defined names or cells past the format’s limits become their last calculated values, and the tool says how many. Fonts, colours, borders, number formats, links, merged cells, sizes and frozen panes are kept, with at most 56 different colours, which is all the old format holds. Notes, charts and images are not carried over. Of conditional formatting, rules that compare with a value or look for text, empty cells or errors are kept."
         },
         {
           "q": "Is the file checked?",
@@ -27253,7 +27254,7 @@
         "keepTypes": "Keep numbers, dates, times and TRUE/FALSE as typed values",
         "boldHeader": "Bold, frozen first row",
         "download": "Download XLS",
-        "note": "Converts every sheet with its values and formatting. Formulas become their last calculated values; notes, charts and images are not carried over, and of conditional formatting only the simpler rules.",
+        "note": "Converts every sheet with its values and formatting. Formulas are kept where the old format allows, others become their last calculated values; notes, charts and images are not carried over, and of conditional formatting only the simpler rules.",
         "previewSheet": "Preview sheet",
         "size": "{name}: {rows} rows × {cols} columns",
         "emptySheet": "{name} is empty.",
@@ -27267,7 +27268,9 @@
         "limitCols": "Columns past 256 will be left out: up to {count} in a row.",
         "limitText": "Cells longer than 32,767 characters will be cut: {count}.",
         "keepFormatting": "Keep formatting, links, merged cells, sizes and frozen panes",
-        "formulasNote": "Formula cells written as their last calculated values: {count}."
+        "formulasNote": "Formula cells written as their last calculated values: {count}.",
+        "keepFormulas": "Keep formulas",
+        "formulasKept": "Formulas kept, with the results saved in the file: {count}."
       }
     },
     "doc-to-docx": {
