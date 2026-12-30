@@ -167,6 +167,13 @@ test.describe("Spreadsheet editor", () => {
     expect(readFileSync(path, "utf8")).toBe("\ufeffItem,Qty,Total,Check\r\nTea,2,6,Coffee\r\n,5,,\r\nCoffee,1,3,Tea\r\n,Sum,9,Coffee\r\n");
   });
 
+  test("calculates with the amounts of a Turkish CSV file", async ({ page }) => {
+    await page.goto("/tr/tools/spreadsheet-editor/");
+    await page.getByTestId("file-input").setInputFiles({ name: "tutarlar.csv", mimeType: "text/csv", buffer: Buffer.from("Ürün;Tutar\r\nÇay;1.500\r\nŞeker;1.234,50\r\n;=SUM(B2:B3)\r\n") });
+    await expect(cell(page, "A3")).toHaveText("Şeker");
+    await expect(cell(page, "B4")).toHaveText(/^2734[.,]5$/);
+  });
+
   test("Turkish page: pasted cells, sheets that rename with their references, and an ODS file", async ({ page }) => {
     await page.goto("/tr/tools/spreadsheet-editor/");
     await expect(page.getByTestId("sheet-tab-0")).toHaveText("Sayfa1");
@@ -1173,13 +1180,13 @@ test.describe("Spreadsheet editor", () => {
     await page.goto("/en/tools/spreadsheet-editor/");
     await page.getByTestId("file-input").setInputFiles({ name: "prices.csv", mimeType: "text/csv", buffer: Buffer.from("item;price;double\nTea;3,5;=B2*2\n'note;007;\n") });
     await expect(page.getByTestId("sheet-tab-0")).toHaveText("prices");
-    await expect(cell(page, "C2")).toHaveText("#VALUE!");
+    await expect(cell(page, "C2")).toHaveText("7");
     await expect(cell(page, "A3")).toHaveText("'note");
     await expect(cell(page, "B3")).toHaveText("007");
     await clickCell(page, "B2");
-    await page.keyboard.type("3.5");
+    await page.keyboard.type("4.5");
     await page.keyboard.press("Enter");
-    await expect(cell(page, "C2")).toHaveText("7");
+    await expect(cell(page, "C2")).toHaveText("9");
     await page.getByTestId("file-input").setInputFiles({ name: "photo.xlsx", mimeType: XLSX_MIME, buffer: Buffer.from([0x50, 0x4b, 3, 4, 0, 0, 0, 0, 0, 0]) });
     await expect(page.getByTestId("sheet-error")).toBeVisible();
     await page.getByTestId("file-input").setInputFiles({ name: "image.png", mimeType: "image/png", buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0]) });

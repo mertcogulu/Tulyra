@@ -7,7 +7,7 @@ const rows = [
   ["bob", "Paris", "7"],
   ["Cem", "İzmir", "15,5"],
   ["ada", "london", ""],
-  ["Ece", "Paris", "1,500"],
+  ["Ece", "Paris", "1.500"],
 ];
 const t = toTable(rows, true);
 
@@ -58,9 +58,9 @@ describe("CSV table operations", () => {
 
   it("sorts numbers, natural text and multiple keys, empties last", () => {
     const byScore = sortRows(t, [{ column: 2, order: "asc", type: "auto" }], "en");
-    expect(byScore.body.map((x) => x[2])).toEqual(["7", "15,5", "92", "1,500", ""]);
+    expect(byScore.body.map((x) => x[2])).toEqual(["7", "15,5", "92", "1.500", ""]);
     const desc = sortRows(t, [{ column: 2, order: "desc", type: "auto" }], "en");
-    expect(desc.body.map((x) => x[2])).toEqual(["1,500", "92", "15,5", "7", ""]);
+    expect(desc.body.map((x) => x[2])).toEqual(["1.500", "92", "15,5", "7", ""]);
     const natural = sortRows(toTable([["item 10"], ["Item 2"], ["item 1"]], false), [{ column: 0, order: "asc", type: "auto" }], "en");
     expect(natural.body.flat()).toEqual(["item 1", "Item 2", "item 10"]);
     const multi = sortRows(t, [{ column: 1, order: "asc", type: "text" }, { column: 0, order: "desc", type: "text" }], "en");

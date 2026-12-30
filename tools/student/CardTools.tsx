@@ -48,7 +48,7 @@ function random(): number {
 }
 
 function save(content: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
+  const url = URL.createObjectURL(new Blob([type === "text/csv" ? "\ufeff" : "", content], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

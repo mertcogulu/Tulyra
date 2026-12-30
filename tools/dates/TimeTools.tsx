@@ -400,7 +400,7 @@ export function StopwatchTool({ slug, messages }: ToolUiProps<ValuesInputSpec>) 
   }
   function download() {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    urlRef.current = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    urlRef.current = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = urlRef.current;
     a.download = "laps.csv";

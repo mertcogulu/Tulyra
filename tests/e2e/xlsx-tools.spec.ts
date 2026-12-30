@@ -72,12 +72,12 @@ test.describe("XLSX tools", () => {
     expect(sheet).toMatch(/<c r="B3" t="s">/); // formulas stay text
     expect(sheet).toContain('state="frozen"');
     expect(new TextDecoder().decode(files["xl/workbook.xml"])).toContain('<sheet name="Sales_2025"');
-    // Decimal comma data.
+    // Decimal comma data is recognised, and the box can still be changed.
     await page.getByTestId("text-input").fill("item;price\ntea;12,50\nbig;1.234,5\n");
-    await page.getByTestId("xl-decimal-comma").check();
+    await expect(page.getByTestId("xl-decimal-comma")).toBeChecked();
     const dc = new TextDecoder().decode(unzipSync(await readFile((await downloadResult(page, "dc.xlsx")).path))["xl/worksheets/sheet1.xml"]);
     expect(dc).toContain('<c r="B2"><v>12.5</v></c>');
-    expect(dc).toMatch(/<c r="B3" t="s">/);
+    expect(dc).toContain('<c r="B3"><v>1234.5</v></c>');
     await page.getByTestId("text-input").fill('id;name;amount\n007;"Ayşe; Öz";12.50\n42;=SUM(A1);-3\n');
     await page.getByTestId("xl-decimal-comma").uncheck();
     // Round trip through the XLSX to CSV tool.

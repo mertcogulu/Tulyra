@@ -15914,7 +15914,7 @@
         },
         {
           "q": "Which numbers are understood?",
-          "a": "Plain numbers like 1234.5 or -3; thousands separators and currency signs make a cell text."
+          "a": "Numbers like 1234.5, 1,234.5, 1.234,5, -3, 12% and amounts such as $5 or 5 TL. When a number can be read two ways (1.500), the other numbers in the column decide."
         },
         {
           "q": "Can I save the profile?",
@@ -22420,7 +22420,7 @@
         },
         {
           "q": "Which values become numbers?",
-          "a": "Plain decimal numbers such as 42, -3.5 or 1e3. Values with leading zeros (007), thousands separators, currency signs or more than 15 digits stay text, so nothing is rounded or changed. Turn the option off to keep every cell as text."
+          "a": "Plain decimal numbers such as 42, -3.5 or 1e3. Values with leading zeros (007), currency signs or more than 15 digits stay text, so nothing is rounded or changed. Turn the option off to keep every cell as text. With the decimal comma option, which is ticked when your data shows it, 12,50 and 1.234,50 are numbers too."
         },
         {
           "q": "Are formulas run?",

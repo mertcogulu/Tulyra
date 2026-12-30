@@ -5,6 +5,7 @@
  * as you type, several sheets, undo, copy and paste; opens XLSX, XLS, ODS and CSV, and saves an
  * XLSX with its formulas, or the values as ODS, XLS or CSV.
  */
+import { plainNumbers } from "@/tools/data/numbers";
 import {
   AlignCenter,
   AlignLeft,
@@ -1858,8 +1859,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           const rowsOf = parseCsv(text, /\.tsv$/i.test(f.name) ? "\t" : detectDelimiter(text)).rows;
           if (rowsOf.reduce((n, r) => n + r.length, 0) > MAX_CELLS) throw new ToolError("output_too_large");
           const name = freeSheetName({ sheets: [] }, f.name.replace(/\.[^.]+$/, "") || `${ui.sheetBase}1`);
+          // "1.234,50" of a table with decimal commas becomes a number to calculate with.
           // As in Excel, a CSV cell starting with "=" is a formula; a leading apostrophe is kept as text.
-          next = { sheets: [{ name, cells: rowsOf.map((r) => r.map((v) => (v.startsWith("'") ? "'" + v : v))) }] };
+          next = { sheets: [{ name, cells: plainNumbers(rowsOf).map((r) => r.map((v) => (v.startsWith("'") ? "'" + v : v))) }] };
         }
         if (!next.sheets.length) next.sheets.push({ name: `${ui.sheetBase}1`, cells: [] });
         editRef.current = null;

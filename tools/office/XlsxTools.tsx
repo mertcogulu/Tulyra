@@ -1,6 +1,7 @@
 "use client";
 
 /** CSV to XLSX and XLSX to CSV (own code). */
+import { numberStyle, plainComma } from "@/tools/data/numbers";
 import { CircleAlert, Download } from "lucide-react";
 import { zipSync } from "fflate";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -70,18 +71,21 @@ export function CsvToXlsxTool({ slug, input, messages }: ToolUiProps<TextInputSp
   const [delimiter, setDelimiter] = useState<Delimiter | "auto">("auto");
   const [numbers, setNumbers] = useState(true);
   const [header, setHeader] = useState(true);
-  const [decimalComma, setDecimalComma] = useState(false);
+  // Ticked by itself when the numbers show it, until the person decides.
+  const [commaChoice, setDecimalComma] = useState<boolean | null>(null);
   const [sheet, setSheet] = useState("");
   const [name, setName] = useState("table");
   const nf = new Intl.NumberFormat(locale);
   const used = delimiter === "auto" ? detectDelimiter(box.text) : delimiter;
   const parsed = useMemo(() => (box.text ? parseCsv(box.text, used) : null), [box.text, used]);
   const rows = parsed?.rows ?? [];
+  const foundComma = useMemo(() => numberStyle((parsed?.rows ?? []).flat()) === "comma", [parsed]);
+  const decimalComma = commaChoice ?? foundComma;
   const cols = rows.reduce((w, r) => Math.max(w, r.length), 0);
 
   function make() {
-    // "12,50" → "12.50" when the data uses a decimal comma (thousands separators stay text).
-    const data = numbers && decimalComma ? rows.map((r) => r.map((v) => (/^-?(?:0|[1-9]\d*),\d+$/.test(v) ? v.replace(",", ".") : v))) : rows;
+    // "1.234,50" → "1234.50" when the data uses a decimal comma.
+    const data = numbers && decimalComma ? rows.map((r) => r.map((v) => plainComma(v))) : rows;
     const bytes = writeXlsx([{ name: sheet.trim() || "Sheet1", rows: data }], { numbers, header });
     saveBlob(bytes as Uint8Array<ArrayBuffer>, sanitizeFileName(`${name.trim() || "table"}.xlsx`, ".xlsx", "table"), XLSX_MIME);
   }

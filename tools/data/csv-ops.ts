@@ -3,6 +3,7 @@
  * duplicates, sort and transpose. The header row (when there is one) is
  * kept in place and never filtered, deduplicated or sorted.
  */
+import { columnNumbers, toNumber as readNumber } from "./numbers";
 import { anyCase, lowerCaseFor } from "@/lib/letter-case";
 import { rectangular } from "./csv";
 
@@ -25,6 +26,9 @@ export function selectColumns(rows: string[][], columns: number[]): string[][] {
   return rows.map((r) => columns.map((c) => r[c] ?? ""));
 }
 
+/** One number without a column around it. */
+export const toNumber = (s: string): number | null => readNumber(s);
+
 export type FilterOp = "contains" | "not_contains" | "equals" | "not_equals" | "starts" | "ends" | "empty" | "not_empty" | "gt" | "lt" | "regex";
 
 export interface FilterRule {
@@ -32,23 +36,6 @@ export interface FilterRule {
   op: FilterOp;
   value: string;
   caseSensitive: boolean;
-}
-
-/**
- * Reads a number written in common ways: "1234.5", "1,234.5", "1.234,5", "1 234,5", "-3", "12%".
- * A single comma followed by exactly three digits is a thousands separator (1,500 = 1500);
- * otherwise a single comma is a decimal comma (1,5 = 1.5). A single dot is always a decimal
- * point. Returns null when the text is not a number.
- */
-export function toNumber(s: string): number | null {
-  let t = s.trim().replace(/[\s\u00a0\u202f%]/g, "");
-  if (!t) return null;
-  if (/^[-+]?\d{1,3}((\.\d{3}){2,}|(\.\d{3})+,\d+)$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
-  else if (/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, "");
-  else if (/^[-+]?\d+,\d+$/.test(t)) t = t.replace(",", ".");
-  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
 }
 
 export type FilterResult = { ok: true; table: Table; removed: number } | { ok: false; error: "bad_regex" | "not_number" };
@@ -90,10 +77,11 @@ export function filterRows(t: Table, rule: FilterRule): FilterResult {
       break;
     case "gt":
     case "lt": {
-      const limit = toNumber(rule.value);
+      const read = columnNumbers(t.body)(rule.column);
+      const limit = read(rule.value);
       if (limit === null) return { ok: false, error: "not_number" };
       test = (c) => {
-        const n = toNumber(c);
+        const n = read(c);
         return n !== null && (rule.op === "gt" ? n > limit : n < limit);
       };
       break;
@@ -156,9 +144,11 @@ export interface SortKey {
  */
 export function sortRows(t: Table, keys: SortKey[], locale: string): Table {
   const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+  const numbers = columnNumbers(t.body);
   const resolved = keys.map((k) => {
-    const numeric = k.type === "number" || (k.type === "auto" && t.body.every((r) => (r[k.column] ?? "").trim() === "" || toNumber(r[k.column]) !== null));
-    return { ...k, numeric };
+    const read = numbers(k.column);
+    const numeric = k.type === "number" || (k.type === "auto" && t.body.every((r) => (r[k.column] ?? "").trim() === "" || read(r[k.column]) !== null));
+    return { ...k, numeric, read };
   });
   const body = t.body
     .map((r, i) => ({ r, i }))
@@ -172,8 +162,8 @@ export function sortRows(t: Table, keys: SortKey[], locale: string): Table {
         }
         let cmp: number;
         if (k.numeric) {
-          const nx = toNumber(x);
-          const ny = toNumber(y);
+          const nx = k.read(x);
+          const ny = k.read(y);
           // In a number sort, text that isn't a number goes after the numbers, like empties.
           if ((nx === null) !== (ny === null)) return nx === null ? 1 : -1;
           cmp = nx === null || ny === null ? collator.compare(x, y) : nx - ny;

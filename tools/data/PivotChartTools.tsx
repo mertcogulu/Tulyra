@@ -12,7 +12,8 @@ import { CopyButton } from "@/tools/math/fields";
 import { readTextFile, TEXT_FILE_LIMIT } from "@/tools/text/read-text-file";
 import type { ToolUiProps } from "@/tools/types";
 import { detectDelimiter, parseCsv, writeCsv } from "./csv";
-import { columnNames, toNumber } from "./csv-ops";
+import { columnNames } from "./csv-ops";
+import { columnNumbers } from "./numbers";
 import { AGGREGATES, chartSvg, pivot, pivotRows, type Aggregate, type ChartType } from "./pivot";
 
 type Ui = Record<string, string> & { aggregates?: Record<string, string>; types?: Record<string, string> };
@@ -254,11 +255,13 @@ export function ChartFromCsvTool({ slug, input, messages }: ToolUiProps<TextInpu
   let series: { name: string; values: (number | null)[] }[] = [];
   let xs: (number | null)[] = [];
   const rows = src.body.slice(0, MAX_POINTS);
+  const numbers = columnNumbers(rows);
   const seriesCols = type === "pie" ? vcs.slice(0, 1) : vcs;
   if (type === "scatter" || !sumDup) {
     labels = rows.map((r) => r[lc] ?? "");
-    xs = rows.map((r) => toNumber(r[lc] ?? ""));
-    series = seriesCols.map((c) => ({ name: src.names[c]!, values: rows.map((r) => toNumber(r[c] ?? "")) }));
+    const readX = numbers(lc);
+    xs = rows.map((r) => readX(r[lc] ?? ""));
+    series = seriesCols.map((c) => ({ name: src.names[c]!, values: rows.map((r) => numbers(c)(r[c] ?? "")) }));
   } else {
     const idx = new Map<string, number>();
     for (const r of rows) {
@@ -268,8 +271,9 @@ export function ChartFromCsvTool({ slug, input, messages }: ToolUiProps<TextInpu
     labels = [...idx.keys()];
     series = seriesCols.map((c) => {
       const v: (number | null)[] = labels.map(() => null);
+      const read = numbers(c);
       for (const r of rows) {
-        const x = toNumber(r[c] ?? "");
+        const x = read(r[c] ?? "");
         if (x === null) continue;
         const i = idx.get((r[lc] ?? "").trim())!;
         v[i] = (v[i] ?? 0) + x;

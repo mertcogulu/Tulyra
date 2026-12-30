@@ -129,7 +129,7 @@ export function makeCalculator(fields: FieldSpec[], compute: (v: Values) => Calc
     const csvUrl = useMemo(() => {
       if (!result?.table) return null;
       const lines = [result.table.columns.map((k) => ui.columns?.[k] ?? k).join(","), ...result.table.rows.map((r) => r.map((x, i) => (i === 0 ? String(x) : roundCents(x).toFixed(2))).join(","))];
-      return URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
+      return URL.createObjectURL(new Blob(["\ufeff" + lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" }));
     }, [result, ui.columns]);
     useEffect(() => () => void (csvUrl && URL.revokeObjectURL(csvUrl)), [csvUrl]);
 

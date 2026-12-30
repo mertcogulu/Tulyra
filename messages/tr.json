@@ -15914,7 +15914,7 @@
         },
         {
           "q": "Hangi sayılar anlaşılıyor?",
-          "a": "1234.5 veya -3 gibi düz sayılar; binlik ayırıcı ve para birimi işareti hücreyi metin yapar."
+          "a": "1234.5, 1.234,5, 1,234.5, -3, 12% gibi sayılar ve ₺5 ya da 5 TL gibi tutarlar. İki türlü okunabilen bir sayıda (1.500) sütundaki öteki sayılara bakılır."
         },
         {
           "q": "Profili kaydedebilir miyim?",
@@ -22420,7 +22420,7 @@
         },
         {
           "q": "Hangi değerler sayı olur?",
-          "a": "42, -3.5 veya 1e3 gibi düz ondalık sayılar. Baştaki sıfırlı (007), binlik ayırıcılı, para birimi işaretli veya 15 basamaktan uzun değerler metin kalır; hiçbir şey yuvarlanmaz veya değişmez. Her hücreyi metin tutmak için seçeneği kapatın."
+          "a": "42, -3.5 veya 1e3 gibi düz ondalık sayılar. Baştaki sıfırlı (007), para birimi işaretli veya 15 basamaktan uzun değerler metin kalır; hiçbir şey yuvarlanmaz veya değişmez. Her hücreyi metin tutmak için seçeneği kapatın. Verinizde ondalık virgül görülünce kendiliğinden işaretlenen seçenekle 12,50 ve 1.234,50 de sayı olur."
         },
         {
           "q": "Formüller çalıştırılıyor mu?",

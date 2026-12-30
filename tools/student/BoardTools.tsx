@@ -40,7 +40,7 @@ const uiOf = (m: unknown) => (m as { ui: Ui }).ui;
 const MAX_IMPORT = 2 * 1024 * 1024;
 
 function save(content: BlobPart, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
+  const url = URL.createObjectURL(new Blob([type === "text/csv" ? "\ufeff" : "", content], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

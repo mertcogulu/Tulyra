@@ -4,7 +4,7 @@
 import { largest, smallest, widestRow } from "@/lib/lists";
 import { decodeHtmlEntities, plainTags } from "@/tools/text/html-entities";
 import { uniqueHeaders, type JsonValue } from "./csv";
-import { toNumber } from "./csv-ops";
+import { columnNumbers, numberStyle, toNumber } from "./numbers";
 
 /** Cell texts treated as missing besides empty cells (compared trimmed, case-insensitive). */
 export const MISSING_MARKERS = ["na", "n/a", "nan", "null", "none", "-", "?", "#n/a"];
@@ -83,7 +83,7 @@ function isoDate(s: string): string | null {
   return d.getUTCMonth() === +m[2]! - 1 && d.getUTCDate() === +m[3]! ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
-export function profileColumn(name: string, values: string[]): ColumnProfile {
+export function profileColumn(name: string, values: string[], read?: (s: string) => number | null): ColumnProfile {
   const filled = values.map((v) => v.trim()).filter(Boolean);
   const counts = new Map<string, number>();
   for (const v of filled) counts.set(v, (counts.get(v) ?? 0) + 1);
@@ -99,7 +99,8 @@ export function profileColumn(name: string, values: string[]): ColumnProfile {
     maxLength: lengths.length ? largest(lengths) : 0,
   };
   if (!filled.length) return { ...base, type: "empty" };
-  const nums = filled.map(toNumber);
+  const style = read ? "unknown" : numberStyle(filled);
+  const nums = filled.map(read ?? ((v) => toNumber(v, style)));
   if (nums.every((n) => n !== null)) {
     const xs = (nums as number[]).slice().sort((a, b) => a - b);
     const sum = xs.reduce((s, x) => s + x, 0);
@@ -122,7 +123,8 @@ export function profileColumn(name: string, values: string[]): ColumnProfile {
 export function profileTable(header: string[], body: string[][]): ColumnProfile[] {
   const width = widestRow(body, header.length);
   const names = uniqueHeaders(Array.from({ length: width }, (_, i) => header[i] ?? ""));
-  return names.map((n, i) => profileColumn(n, body.map((r) => r[i] ?? "")));
+  const numbers = columnNumbers(body);
+  return names.map((n, i) => profileColumn(n, body.map((r) => r[i] ?? ""), numbers(i)));
 }
 
 /* ---------- CSV → HTML ---------- */

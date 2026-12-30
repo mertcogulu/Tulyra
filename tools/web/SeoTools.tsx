@@ -57,7 +57,7 @@ export function Output({ label, text, testId, download }: { label: string; text:
   function save() {
     if (!download) return;
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    urlRef.current = URL.createObjectURL(new Blob([text], { type: download.type ?? "text/plain;charset=utf-8" }));
+    urlRef.current = URL.createObjectURL(new Blob([(/\.csv$/i.test(download.name) ? "\ufeff" : "") + text], { type: download.type ?? "text/plain;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = urlRef.current;
     a.download = download.name;

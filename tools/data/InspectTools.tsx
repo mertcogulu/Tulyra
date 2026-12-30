@@ -13,7 +13,7 @@ import { readTextFile, TEXT_FILE_LIMIT } from "@/tools/text/read-text-file";
 import type { ToolUiProps } from "@/tools/types";
 import { formatNumber } from "@/tools/units/units";
 import { detectDelimiter, jsonToRows, parseCsv, writeCsv, type Delimiter, type JsonValue } from "./csv";
-import { toNumber } from "./csv-ops";
+import { columnNumbers } from "./numbers";
 import { Check, DelimiterSelect, Preview } from "./CsvTools";
 import { csvToHtml, flattenJson, missingReport, parseHtmlTables, profileTable, unflattenJson, type ColumnProfile } from "./inspect";
 
@@ -449,11 +449,12 @@ export function JsonTableViewerTool({ slug, input, messages }: ToolUiProps<TextI
     if (q) body = body.filter((r) => r.some(has));
     if (sort) {
       const coll = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+      const read = columnNumbers(rows.slice(1))(sort.col);
       body = body.slice().sort((a, b) => {
         const x = a[sort.col] ?? "";
         const y = b[sort.col] ?? "";
-        const nx = toNumber(x);
-        const ny = toNumber(y);
+        const nx = read(x);
+        const ny = read(y);
         const d = nx !== null && ny !== null ? nx - ny : coll.compare(x, y);
         return sort.desc ? -d : d;
       });

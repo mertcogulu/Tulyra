@@ -4607,3 +4607,13 @@ ID3 has a mark for Latin-1 text, but programs in Turkey and Russia wrote their o
 - Icelandic shares its ð, þ and ý with the Turkish ğ, ş and ı; it is told apart by its many á, æ, í, ó and ú. This holds for text files too.
 - Written ID3v2.3 tags use UTF-16 for everything beyond plain English letters, so that no program has to guess.
 - EXIF texts and JPEG comments are read by the same rule.
+
+## D-275 — Numbers of a table are read by column (2026-12-30)
+In a Turkish CSV file "1.500" was read as one and a half beside a "1.234,56" that was read right, so sums, filters, sorting and charts were
+silently wrong. `tools/data/numbers.ts` now looks for numbers with only one reading ("250,00", "1.234,56", "0,5") in the column, then in the
+whole table, and reads the unclear ones the same way. Without any such number, or with both kinds in one place, the old rule stays: a dot is
+a decimal point, and a comma before three digits separates thousands.
+- Amounts with a currency (₺, TL, $, € …) and the real minus sign are numbers too.
+- The spreadsheet editor turns the numbers of decimal comma columns into plain ones when it opens a CSV file, so that they can be calculated
+  with. CSV to XLSX ticks "decimal comma" by itself and no longer leaves "1.234,50" as text. Codes with leading zeros stay text.
+- Every CSV file the site saves now starts with the UTF-8 mark; without it Excel shows Turkish letters wrongly. Six tools lacked it.

@@ -100,7 +100,7 @@ test.describe("Time tools", () => {
     await expect(page.getByTestId("sw-laps")).toContainText("worst");
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("sw-download").click()]);
     expect(download.suggestedFilename()).toBe("laps.csv");
-    expect(await readFile((await download.path())!, "utf8")).toBe("Lap,Lap time,Total\n1,0:00:01.50,0:00:01.50\n2,0:00:02.00,0:00:03.50\n");
+    expect(await readFile((await download.path())!, "utf8")).toBe("\ufeffLap,Lap time,Total\n1,0:00:01.50,0:00:01.50\n2,0:00:02.00,0:00:03.50\n");
     await page.getByTestId("sw-reset").click();
     await expect(page.getByTestId("sw-display")).toHaveText("00:00.00");
     await expect(page.getByTestId("sw-laps")).toHaveCount(0);

@@ -1,5 +1,5 @@
 /** Pivot tables and charts from CSV columns (own code, unit-tested). */
-import { toNumber } from "./csv-ops";
+import { columnNumbers } from "./numbers";
 
 export type Aggregate = "count" | "sum" | "avg" | "min" | "max" | "distinct";
 export const AGGREGATES: Aggregate[] = ["sum", "count", "avg", "min", "max", "distinct"];
@@ -75,6 +75,7 @@ export function pivot(body: string[][], o: PivotOptions): PivotResult {
   const allCols = o.column === null ? [""] : [...new Set(body.map((r) => (r[o.column!] ?? "").trim()))].sort(collator.compare);
   const colKeys = allCols.slice(0, maxCols);
   const colIndex = new Map(colKeys.map((k, i) => [k, i]));
+  const read = valueCol === null ? null : columnNumbers(body)(valueCol);
   const groups = new Map<string, { key: string[]; cells: (Acc | null)[]; total: Acc }>();
   const colAcc = colKeys.map(() => new Acc());
   const grand = new Acc();
@@ -85,7 +86,7 @@ export function pivot(body: string[][], o: PivotOptions): PivotResult {
     let g = groups.get(k);
     if (!g) groups.set(k, (g = { key, cells: colKeys.map(() => null), total: new Acc() }));
     const raw = valueCol === null ? "" : (r[valueCol] ?? "");
-    const num = valueCol === null ? null : toNumber(raw);
+    const num = read ? read(raw) : null;
     if ((agg === "sum" || agg === "avg" || agg === "min" || agg === "max") && num === null && raw.trim() !== "") nonNumeric++;
     const ci = o.column === null ? 0 : colIndex.get((r[o.column] ?? "").trim());
     if (ci !== undefined) {
