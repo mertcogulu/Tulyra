@@ -12,7 +12,7 @@ import { cssColor } from "./text-color";
 import { elements, type XNode } from "./xml";
 
 /** Text split at a character outside quotes and brackets, read once from start to end. */
-function splitOutside(text: string, at: (ch: string) => boolean): string[] {
+export function splitOutside(text: string, at: (ch: string) => boolean): string[] {
   const out: string[] = [];
   let quote = "";
   let inside = 0;

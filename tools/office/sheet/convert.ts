@@ -13,7 +13,7 @@ import { toOdf } from "./odf-formula";
 export interface ConvertOptions {
   /** Keep the formulas; else, and where one can't be carried over, its result is written. */
   formulas: boolean;
-  /** Keep fonts, colours, borders, number formats, conditional formatting, links, notes, merged cells, sizes, hidden lines and frozen panes. */
+  /** Keep fonts, colours, borders, number formats, conditional formatting, rules for entries, links, notes, merged cells, sizes, hidden lines and frozen panes. */
   formatting: boolean;
   /** Make the first row bold; `freeze` also keeps it in view. */
   header: boolean;
@@ -91,6 +91,9 @@ export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: Con
     const rules = to === "xls" ? read?.filter(fitsXls) : read;
     if (rules?.length) base.conditional = rules.map((rule) => mapRule(rule, (f) => (to === "xlsx" ? "=" + fileFormula(follow(f).slice(1)) : follow(f))));
     else delete base.conditional;
+    const entries = to === "xls" ? undefined : readableRules(base.validations);
+    if (entries) base.validations = entries.map((rule) => mapRule(rule, (f) => (to === "xlsx" ? "=" + fileFormula(follow(f).slice(1)) : follow(f))));
+    else delete base.validations;
     // A formula's date needs its format beside it; values have the writers' own.
     const lines = formulas[si]!;
     const dated = lines.size ? formulaDates({ ...base, formulas: s.formulas!.map((line, r) => line.map((_, c) => (lines.get(r)?.has(c) ? "=" : ""))) }) : base.styles;

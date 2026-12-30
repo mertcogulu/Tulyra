@@ -22789,7 +22789,7 @@
         },
         {
           "q": "Hücrede açılır liste olabilir mi?",
-          "a": "Evet. Hücreleri seçin, Giriş'i açıp öğeleri yazın ya da öğelerin bulunduğu hücreleri verin: seçili hücrede listeden seçmek için bir ok çıkar. Hücreleri tam sayılarla, sayılarla, tarihlerle, saatlerle, belirli uzunlukta metinle veya bir formülün izin verdikleriyle de sınırlayabilir, kendi iletinizi ve ipucunuzu ekleyebilirsiniz. Diğer değerler yazıldığında kabul edilmez ya da uyarıyla kabul edilir; yapıştırılan ve doldurulan hücreler Excel'deki gibi denetlenmez, kendi kurallarını getirir. XLSX dosyalarındaki listeler ve kurallar okunur ve kaydedilir; INDIRECT gibi bir formülle bulunan liste korunur ama burada açılamaz. ODS, XLS ve CSV dosyaları bunlar olmadan kaydedilir."
+          "a": "Evet. Hücreleri seçin, Giriş'i açıp öğeleri yazın ya da öğelerin bulunduğu hücreleri verin: seçili hücrede listeden seçmek için bir ok çıkar. Hücreleri tam sayılarla, sayılarla, tarihlerle, saatlerle, belirli uzunlukta metinle veya bir formülün izin verdikleriyle de sınırlayabilir, kendi iletinizi ve ipucunuzu ekleyebilirsiniz. Diğer değerler yazıldığında kabul edilmez ya da uyarıyla kabul edilir; yapıştırılan ve doldurulan hücreler Excel'deki gibi denetlenmez, kendi kurallarını getirir. XLSX ve ODS dosyalarındaki listeler ve kurallar okunur ve kaydedilir; INDIRECT gibi bir formülle bulunan liste korunur ama burada açılamaz. XLS ve CSV dosyaları bunlar olmadan kaydedilir."
         },
         {
           "q": "Hücrelerdeki notlar ve açıklamalar korunur mu?",
@@ -23111,7 +23111,7 @@
         "dvBad_long": "Yazılan öğeler toplam 255 karakter olabilir: onları hücrelere yazıp o hücreleri verin.",
         "dvBad_value": "Bir sayı, 2026-01-31 gibi bir tarih, 09:00:00 gibi bir saat ya da bunlardan birini veren bir formül yazın.",
         "dvBad_formula": "Bu formül okunamıyor.",
-        "dvNote": "Listeler ve giriş kuralları yalnızca .xlsx dosyalarında korunur: bu biçim onlarsız kaydedilir."
+        "dvNote": "Listeler ve giriş kuralları yalnızca .xlsx ve .ods dosyalarında korunur: bu biçim onlarsız kaydedilir."
       }
     },
     "presentation-editor": {
@@ -23542,7 +23542,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Eski .xls dosyalarını açabilir mi?",
@@ -23601,7 +23601,7 @@
         },
         {
           "q": "Formüller ve biçimlendirme ne oluyor?",
-          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
+          "a": "İkisi de korunur: formüller dosyadaki sonuçlarıyla; yazı tipleri, renkler, kenarlıklar, hizalama, sayı biçimleri, koşullu biçimlendirme, açılır listeler ve giriş kuralları, bağlantılar, notlar, birleştirilmiş hücreler, sütun genişlikleri, satır yükseklikleri, gizli satır ve sütunlar ve sabit bölmeler olduğu gibi. Başka dosyalara başvuran ya da birden çok hücreyi dolduran formüller gibi diğer biçimin tutamadıkları sonuçlarıyla yazılır ve sayfa bunların sayısını söyler. Grafikler, görseller, makrolar ve döndürülmüş metin aktarılmaz. Yalnızca değerleri almak için seçeneklerin işaretini kaldırın."
         },
         {
           "q": "Boyut sınırı var mı?",

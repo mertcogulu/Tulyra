@@ -4000,3 +4000,13 @@ The spreadsheet editor reads, applies, edits and saves Excel's data validation i
 - Rules go along with copied cells and move with inserted and deleted lines, as conditional formatting does.
 - **Not yet:** ODS and XLS files, which are read and saved without them; the page says so when saving.
 - Checked by reading written files back; not opened in Excel.
+
+## D-214 — Drop-down lists and rules for entries in ODS files (2026-12-29)
+The lists and rules of D-213 are read from and saved in ODS files too, and carried over between XLSX and ODS
+(`tools/office/odf-validation.ts`, own code, from the published OpenDocument format).
+
+- The workbook lists the rules and cells name theirs, so empty cells with a rule are written as well, as repeated
+  cells and rows: a rule for a whole column stays small.
+- **Left out:** typed lists with an item that has a comma in it, which Excel's way of storing them can't hold. Typed lists
+  over 255 characters stay in ODS but aren't written to XLSX, where Excel would call the file damaged.
+- Checked by reading written files back; not opened in LibreOffice.
