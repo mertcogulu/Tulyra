@@ -69,8 +69,8 @@ export function OdtConvertTool({ slug, input, messages }: ToolUiProps<FileInputS
 
   function download() {
     if (!file) return;
-    // The source's paper and margins carry over.
-    const opts = { font, size, title: file.doc.title || undefined, lang: { tr: "tr-TR", ru: "ru-RU" }[locale as string] ?? "en-US", page: file.doc.page };
+    // The source's paper, margins, header and footer carry over.
+    const opts = { font, size, title: file.doc.title || undefined, lang: { tr: "tr-TR", ru: "ru-RU" }[locale as string] ?? "en-US", page: file.doc.page, running: file.doc.running };
     const bytes = toOdt ? writeOdt(file.doc.blocks, media, opts) : writeDocx(file.doc.blocks, media, opts);
     const ext = toOdt ? ".odt" : ".docx";
     const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: toOdt ? ODT_MIME : DOCX_MIME }));

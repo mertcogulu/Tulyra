@@ -13,6 +13,7 @@ import { htmlToDocxModel, type HtmlConversion } from "./html-to-docx";
 import { readOdt } from "./odt";
 import type { PageSetup } from "./page-setup";
 import { readRtf } from "./rtf";
+import type { RunningText } from "./running-text";
 import { ptCss } from "./text-size";
 import { escapeHtml } from "./xml";
 
@@ -171,9 +172,9 @@ export function cleanHtml(html: string): string {
  * ODT (told apart by content when the name is wrong), Word 97–2003 DOC, RTF, HTML, Markdown and
  * plain text, one paragraph a line.
  */
-export function loadDocument(bytes: Uint8Array, fileName: string): { html: string; title: string; size?: number; font?: string; page?: PageSetup } {
+export function loadDocument(bytes: Uint8Array, fileName: string): { html: string; title: string; size?: number; font?: string; page?: PageSetup; running?: RunningText } {
   const name = fileName.toLowerCase();
-  const fromDoc = (doc: DocxDocument) => ({ html: blocksToEditorHtml(doc.blocks, doc.read), title: doc.title, ...(doc.size ? { size: doc.size } : {}), ...(doc.font ? { font: doc.font } : {}), ...(doc.page ? { page: doc.page } : {}) });
+  const fromDoc = (doc: DocxDocument) => ({ html: blocksToEditorHtml(doc.blocks, doc.read), title: doc.title, ...(doc.size ? { size: doc.size } : {}), ...(doc.font ? { font: doc.font } : {}), ...(doc.page ? { page: doc.page } : {}), ...(doc.running ? { running: doc.running } : {}) });
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
     const [first, second] = name.endsWith(".odt") ? [readOdt, readDocx] : [readDocx, readOdt];
     try {

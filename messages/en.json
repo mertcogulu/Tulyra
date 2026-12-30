@@ -22537,12 +22537,16 @@
           "a": "Yes. Before saving, choose the paper (A4, A5, Letter or Legal), portrait or landscape, and Word's normal, narrow, moderate or wide margins. A file you open keeps its own paper and margins, even when they are none of these. They are saved in DOCX and ODT files, and a saved HTML file is printed on that paper with those margins. The page on screen keeps its width."
         },
         {
+          "q": "Can I add page numbers, a header or a footer?",
+          "a": "Yes. Under the save options, write a header and a footer with a left, a centred and a right part, or choose Add page numbers; the page number and the number of pages are filled in on each page, and the first page can be left without them. A DOCX or ODT file you open keeps the text of its own header and footer. They are saved in DOCX and ODT files, and Chrome and Edge show them when you print or save as PDF."
+        },
+        {
           "q": "Can I save the document as a PDF?",
           "a": "Yes. Choose Print or save as PDF (or press Ctrl+P in the page), then “Save as PDF” as the printer. Your browser makes the PDF on the paper and with the margins chosen for saving, with a new page at each page break. Nothing is uploaded."
         },
         {
           "q": "What is kept from the files I open?",
-          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, and PNG, JPEG or GIF pictures. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Headers and footers, footnotes, comments, tracked changes and text boxes are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
+          "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, the text and page numbers of headers and footers (from DOCX and ODT files), and PNG, JPEG or GIF pictures. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Pictures and formatting in headers and footers, footnotes, comments, tracked changes and text boxes are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
         },
         {
           "q": "Which formats can I save?",
@@ -22671,8 +22675,19 @@
         "download": "Download",
         "print": "Print or save as PDF",
         "printNote": "Prints the document alone, on the paper and with the margins above. For a PDF, choose “Save as PDF” as the printer.",
-        "note": "The page shows what the file will hold: the fonts and sizes of its text, without headers and footers, footnotes or comments.",
-        "defaultName": "document"
+        "note": "The page shows what the file will hold: the fonts and sizes of its text, without footnotes or comments; the header and footer are set above.",
+        "defaultName": "document",
+        "running": "Header, footer and page numbers",
+        "header_left": "Header, left",
+        "header_center": "Header, centre",
+        "header_right": "Header, right",
+        "footer_left": "Footer, left",
+        "footer_center": "Footer, centre",
+        "footer_right": "Footer, right",
+        "addPageNumbers": "Add page numbers",
+        "pageNumberText": "{page} / {pages}",
+        "skipFirst": "Not on the first page",
+        "runningHelp": "{page} stands for the page's number and {pages} for the number of pages. They are saved in DOCX and ODT files. In print, PDF and saved HTML, Chrome and Edge show them; some other browsers don't."
       }
     },
     "spreadsheet-editor": {
@@ -23202,11 +23217,11 @@
         },
         {
           "q": "What is kept?",
-          "a": "Headings (as Word heading styles), paragraphs and alignment, bold, italic, underline, strikethrough, superscript and subscript, links, nested bulleted and numbered lists, tables with merged columns, and PNG, JPEG and GIF images. Image captions are kept as text."
+          "a": "Headings (as Word heading styles), paragraphs and alignment, bold, italic, underline, strikethrough, superscript and subscript, links, nested bulleted and numbered lists, tables with merged columns, and PNG, JPEG and GIF images. The paper size and margins are kept, and so are the text and page numbers of the header and footer. Image captions are kept as text."
         },
         {
           "q": "What is not kept?",
-          "a": "Page size and margins, headers and footers, footnote text, comments and tracked changes. For a pixel-exact copy, save as DOCX in LibreOffice instead. Fonts and text sizes are kept: the font and size most of the text has become the document's unless you choose others, and text in other fonts and sizes keeps its own."
+          "a": "Pictures and formatting in headers and footers, footnote text, comments and tracked changes. For a pixel-exact copy, save as DOCX in LibreOffice instead. Fonts and text sizes are kept: the font and size most of the text has become the document's unless you choose others, and text in other fonts and sizes keeps its own."
         },
         {
           "q": "Does it work with .ott templates or .fodt files?",
@@ -23255,11 +23270,11 @@
         },
         {
           "q": "What is kept?",
-          "a": "Headings (as OpenDocument heading styles with outline levels), paragraphs and alignment, bold, italic, underline, strikethrough, superscript and subscript, links, nested bulleted and numbered lists, tables with merged columns, and PNG, JPEG and GIF images."
+          "a": "Headings (as OpenDocument heading styles with outline levels), paragraphs and alignment, bold, italic, underline, strikethrough, superscript and subscript, links, nested bulleted and numbered lists, tables with merged columns, and PNG, JPEG and GIF images. The paper size and margins are kept, and so are the text and page numbers of the header and footer."
         },
         {
           "q": "What is not kept?",
-          "a": "Page size and margins, headers and footers, footnotes, comments and tracked changes (insertions are kept as accepted). Images in other formats, such as EMF or TIFF, are left out and counted. Fonts and text sizes are kept: the font and size most of the text has become the document's unless you choose others, and text in other fonts and sizes keeps its own."
+          "a": "Pictures and formatting in headers and footers, footnotes, comments and tracked changes (insertions are kept as accepted). Images in other formats, such as EMF or TIFF, are left out and counted. Fonts and text sizes are kept: the font and size most of the text has become the document's unless you choose others, and text in other fonts and sizes keeps its own."
         },
         {
           "q": "Which programs open the result?",

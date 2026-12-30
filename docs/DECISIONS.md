@@ -3687,3 +3687,23 @@ cells out as HTML tables, so the browser splits the rows into pages.
 - Frozen rows are the table's header, which the browser repeats on every page, unless they take over a
   third of it. At most 100,000 cells are printed at once; past that the page asks for a smaller selection.
 - Ctrl+P anywhere in the editor prints, after keeping the cell being typed.
+
+## D-191 — Headers, footers and page numbers in the document editor (2026-12-29)
+The document editor has a header and a footer, each one line with a left, a centred and a right part
+(`running-text.ts`). `{page}` and `{pages}` stand for the page's number and the number of pages, and
+"Add page numbers" fills the footer's middle. The first page can go without them.
+
+- **Read** from DOCX and ODT: the first section's (or page style's) ordinary header and footer. Page
+  number fields are recognised, other fields keep the result in the file, and tabs go where the
+  paragraph's or its style's tab stops send them; a table's two or three cells go to the ends and the
+  middle. Several paragraphs become one line. Pictures, formatting, a first page's own text and separate
+  even pages are not kept. DOC and RTF headers are still not read.
+- **Written** as Word and LibreOffice do: a header part with centre and right tab stops and PAGE and
+  NUMPAGES fields, `titlePg` for a first page without them; in ODF, inside the margin's room so the text
+  starts where it did, with ODF 1.3's empty `header-first`. An ODT's margins now count the room its
+  header and footer take. The DOCX ↔ ODT converters carry them over; their pages had also still said that
+  the paper and margins are lost, which D-188 changed.
+- **Printed** and in saved HTML as CSS page margin boxes, which Chrome and Edge draw; the page says that
+  some other browsers don't.
+- The files are checked by reading them back and by their XML, not in Word or LibreOffice, which are not
+  on the development machine.

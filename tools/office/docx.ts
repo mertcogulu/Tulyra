@@ -10,6 +10,7 @@
 import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
 import { tidyPage, twips, type PageSetup } from "./page-setup";
+import { joinLines, lineOf, rowLine, tidyRunning, type Part, type RunningLine, type RunningText, type TabStop } from "./running-text";
 import { hexColor, WORD_HIGHLIGHT } from "./text-color";
 import { rFontsFamily } from "./text-font";
 import { halfPoints, liftBody, liftBodySize } from "./text-size";
@@ -110,6 +111,8 @@ export interface DocxDocument {
   font?: string;
   /** The paper and margins, when the file gives them (its first section's). */
   page?: PageSetup;
+  /** The header and footer as text, when the file has any (its first section's). */
+  running?: RunningText;
 }
 
 const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", tif: "image/tiff", tiff: "image/tiff", svg: "image/svg+xml", webp: "image/webp", emf: "image/emf", wmf: "image/wmf", wdp: "image/vnd.ms-photo" };
@@ -180,8 +183,8 @@ export function readDocx(data: Uint8Array): DocxDocument {
   };
   const theme = { major: themeFont("a:majorFont"), minor: themeFont("a:minorFont") };
   const stylesXml = xml(resolve(main, "styles.xml"));
+  const styles = new Map<string, XNode>();
   if (stylesXml) {
-    const styles = new Map<string, XNode>();
     const root = find(stylesXml, "w:styles") ?? stylesXml;
     for (const s of elements(root)) {
       if (s.name !== "w:style") continue;
@@ -434,7 +437,107 @@ export function readDocx(data: Uint8Array): DocxDocument {
   let [w, h] = [twips(pgSz?.attrs["w:w"]), twips(pgSz?.attrs["w:h"])];
   if (pgSz?.attrs["w:orient"] === "landscape" && w !== undefined && h !== undefined && w < h) [w, h] = [h, w];
   const page = tidyPage({ width: w, height: h, top: twips(pgMar?.attrs["w:top"]), right: twips(pgMar?.attrs["w:right"]), bottom: twips(pgMar?.attrs["w:bottom"]), left: twips(pgMar?.attrs["w:left"]) });
-  return { title, blocks, media, read, ...(size ? { size } : {}), ...(font ? { font } : {}), ...(page ? { page } : {}) };
+  const running = first ? docxRunning(first, styles, (id) => (id && rels.get(id) && !rels.get(id)!.external ? xml(resolve(main, rels.get(id)!.target)) : null)) : undefined;
+  return { title, blocks, media, read, ...(size ? { size } : {}), ...(font ? { font } : {}), ...(page ? { page } : {}), ...(running ? { running } : {}) };
+}
+
+/** A section's header and footer (those of ordinary pages) as text; page numbers are found by their fields. */
+function docxRunning(sect: XNode, styles: Map<string, XNode>, part: (relId: string | undefined) => XNode | null): RunningText | undefined {
+  // Tab stops by position; a "clear" takes out the style's.
+  const addStops = (pPr: XNode | undefined, stops: Map<number, Part>) => {
+    const tabs = pPr && elements(pPr).find((x) => x.name === "w:tabs");
+    for (const t of tabs ? elements(tabs) : []) {
+      const at = Number(t.attrs["w:pos"]);
+      const v = t.attrs["w:val"];
+      if (v === "clear") stops.delete(at);
+      else if (v !== "bar") stops.set(at, v === "center" ? "center" : v === "right" || v === "end" ? "right" : "left");
+    }
+  };
+  /** What a paragraph's style gives, its base styles' first. */
+  const fromStyle = (id: string | undefined, stops: Map<number, Part>, seen = 0): string | undefined => {
+    const s = id ? styles.get(id) : undefined;
+    if (!s || seen > 10) return undefined;
+    const base = fromStyle(find(s, "w:basedOn")?.attrs["w:val"], stops, seen + 1);
+    const pPr = elements(s).find((x) => x.name === "w:pPr");
+    addStops(pPr, stops);
+    return (pPr && find(pPr, "w:jc")?.attrs["w:val"]) ?? base;
+  };
+  const fieldText = (instr: string) => {
+    const name = /^\s*([A-Z]+)/i.exec(instr)?.[1]?.toUpperCase();
+    return name === "PAGE" ? "{page}" : name === "NUMPAGES" || name === "SECTIONPAGES" ? "{pages}" : null;
+  };
+  const textOf = (p: XNode): string => {
+    let out = "";
+    // Fields being read: their code, then their result, which a page number's stands in for.
+    const fields: { instr: string; result: boolean; hide: boolean }[] = [];
+    const hidden = () => fields.some((f) => !f.result || f.hide);
+    const walk = (n: XNode) => {
+      for (const c of elements(n)) {
+        if (c.name === "w:r") {
+          const pr = find(c, "w:rPr");
+          if (pr && on(find(pr, "w:vanish"))) continue;
+          for (const r of elements(c)) {
+            const f = fields[fields.length - 1];
+            if (r.name === "w:fldChar") {
+              const type = r.attrs["w:fldCharType"];
+              if (type === "begin") fields.push({ instr: "", result: false, hide: false });
+              else if (f && (type === "separate" || type === "end")) {
+                if (!f.result) {
+                  const token = fieldText(f.instr);
+                  f.result = true;
+                  if (token) {
+                    if (!hidden()) out += token;
+                    f.hide = true;
+                  }
+                }
+                if (type === "end") fields.pop();
+              }
+            } else if (r.name === "w:instrText") {
+              if (f && !f.result) f.instr += r.children.filter((x) => typeof x === "string").join("");
+            } else if (hidden()) continue;
+            else if (r.name === "w:t") out += r.children.filter((x) => typeof x === "string").join("");
+            else if (r.name === "w:tab") out += "\t";
+            else if (r.name === "w:ptab") out += `\u0001${(r.attrs["w:alignment"] ?? "left")[0]}`;
+            else if (r.name === "w:br" || r.name === "w:cr") out += " ";
+            else if (r.name === "w:noBreakHyphen") out += "‑";
+            else if (r.name === "w:pgNum") out += "{page}";
+          }
+        } else if (c.name === "w:fldSimple") {
+          const token = fieldText(c.attrs["w:instr"] ?? "");
+          if (!token) walk(c);
+          else if (!hidden()) out += token;
+        } else if (c.name === "w:sdt") walk(find(c, "w:sdtContent") ?? c);
+        else if (c.name === "w:hyperlink" || c.name === "w:ins" || c.name === "w:smartTag" || c.name === "w:customXml") walk(c);
+      }
+    };
+    walk(p);
+    return out;
+  };
+  const linesOf = (node: XNode): RunningLine => {
+    const lines: RunningLine[] = [];
+    for (const c of elements(node)) {
+      if (c.name === "w:p") {
+        const pPr = elements(c).find((x) => x.name === "w:pPr");
+        const stops = new Map<number, Part>();
+        const styled = fromStyle(pPr && find(pPr, "w:pStyle")?.attrs["w:val"], stops);
+        addStops(pPr, stops);
+        const jc = (pPr && elements(pPr).find((x) => x.name === "w:jc")?.attrs["w:val"]) ?? styled;
+        lines.push(lineOf([{ text: textOf(c), align: jc === "end" ? "right" : jc, stops: [...stops].map(([at, kind]): TabStop => ({ at, kind })) }]));
+      } else if (c.name === "w:tbl") {
+        for (const tr of elements(c)) if (tr.name === "w:tr") lines.push(rowLine(elements(tr).filter((x) => x.name === "w:tc").map(linesOf)));
+      } else if (c.name === "w:sdt") lines.push(linesOf(find(c, "w:sdtContent") ?? c));
+      else if (c.name === "w:customXml" || c.name === "w:ins") lines.push(linesOf(c));
+    }
+    return joinLines(lines);
+  };
+  const own = elements(sect);
+  const line = (kind: "header" | "footer") => {
+    const ref = own.find((x) => x.name === `w:${kind}Reference` && (x.attrs["w:type"] ?? "default") === "default");
+    const doc = part(ref?.attrs["r:id"]);
+    const root = doc && find(doc, kind === "header" ? "w:hdr" : "w:ftr");
+    return root ? linesOf(root) : undefined;
+  };
+  return tidyRunning({ header: line("header"), footer: line("footer"), skipFirst: on(own.find((x) => x.name === "w:titlePg")) });
 }
 
 /* ---------- plain text ---------- */
