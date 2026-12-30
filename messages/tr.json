@@ -8621,7 +8621,11 @@
         "utf8": "UTF-8 bayt",
         "techNote": "Bir form, API veya veritabanı sütunu uzunluğu görünen karakter yerine kod birimi ya da bayt olarak ölçüyorsa bunları kullanın.",
         "inputLabel": "Metniniz",
-        "placeholder": "Metni buraya yazın veya yapıştırın…"
+        "placeholder": "Metni buraya yazın veya yapıştırın…",
+        "smsTurkish": {
+          "one": "Türkçe karakter tablosuyla gönderilirse: {count} parça · {left} karakter kaldı (tek SMS'e 155 sığar; ç, ğ, ı, ş, Ğ, İ, Ş iki sayılır).",
+          "other": "Türkçe karakter tablosuyla gönderilirse: {count} parça · son parçada {left} karakter kaldı (parça başına 149; ç, ğ, ı, ş, Ğ, İ, Ş iki sayılır)."
+        }
       }
     },
     "sentence-counter": {

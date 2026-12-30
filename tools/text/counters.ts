@@ -78,6 +78,36 @@ export function smsInfo(text: string): Sms {
   return { encoding: gsm ? "gsm7" : "ucs2", units, segments, perSegment, remaining, nonGsm: [...nonGsm].filter(Boolean).slice(0, 10) };
 }
 
+/** The Turkish single shift table (3GPP TS 23.038, A.2.1) adds these to the extension table; each costs two septets. */
+const TURKISH_SHIFT = new Set("ĞİŞçğış");
+
+/**
+ * The same message sent with the Turkish table, which phones and senders may use instead of UCS-2: naming the table takes five
+ * septets of each message. Null when the message has none of its letters or has characters the table lacks.
+ */
+export function smsTurkish(text: string): Pick<Sms, "segments" | "perSegment" | "remaining"> | null {
+  const sizes: number[] = [];
+  let turkish = false;
+  for (const ch of text) {
+    if (TURKISH_SHIFT.has(ch)) turkish = true;
+    else if (!GSM_BASIC.has(ch) && !GSM_EXTENDED.has(ch)) return null;
+    sizes.push(GSM_BASIC.has(ch) ? 1 : 2);
+  }
+  if (!turkish) return null;
+  const units = sizes.reduce((s, x) => s + x, 0);
+  if (units <= 155) return { segments: 1, perSegment: 155, remaining: 155 - units };
+  let segments = 1;
+  let used = 0;
+  for (const size of sizes) {
+    if (used + size > 149) {
+      segments++;
+      used = 0;
+    }
+    used += size;
+  }
+  return { segments, perSegment: 149, remaining: 149 - used };
+}
+
 export interface CharStats {
   graphemes: number;
   noSpaces: number;

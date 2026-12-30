@@ -20,6 +20,9 @@ test.describe("text counters", () => {
     await page.getByTestId("text-input").fill("a".repeat(161));
     await expect(page.getByTestId("cc-sms")).toHaveText("2 SMS segments (GSM-7) · 145 left in the last segment");
     await expect(page.getByTestId("cc-nongsm")).toHaveCount(0);
+    await expect(page.getByTestId("cc-sms-tr")).toHaveCount(0);
+    await page.getByTestId("text-input").fill("Yarın görüşürüz");
+    await expect(page.getByTestId("cc-sms-tr")).toContainText("1 segment · 138 left");
     assertNoFileUpload(requests, new URL(baseURL!).origin);
   });
 

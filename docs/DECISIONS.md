@@ -4683,3 +4683,11 @@ All other number fields of the site were checked and already did.
   rounded amounts shown.
 - **Dates with dots:** the lists of holidays and calendar events also take 29.10.2026, and 29.10 for every year. Slashes are not taken, as
   the order of day and month can't be told from them.
+
+## D-285 — Text tools with Turkish and Russian text (2026-12-30)
+- **Letter case:** "Keep words in capitals" also keeps an acronym with an ending: NATO'nun, PDF'ler, NASA's.
+- **Phone candidates:** a date with an hour ("23.12.2026 14:30") and amounts of a million or more ("1.234.567", "12 345 678") aren't taken.
+- **Sentences:** the word counter counts them as the sentence counter does, so "Dr." and "vb." end none.
+- **Slugs:** letters stored in two parts are joined first (й gave "i"); kept Turkish letters get their Turkish small forms.
+- **SMS:** for messages with Turkish letters the counter also shows the length with the Turkish shift table of 3GPP TS 23.038 (155, or 149 per
+  part). Which one is used depends on the sender, so UCS-2 stays the first answer.

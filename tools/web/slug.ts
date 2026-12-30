@@ -2,6 +2,7 @@
  * URL slugs. Letters are transliterated to ASCII (Turkish, Cyrillic, common Latin ligatures and
  * accented letters); everything that isn't a letter or digit becomes the separator.
  */
+import { lowerName } from "@/lib/letter-case";
 
 export interface SlugOptions {
   separator: "-" | "_";
@@ -41,21 +42,20 @@ export interface SlugResult {
 }
 
 export function slugify(text: string, o: SlugOptions = DEFAULT_SLUG): SlugResult {
-  // İ (Turkish capital dotted I) lower-cases to "i̇" with a combining dot; map it first.
-  let s = text.replace(/İ/g, "I").replace(/['’ʼ`]/g, "");
+  // Letters stored in two parts, as older Macs do, are joined first: й is a letter of its own, not и with a mark.
+  let s = text.normalize("NFC").replace(/['’ʼ`]/g, "");
   let dropped = 0;
   if (!o.unicode) {
-    s = Array.from(s, transliterateChar).join("");
+    // İ (Turkish capital dotted I) lower-cases to "i̇" with a combining dot; map it first.
+    s = Array.from(s.replace(/İ/g, "I"), transliterateChar).join("");
     s = s.normalize("NFKD").replace(/\p{M}/gu, "");
     s = s.replace(/[\p{L}\p{N}]/gu, (c) => {
       if (/[A-Za-z0-9]/.test(c)) return c;
       dropped++;
       return " ";
     });
-  } else {
-    s = s.normalize("NFC");
   }
-  if (o.lowercase) s = s.toLowerCase();
+  if (o.lowercase) s = lowerName(s);
   const sep = o.separator;
   let slug = s
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")

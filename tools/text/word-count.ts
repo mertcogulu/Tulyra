@@ -4,6 +4,7 @@
  * ones without spaces (Chinese, Japanese, Thai), and an emoji or an accented
  * letter counts as one character, as people see it.
  */
+import { sentences as sentencePieces } from "./counters";
 
 export interface TextStats {
   words: number;
@@ -21,14 +22,13 @@ export interface TextStats {
 export const READING_WPM = 230;
 export const SPEAKING_WPM = 140;
 
-const segmenters = new Map<string, { grapheme: Intl.Segmenter; word: Intl.Segmenter; sentence: Intl.Segmenter }>();
+const segmenters = new Map<string, { grapheme: Intl.Segmenter; word: Intl.Segmenter }>();
 function segmentersFor(locale: string) {
   let s = segmenters.get(locale);
   if (!s) {
     s = {
       grapheme: new Intl.Segmenter(locale, { granularity: "grapheme" }),
       word: new Intl.Segmenter(locale, { granularity: "word" }),
-      sentence: new Intl.Segmenter(locale, { granularity: "sentence" }),
     };
     segmenters.set(locale, s);
   }
@@ -46,7 +46,8 @@ export function textStats(text: string, locale = "en"): TextStats {
   const words = count(seg.word.segment(text), (s) => !!s.isWordLike);
   const characters = count(seg.grapheme.segment(text));
   const charactersNoSpaces = count(seg.grapheme.segment(text), (s) => !/^\s+$/u.test(s.segment));
-  const sentences = count(seg.sentence.segment(text), (s) => /[\p{L}\p{N}]/u.test(s.segment));
+  // As in the sentence counter: "Dr." and "vb." don't end a sentence.
+  const sentences = sentencePieces(text, locale).length;
   const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim()).length;
   const lines = text ? text.split(/\r\n|\r|\n/).length : 0;
   return {

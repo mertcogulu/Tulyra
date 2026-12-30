@@ -134,6 +134,12 @@ function isAllCaps(word: string, locale: string): boolean {
   return [...word].length > 1 && word === word.toLocaleUpperCase(locale) && word !== word.toLocaleLowerCase(locale);
 }
 
+/** The part of a word that is an acronym with an ending: NATO in "NATO'nun", PDF in "PDF's"; empty when there is none. */
+function acronym(word: string, locale: string): string {
+  const at = word.search(/['’]/);
+  return at > 0 && isAllCaps(word.slice(0, at), locale) ? word.slice(0, at) : "";
+}
+
 const graphemeSegmenters = new Map<string, Intl.Segmenter>();
 function graphemes(locale: string): Intl.Segmenter {
   let seg = graphemeSegmenters.get(locale);
@@ -168,7 +174,7 @@ function titleCase(text: string, o: TransformOptions): string {
   let out = "";
   for (const s of new Intl.Segmenter(o.locale, { granularity: "word" }).segment(text)) {
     if (!s.isWordLike) out += s.segment;
-    else if (keep && isAllCaps(s.segment, o.locale)) out += s.segment;
+    else if (keep && (isAllCaps(s.segment, o.locale) || acronym(s.segment, o.locale))) out += s.segment;
     else out += capitalise(s.segment, o.locale);
   }
   return out;
@@ -189,7 +195,7 @@ function sentenceCase(text: string, o: TransformOptions): string {
   for (const w of new Intl.Segmenter(o.locale, { granularity: "word" }).segment(text)) {
     const s = w.segment;
     if (w.isWordLike) {
-      if (keep && isAllCaps(s, o.locale)) out += s;
+      if (keep && (isAllCaps(s, o.locale) || acronym(s, o.locale))) out += s;
       else out += start ? capitalise(s, o.locale) : s.toLocaleLowerCase(o.locale);
       start = afterStop = false;
       newlines = 0;

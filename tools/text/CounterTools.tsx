@@ -8,7 +8,7 @@ import type { Messages } from "@/lib/i18n/messages";
 import type { TextInputSpec } from "@/lib/registry/types";
 import type { ToolUiProps } from "@/tools/types";
 import { Output } from "@/tools/web/SeoTools";
-import { charStats, countWords, paragraphs, readingSeconds, sentences, smsInfo, splitDuration, summarize, WPM_PRESETS, type Piece, type WpmPreset } from "./counters";
+import { charStats, countWords, paragraphs, readingSeconds, sentences, smsInfo, smsTurkish, splitDuration, summarize, WPM_PRESETS, type Piece, type WpmPreset } from "./counters";
 import { extractEmails, extractPhones, extractUrls } from "./extract";
 import { TextBox, useTextBox } from "./TextBox";
 
@@ -72,6 +72,7 @@ export function CharacterCounterTool({ slug, input, messages }: ToolUiProps<Text
   const text = useDeferredValue(box.text);
   const s = useMemo(() => charStats(text, locale), [text, locale]);
   const sms = useMemo(() => smsInfo(text), [text]);
+  const smsTr = useMemo(() => smsTurkish(text), [text]);
   const [limit, setLimit] = useState<number | "">("");
   const nf = new Intl.NumberFormat(locale);
   const left = limit === "" ? 0 : limit - s.graphemes;
@@ -124,6 +125,11 @@ export function CharacterCounterTool({ slug, input, messages }: ToolUiProps<Text
           {sms.encoding === "ucs2" && (
             <p className="text-warning text-sm" data-testid="cc-nongsm">
               {format(ui.nonGsm, { chars: sms.nonGsm.map((c) => (c === " " ? "␣" : c)).join(" ") })}
+            </p>
+          )}
+          {smsTr && (
+            <p className="text-sm" data-testid="cc-sms-tr">
+              {format(plural(locale, smsTr.segments, ui.smsTurkish), { count: nf.format(smsTr.segments), left: nf.format(smsTr.remaining) })}
             </p>
           )}
           <p className="text-muted text-xs">{ui.smsNote}</p>

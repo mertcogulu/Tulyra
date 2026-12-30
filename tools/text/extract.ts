@@ -43,8 +43,10 @@ export function extractEmails(text: string, o: ExtractOptions & { lowercase: boo
     const raw = m[0];
     if (raw.includes("..")) continue;
     const at = raw.lastIndexOf("@");
-    const domain = raw.slice(at + 1).toLowerCase();
-    const email = o.lowercase ? raw.toLowerCase() : raw.slice(0, at + 1) + domain;
+    // "İ".toLowerCase() would leave a dot over the i as a character of its own.
+    const lower = (s: string) => s.replace(/İ/g, "i").toLowerCase();
+    const domain = lower(raw.slice(at + 1));
+    const email = o.lowercase ? lower(raw) : raw.slice(0, at + 1) + domain;
     hits.push({ email, domain });
   }
   return finish(hits, (h) => h.email.toLowerCase(), (h) => h.email, o);
@@ -110,12 +112,15 @@ const PHONE = /(?<![\p{L}\p{N}+])(?:\+|00)?\(?\d[\d \t().\-/]{4,22}\d(?![\p{L}\p
 const DATE = /^\d{1,4}([.\-/])\d{1,2}\1\d{1,4}$/;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 const DECIMAL = /^\d+[.,]\d+$/;
+// A date with something after it, such as the hour of "23.12.2026 14:30", and amounts like 1.234.567 or 12 345 678.
+const DATE_FIRST = /^(?:\d{1,2}([.\-/])\d{1,2}\1\d{4}|\d{4}([.\-/])\d{1,2}\2\d{1,2})(?!\d)/;
+const AMOUNT = /^\d{1,2}([. ])\d{3}(?:\1\d{3})+$/;
 
 export function extractPhones(text: string, o: ExtractOptions): PhoneHit[] {
   const hits: PhoneHit[] = [];
   for (const m of text.matchAll(PHONE)) {
     const raw = m[0].trim();
-    if (DATE.test(raw) || IPV4.test(raw) || DECIMAL.test(raw)) continue;
+    if (DATE.test(raw) || DATE_FIRST.test(raw) || AMOUNT.test(raw) || IPV4.test(raw) || DECIMAL.test(raw)) continue;
     // Unbalanced parentheses mean the match cut through other text.
     if ((raw.match(/\(/g) ?? []).length !== (raw.match(/\)/g) ?? []).length) continue;
     // Several spaces in a row or a tab usually separate table columns, not phone groups.

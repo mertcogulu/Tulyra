@@ -8621,7 +8621,11 @@
         "utf8": "UTF-8 bytes",
         "techNote": "Use these when a form, API or database column measures length in code units or bytes rather than visible characters.",
         "inputLabel": "Your text",
-        "placeholder": "Type or paste text here…"
+        "placeholder": "Type or paste text here…",
+        "smsTurkish": {
+          "one": "With the Turkish character table, if the sender uses it: {count} segment · {left} left (155 fit in one; ç, ğ, ı, ş, Ğ, İ and Ş count twice).",
+          "other": "With the Turkish character table, if the sender uses it: {count} segments · {left} left in the last one (149 per part; ç, ğ, ı, ş, Ğ, İ and Ş count twice)."
+        }
       }
     },
     "sentence-counter": {
