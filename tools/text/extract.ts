@@ -5,6 +5,8 @@
  * punctuation that surrounds them in prose, and de-duplicate.
  */
 
+import { apart } from "@/tools/privacy/mask";
+
 export interface ExtractOptions {
   unique: boolean;
   sort: boolean;
@@ -108,7 +110,7 @@ export interface PhoneHit {
 export const PHONE_MIN_DIGITS = 7;
 export const PHONE_MAX_DIGITS = 15;
 
-const PHONE = /(?<![\p{L}\p{N}+])(?:\+|00)?\(?\d[\d \t().\-/]{4,22}\d(?![\p{L}\p{N}])/gu;
+const PHONE = /(?<![\p{L}\p{N}+])(?:\+|00)?\(?\d[\d \t\u00a0\u202f().\-\u2010-\u2013/]{4,80}\d(?![\p{L}\p{N}])/gu;
 const DATE = /^\d{1,4}([.\-/])\d{1,2}\1\d{1,4}$/;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 const DECIMAL = /^\d+[.,]\d+$/;
@@ -118,13 +120,15 @@ const AMOUNT = /^\d{1,2}([. ])\d{3}(?:\1\d{3})+$/;
 
 export function extractPhones(text: string, o: ExtractOptions): PhoneHit[] {
   const hits: PhoneHit[] = [];
-  for (const m of text.matchAll(PHONE)) {
-    const raw = m[0].trim();
+  // Several spaces in a row or a tab usually separate table columns; numbers side by side are taken apart as well.
+  const candidates = Array.from(text.matchAll(PHONE), (m) => m[0].split(/\s{2,}|\t/).flatMap(apart)).flat();
+  for (const c of candidates) {
+    let raw = c.replace(/^[\s.\-\u2010-\u2013/]+|[\s.\-\u2010-\u2013/]+$/g, "");
+    // "(0532 123 45 67)": the bracket around the whole number isn't part of it.
+    if (raw.startsWith("(") && !raw.includes(")")) raw = raw.slice(1);
     if (DATE.test(raw) || DATE_FIRST.test(raw) || AMOUNT.test(raw) || IPV4.test(raw) || DECIMAL.test(raw)) continue;
     // Unbalanced parentheses mean the match cut through other text.
     if ((raw.match(/\(/g) ?? []).length !== (raw.match(/\)/g) ?? []).length) continue;
-    // Several spaces in a row or a tab usually separate table columns, not phone groups.
-    if (/\s{2,}|\t/.test(raw)) continue;
     const digits = raw.replace(/\D/g, "");
     const international = raw.startsWith("+") || raw.startsWith("00");
     const national = international && raw.startsWith("00") ? digits.slice(2) : digits;

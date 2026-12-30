@@ -39,7 +39,7 @@ function parseObject(bytes: Uint8Array): JsonObject | null {
 
 /** Accepts the token alone or with a "Bearer " prefix, quotes or line breaks. */
 export function cleanToken(text: string): string {
-  return text.trim().replace(/^(?:authorization:\s*)?bearer\s+/i, "").replace(/^["']|["']$/g, "").replace(/\s+/g, "");
+  return text.trim().replace(/^["'`]/, "").replace(/^(?:authorization:\s*)?bearer\s+/i, "").replace(/^["'`]|["'`][,;]?$/g, "").replace(/\s+/g, "");
 }
 
 export function decodeJwt(text: string): { ok: true; jwt: DecodedJwt } | { ok: false; error: JwtError } {

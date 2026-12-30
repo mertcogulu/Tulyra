@@ -4824,3 +4824,5 @@ more than 100 million pixels and a TIFF with more than 1,000 channels are refuse
 - **Tables looked up by outside names** (colours, macros, constants, file kinds, control words …) are made with `lib/table.ts`: a plain object also answers to
   "constructor" and the like, which stopped the page or put program text into results.
 - **Masking:** numbers joined by a slash, a dash or two spaces are masked one by one; a longer row of digits that can't be taken apart is masked as a whole.
+- **Phone extraction** also finds numbers side by side, in brackets, in table columns, and with non-breaking spaces or dashes in them.
+- **JWT:** a token copied with quotes around "Bearer …" is read. **Regex tester:** group names come from the compiled pattern, so `\(?<a>` isn't shown as a group.

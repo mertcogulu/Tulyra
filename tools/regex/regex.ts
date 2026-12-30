@@ -30,9 +30,10 @@ export function compile(pattern: string, flags: string): CompileResult {
   }
 }
 
-/** Number of capturing groups, found by matching the pattern against the empty alternative. */
-function groupCount(re: RegExp): number {
-  return (new RegExp(`${re.source}|`, re.flags.replace(/[gy]/g, "")).exec("")?.length ?? 1) - 1;
+/** Number and names of the capturing groups, found by matching the pattern against the empty alternative: "\\(?<a>" is no group. */
+function groupsOf(re: RegExp): { count: number; names: string[] } {
+  const m = new RegExp(`${re.source}|`, re.flags.replace(/[gy]/g, "")).exec("");
+  return { count: (m?.length ?? 1) - 1, names: Object.keys(m?.groups ?? {}) };
 }
 
 /** Every match (or the first one without the g flag), and the replacement if one is given. */
@@ -60,12 +61,12 @@ export function runRegex(pattern: string, flags: string, text: string, replaceme
     const m = re.exec(text);
     if (m) add(m);
   }
-  const names = [...new Set([...re.source.matchAll(/\(\?<([\p{ID_Start}$_][\p{ID_Continue}$]*)>/gu)].map((x) => x[1]))];
+  const { count, names } = groupsOf(re);
   return {
     matches,
     truncated,
     groupNames: names,
-    groupCount: groupCount(re),
+    groupCount: count,
     replaced: replacement === null ? null : text.replace(new RegExp(re.source, re.flags), replacement),
   };
 }

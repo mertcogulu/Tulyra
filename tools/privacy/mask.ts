@@ -111,7 +111,7 @@ function cut(run: string, places: RegExp): string[] {
  * Numbers that stand side by side, with a space, a slash or a dash between them, are taken apart: first at spaces, then, if
  * that isn't enough, at any separator.
  */
-function apart(run: string): string[] {
+export function apart(run: string): string[] {
   if (digitCount(run) <= 15) return [run];
   return cut(run, /(?<=[ \u00a0\u202f])(?=[\d(])/u).flatMap((p) => (digitCount(p) > 15 ? cut(p, /(?<=[ \u00a0\u202f.\/\u2010-\u2013-])(?=[\d(])/u) : [p]));
 }
