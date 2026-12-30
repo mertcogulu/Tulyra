@@ -22522,7 +22522,7 @@
         },
         {
           "q": "Düzenleyicide neler yapabilirim?",
-          "a": "Başlıklar, normal metin, alıntılar ve kod blokları; kalın, italik, altı çizili, üstü çizili, üst simge ve alt simge; yazı tipleri, boyutları, renkleri ve vurgular; bağlantılar; girintili düzeyleriyle madde işaretli ve numaralı listeler; hizalama; satır ve sütun ekleyip silebileceğiniz tablolar; eklediğiniz, yapıştırdığınız veya sürüklediğiniz resimler; sayfa sonları."
+          "a": "Başlıklar, normal metin, alıntılar ve kod blokları; kalın, italik, altı çizili, üstü çizili, üst simge ve alt simge; yazı tipleri, boyutları, renkleri ve vurgular; bağlantılar; girintili düzeyleriyle madde işaretli ve numaralı listeler; hizalama; satır ve sütun ekleyip silebileceğiniz tablolar; eklediğiniz, yapıştırdığınız veya sürüklediğiniz resimler; dipnotlar ve sonnotlar; sayfa sonları."
         },
         {
           "q": "Metin bulup değiştirebilir miyim?",
@@ -22541,12 +22541,16 @@
           "a": "Evet. Kaydetme seçeneklerinin altında sol, orta ve sağ bölümleriyle bir üst ve alt bilgi yazın ya da Sayfa numarası ekle'yi seçin; sayfa numarası ve toplam sayfa sayısı her sayfada doldurulur, ilk sayfa bunlarsız bırakılabilir. Açtığınız DOCX, ODT, DOC veya RTF dosyası kendi üst ve alt bilgisinin metnini korur. DOCX ve ODT dosyalarına kaydedilirler; yazdırırken veya PDF kaydederken Chrome ve Edge bunları gösterir."
         },
         {
+          "q": "Dipnot ekleyebilir miyim?",
+          "a": "Evet. İmleci numaranın geleceği yere koyup Dipnot ekle'yi kullanın veya Ctrl+Alt+F'ye (Mac'te Cmd+Option+F) basın; notu yazın ve dipnot ya da sonnot seçin. Notlar kendiliğinden numaralanır ve sayfanın altında listelenir; değiştirmek veya kaldırmak için numaraya ya da listedeki nota tıklayın. Açtığınız DOCX ve ODT dosyalarının notları metin olarak korunur ve iki biçimde de gerçek dipnot ve sonnot olarak kaydedilir. Yazdırırken veya web sayfası ya da düz metin kaydederken bütün notlar belgenin sonuna gelir."
+        },
+        {
           "q": "Belgeyi PDF olarak kaydedebilir miyim?",
           "a": "Evet. Yazdır veya PDF kaydet'i seçin (ya da sayfada Ctrl+P'ye basın), sonra yazıcı olarak “PDF olarak kaydet”i seçin. PDF'yi tarayıcınız, kaydetmek için seçilen kağıda ve kenar boşluklarıyla, her sayfa sonunda yeni bir sayfa başlatarak oluşturur. Hiçbir şey yüklenmez."
         },
         {
           "q": "Açtığım dosyalardan neler korunur?",
-          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları ve PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst ve alt bilgilerdeki resimler ve biçimlendirme, dipnotlar, yorumlar, izlenen değişiklikler ve metin kutuları gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır."
+          "a": "Metin, başlıklar, kalın, italik ve diğer yazı biçimleri, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, listeler, hizalama, tablolar, sayfa sonları, kağıt boyutu, kenar boşlukları, üst ve alt bilgilerin metni ile sayfa numaraları, dipnot ve sonnotların metni (DOCX ve ODT dosyalarından) ve PNG, JPEG veya GIF resimler. Metnin çoğunun yazı tipi ve boyutu belgenin yazı tipi ve boyutu olur ve kaydetmeden önce değiştirilebilir; başka yazı tipi ve boyuttaki metin kendininkini korur. Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, DOC ve RTF dosyalarının notları, yorumlar, izlenen değişiklikler ve metin kutuları gösterilmez ve kaydedilmez; bunlara ihtiyacınız varsa özgün dosyayı saklayın. Word 97–2003 (.doc) dosyaları yazı tipleri ve boyutları olmadan açılır."
         },
         {
           "q": "Hangi biçimlerde kaydedebilirim?",
@@ -22616,6 +22620,17 @@
         "table": "Tablo ekle",
         "image": "Resim ekle",
         "pageBreak": "Sayfa sonu ekle",
+        "note_add": "Dipnot ekle",
+        "note_new": "Yeni not",
+        "note_edit": "{number} numaralı not",
+        "note_place": "Notun yeri",
+        "note_foot": "Dipnot (sayfanın altında)",
+        "note_end": "Sonnot (belgenin sonunda)",
+        "note_insert": "Notu ekle",
+        "note_save": "Notu kaydet",
+        "note_remove": "Notu kaldır",
+        "note_close": "Kapat",
+        "note_list": "Notlar",
         "pageBreakMark": "Sayfa sonu",
         "find": "Bul ve değiştir",
         "findTitle": "Bul ve değiştir",
@@ -22645,7 +22660,7 @@
         "tableInsert": "Ekle",
         "editor": "Belge",
         "stats": "{words} kelime · {characters} karakter",
-        "keys": "Ctrl+B, Ctrl+I ve Ctrl+U metni biçimlendirir, Ctrl+K bağlantı ekler, Ctrl+F bulur ve Ctrl+H değiştirir, Ctrl+Enter yeni sayfa başlatır, Ctrl+P yazdırır, Ctrl+Z geri alır, Tab liste öğesini girintiler. Resimler sayfaya yapıştırılabilir veya sürüklenebilir.",
+        "keys": "Ctrl+B, Ctrl+I ve Ctrl+U metni biçimlendirir, Ctrl+K bağlantı ekler, Ctrl+F bulur ve Ctrl+H değiştirir, Ctrl+Enter yeni sayfa başlatır, Ctrl+Alt+F dipnot ekler, Ctrl+P yazdırır, Ctrl+Z geri alır, Tab liste öğesini girintiler. Resimler sayfaya yapıştırılabilir veya sürüklenebilir.",
         "docTitle": "Belge başlığı (isteğe bağlı)",
         "saveAs": "Farklı kaydet",
         "fmtDocx": "Word belgesi (.docx)",
@@ -22675,7 +22690,7 @@
         "download": "İndir",
         "print": "Yazdır veya PDF kaydet",
         "printNote": "Belgeyi tek başına, yukarıdaki kağıda ve kenar boşluklarıyla yazdırır. PDF için yazıcı olarak “PDF olarak kaydet”i seçin.",
-        "note": "Sayfa, dosyanın içereceğini gösterir: metnin yazı tipleri ve boyutları; dipnotlar ve yorumlar olmadan; üst ve alt bilgi yukarıda ayarlanır.",
+        "note": "Sayfa, dosyanın içereceğini gösterir: metnin yazı tipleri, boyutları ve notları; yorumlar olmadan; üst ve alt bilgi yukarıda ayarlanır.",
         "defaultName": "belge",
         "running": "Üst bilgi, alt bilgi ve sayfa numaraları",
         "header_left": "Üst bilgi, sol",
@@ -23230,7 +23245,7 @@
         },
         {
           "q": "Neler korunmuyor?",
-          "a": "Üst ve alt bilgilerdeki resimler ve biçimlendirme, dipnot metinleri, yorumlar ve izlenen değişiklikler. Birebir kopya için LibreOffice'te DOCX olarak kaydedin. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur."
+          "a": "Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar ve izlenen değişiklikler. Birebir kopya için LibreOffice'te DOCX olarak kaydedin. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur."
         },
         {
           "q": ".ott şablonları veya .fodt dosyalarıyla çalışır mı?",
@@ -23248,7 +23263,7 @@
         "points": "{n} pt",
         "download": "DOCX indir",
         "skipped": "{n} görsel PNG, JPEG veya GIF dışında bir biçimde olduğu için dışarıda bırakıldı.",
-        "note": "Başlıklar, paragraflar, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, iç içe listeler, tablolar ve PNG, JPEG, GIF görseller aktarılır. Sayfa düzeni, üst ve alt bilgiler, dipnotlar ve yorumlar aktarılmaz.",
+        "note": "Başlıklar, paragraflar, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, iç içe listeler, tablolar, PNG, JPEG, GIF görseller, kâğıt boyutu, kenar boşlukları, üst ve alt bilgi metni, dipnotlar ve sonnotlar aktarılır. Yorumlar aktarılmaz.",
         "err_wrong_format": "{name} bir ODT dosyası değil.",
         "err_legacy": "{name} eski ikili Word 97–2003 (.doc) dosyası. Önce DOC'tan DOCX'e aracıyla dönüştürün.",
         "err_encrypted": "{name} parolayla korunuyor. Önce parolayı kaldırın.",
@@ -23283,7 +23298,7 @@
         },
         {
           "q": "Neler korunmuyor?",
-          "a": "Üst ve alt bilgilerdeki resimler ve biçimlendirme, dipnotlar, yorumlar ve izlenen değişiklikler (eklemeler kabul edilmiş sayılır). EMF veya TIFF gibi başka biçimlerdeki görseller dışarıda bırakılır ve sayılır. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur."
+          "a": "Üst bilgi, alt bilgi ve notlardaki resimler ve biçimlendirme, yorumlar ve izlenen değişiklikler (eklemeler kabul edilmiş sayılır). EMF veya TIFF gibi başka biçimlerdeki görseller dışarıda bırakılır ve sayılır. Yazı tipleri ve boyutları korunur: başkalarını seçmezseniz metnin çoğunun yazı tipi ve boyutu belgenin olur, başka yazı tipi ve boyuttaki metin kendininkini korur."
         },
         {
           "q": "Sonucu hangi programlar açar?",
@@ -23301,7 +23316,7 @@
         "points": "{n} pt",
         "download": "ODT indir",
         "skipped": "{n} görsel PNG, JPEG veya GIF dışında bir biçimde olduğu için dışarıda bırakıldı.",
-        "note": "Başlıklar, paragraflar, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, iç içe listeler, tablolar ve PNG, JPEG, GIF görseller aktarılır. Sayfa düzeni, üst ve alt bilgiler, dipnotlar ve yorumlar aktarılmaz.",
+        "note": "Başlıklar, paragraflar, hizalama, kalın, italik, altı çizili, üstü çizili, üst simge, alt simge, yazı tipleri, yazı boyutları, renkleri ve vurgular, bağlantılar, iç içe listeler, tablolar, PNG, JPEG, GIF görseller, kâğıt boyutu, kenar boşlukları, üst ve alt bilgi metni, dipnotlar ve sonnotlar aktarılır. Yorumlar aktarılmaz.",
         "err_wrong_format": "{name} bir Word (DOCX) dosyası değil.",
         "err_legacy": "{name} eski ikili Word 97–2003 (.doc) dosyası. Önce DOC'tan DOCX'e aracıyla dönüştürün.",
         "err_encrypted": "{name} parolayla korunuyor. Önce parolayı kaldırın.",

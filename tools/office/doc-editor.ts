@@ -10,6 +10,7 @@ import { decodeText } from "@/tools/text/read-text-file";
 import { readDoc } from "./doc";
 import { readDocx, type Block, type DocxDocument, type Paragraph, type Run } from "./docx";
 import { htmlToDocxModel, type HtmlConversion } from "./html-to-docx";
+import { noteMarkHtml, pageNotes, type DocNote } from "./notes";
 import { readOdt } from "./odt";
 import type { PageSetup } from "./page-setup";
 import { readRtf } from "./rtf";
@@ -36,9 +37,13 @@ export const dataUri = (b: Uint8Array, mime: string) => `data:${mime};base64,${b
 
 const safeHref = (href: string) => (/^(https?:|mailto:)/i.test(href.trim()) ? href.trim() : null);
 
-function inline(runs: Run[], read: (path: string) => Uint8Array | null): string {
+function inline(runs: Run[], read: (path: string) => Uint8Array | null, mark: (n: DocNote) => string): string {
   let html = "";
   for (const r of runs) {
+    if (r.note) {
+      html += mark(r.note);
+      continue;
+    }
     if (r.image) {
       const bytes = read(r.image.path);
       const mime = bytes && imageMime(bytes);
@@ -70,8 +75,13 @@ function inline(runs: Run[], read: (path: string) => Uint8Array | null): string 
  */
 export const PAGE_BREAK_HTML = '<hr style="break-after: page">';
 
-/** HTML for the editable page: headings, paragraphs, quotes, code, nested lists, tables, images and page breaks. */
-export function blocksToEditorHtml(blocks: Block[], read: (path: string) => Uint8Array | null): string {
+/**
+ * HTML for the editable page: headings, paragraphs, quotes, code, nested lists, tables, images, notes and
+ * page breaks. A finished page (printed or saved) has its notes numbered and listed at its end.
+ */
+export function blocksToEditorHtml(blocks: Block[], read: (path: string) => Uint8Array | null, finished = false): string {
+  const notes = finished ? pageNotes() : null;
+  const mark = notes ? notes.mark : noteMarkHtml;
   const out: string[] = [];
   const render = (list: Block[], into: string[]) => {
     const open: { ordered: boolean; level: number }[] = [];
@@ -97,7 +107,7 @@ export function blocksToEditorHtml(blocks: Block[], read: (path: string) => Uint
           line += ordered ? "<ol><li>" : "<ul><li>";
           open.push({ ordered, level });
         }
-        line += inline(b.runs, read);
+        line += inline(b.runs, read, mark);
         continue;
       }
       closeAll();
@@ -120,18 +130,18 @@ export function blocksToEditorHtml(blocks: Block[], read: (path: string) => Uint
         // Consecutive code paragraphs are one preformatted block.
         const lines = [b];
         while (list[i + 1]?.type === "p" && (list[i + 1] as Paragraph).code && !(list[i + 1] as Paragraph).list && !list[i + 1]!.pageBreak) lines.push(list[++i] as Paragraph);
-        into.push(`<pre>${lines.map((p) => escapeHtml(p.runs.map((r) => r.text).join(""))).join("\n")}</pre>`);
+        into.push(`<pre>${lines.map((p) => p.runs.map((r) => (r.note ? mark(r.note) : escapeHtml(r.text))).join("")).join("\n")}</pre>`);
       } else if (b.quote) {
         const paras = [b];
         while (list[i + 1]?.type === "p" && (list[i + 1] as Paragraph).quote && !(list[i + 1] as Paragraph).list && !list[i + 1]!.pageBreak) paras.push(list[++i] as Paragraph);
-        into.push(`<blockquote>${paras.map((p) => `<p${p.align ? ` style="text-align: ${p.align}"` : ""}>${inline(p.runs, read)}</p>`).join("")}</blockquote>`);
-      } else if (b.heading) into.push(`<h${b.heading}${style}>${inline(b.runs, read)}</h${b.heading}>`);
-      else into.push(`<p${style}>${inline(b.runs, read)}</p>`);
+        into.push(`<blockquote>${paras.map((p) => `<p${p.align ? ` style="text-align: ${p.align}"` : ""}>${inline(p.runs, read, mark)}</p>`).join("")}</blockquote>`);
+      } else if (b.heading) into.push(`<h${b.heading}${style}>${inline(b.runs, read, mark)}</h${b.heading}>`);
+      else into.push(`<p${style}>${inline(b.runs, read, mark)}</p>`);
     }
     closeAll();
   };
   render(blocks, out);
-  return out.join("") || "<p><br></p>";
+  return (out.join("") || "<p><br></p>") + (notes ? notes.lists() : "");
 }
 
 /** The document an editable page holds, as the DOCX and ODT writers take it. */

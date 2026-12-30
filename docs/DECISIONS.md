@@ -3735,3 +3735,23 @@ cells, without pictures and formatting.
 - Separate left-hand (even) pages and a first page's own text are left out, as in D-191.
 - Checked with files built by the tests from the published formats, not with files from Word itself.
 - The RTF and DOC converters' texts no longer say that the paper size, margins, headers and footers are lost.
+
+## D-194 — Footnotes and endnotes in documents (2026-12-29)
+The document editor and the DOCX and ODT converters used to drop the text of notes. They are now kept as
+plain text, and the editor adds, changes and removes them.
+
+- **Model:** a note is a run of its own without text (`Run.note`, `tools/office/notes.ts`), its paragraphs
+  separated by line breaks. Numbers are not stored: footnotes count 1, 2, 3 and endnotes i, ii, iii in
+  document order, so a writer's own marks (`customMarkFollows`) become numbers.
+- **DOCX:** `footnotes.xml` and `endnotes.xml` with their separators and Word's own style names, only when
+  there are notes. **ODT:** `text:note` with a `text:notes-configuration` for each kind.
+- **Editor:** a mark is an `<img data-note>` whose picture is its number, redrawn after each change, so undo,
+  cut and paste renumber by themselves and numbers count neither as words nor as matches of a search. An
+  empty element numbered by CSS was tried first: Chrome's `insertHTML` split the text around it and dropped
+  it in lists and tables, while a picture stays whole. A panel (toolbar, Ctrl+Alt+F) writes the note; the
+  list under the page opens each one from the keyboard.
+- **Print, HTML and text:** browsers can't put a note at the foot of a printed page, so all notes come at
+  the end of the document, and the page says so. A saved HTML file opened again has its notes.
+- **Left out:** formatting, links and pictures in notes, and the notes of DOC and RTF files. DOCX to text
+  and DOCX to HTML still leave notes out, as their pages say.
+- Checked by reading written files back and by their XML; not opened in Word or LibreOffice.

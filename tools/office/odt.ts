@@ -10,6 +10,7 @@ import { ToolError } from "@/lib/validation/errors";
 import { extractEntry, listZip, type ZipEntry } from "@/tools/archive/zip-reader";
 import { imageInfo } from "./docx-writer";
 import { mimeOf, sameFormat, type Block, type DocxDocument, type DocxMedia, type Paragraph, type Run, type Table } from "./docx";
+import { blocksNoteText, noteRun, roman } from "./notes";
 import { lengthPoints, textWidth, tidyPage, type PageSetup } from "./page-setup";
 import { edgeOf, joinLines, lineOf, rowLine, segments, tabsOf, tidyRunning, type RunningLine, type RunningText, type TabStop } from "./running-text";
 import { cssColor } from "./text-color";
@@ -19,7 +20,7 @@ import { elements, find, parseXml, textOf, type XNode } from "./xml";
 
 const utf8 = new TextDecoder();
 const ODT_MIME = "application/vnd.oasis.opendocument.text";
-type Format = Omit<Run, "text" | "image">;
+type Format = Omit<Run, "text" | "image" | "note">;
 
 interface StyleInfo {
   parent?: string;
@@ -208,8 +209,13 @@ export function readOdt(data: Uint8Array): DocxDocument {
             return;
           }
           case "text:note": {
-            const cite = find(x, "text:note-citation");
-            if (cite) push(textOf(cite), { ...f, sup: true });
+            // The note's paragraphs, read apart from the page breaks of the text around it.
+            const body = find(x, "text:note-body");
+            const saved = [pending, started, cellDepth] as const;
+            cellDepth++;
+            const note = body && noteRun(blocksNoteText(convert(body)), x.attrs["text:note-class"] === "endnote");
+            [pending, started, cellDepth] = saved;
+            if (note) p.runs.push(note);
             return;
           }
           case "draw:frame": {
@@ -258,7 +264,7 @@ export function readOdt(data: Uint8Array): DocxDocument {
       const lastChild = n.children[n.children.length - 1];
       const last = p.runs[p.runs.length - 1];
       if (last && !last.image && typeof lastChild === "string") last.text = last.text.replace(/ $/, "");
-      p.runs = p.runs.filter((r) => r.image || r.text);
+      p.runs = p.runs.filter((r) => r.image || r.note || r.text);
       if (p.runs.length || list) {
         placed(p, st);
         blocks.push(p);
@@ -482,6 +488,14 @@ const ODT_PAGE: PageSetup = { width: 595.3, height: 841.9, top: 56.69, right: 56
 /** Points as centimetres, to 0.1 mm ("21cm", "29.7cm"). */
 const cm = (pt: number) => `${Math.round((pt / 72) * 254) / 100}cm`;
 
+/** Styles of footnotes and endnotes and of their numbers in the text. */
+const NOTE_STYLES = ["Footnote", "Endnote"]
+  .map((n) => `<style:style style:name="${n}" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"><style:paragraph-properties fo:margin-left="0.6cm" fo:text-indent="-0.6cm" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="10pt" style:font-size-asian="10pt" style:font-size-complex="10pt"/></style:style><style:style style:name="${n}_20_anchor" style:display-name="${n} anchor" style:family="text"><style:text-properties style:text-position="super 58%"/></style:style>`)
+  .join("");
+const NOTE_SETTINGS =
+  '<text:notes-configuration text:note-class="footnote" text:citation-body-style-name="Footnote_20_anchor" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="document"/>' +
+  '<text:notes-configuration text:note-class="endnote" text:citation-body-style-name="Endnote_20_anchor" style:num-format="i" text:start-value="0"/>';
+
 /** Encode text for ODF: runs of spaces, tabs and line breaks need elements. */
 export function odfText(s: string) {
   let out = "";
@@ -511,6 +525,8 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
   const files: Record<string, Uint8Array> = {};
   let tableN = 0;
   let frameN = 0;
+  let footN = 0;
+  let endN = 0;
 
   const textStyle = (r: Format) => {
     const props =
@@ -566,6 +582,12 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
     let out = "";
     let i = 0;
     const one = (r: Run) => {
+      if (r.note) {
+        const kind = r.note.end ? "endnote" : "footnote";
+        const n = r.note.end ? ++endN : ++footN;
+        const paras = clean(r.note.text).split("\n").map((t) => `<text:p text:style-name="${r.note!.end ? "Endnote" : "Footnote"}">${odfText(t)}</text:p>`);
+        return `<text:note text:id="${r.note.end ? "edn" : "ftn"}${n}" text:note-class="${kind}"><text:note-citation>${r.note.end ? roman(n) : n}</text:note-citation><text:note-body>${paras.join("")}</text:note-body></text:note>`;
+      }
       if (r.image) {
         const pic = picture(r.image.path);
         if (!pic) return "";
@@ -727,7 +749,7 @@ export function writeOdt(blocks: Block[], media: Map<string, Uint8Array>, o: Wri
       `<style:style style:name="Heading_20_${i + 1}" style:display-name="Heading ${i + 1}" style:family="paragraph" style:parent-style-name="Heading" style:next-style-name="Standard" style:default-outline-level="${i + 1}" style:class="text"><style:text-properties fo:font-size="${pt}pt" style:font-size-asian="${pt}pt" style:font-size-complex="${pt}pt"${i >= 4 ? ' fo:font-style="italic"' : ""}/></style:style>`,
   ).join(
     "",
-  )}<style:style style:name="List_20_Paragraph" style:display-name="List Paragraph" style:family="paragraph" style:parent-style-name="Standard" style:class="list"/><style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard" style:class="html"><style:paragraph-properties fo:margin-left="1cm" fo:margin-right="1cm"/><style:text-properties fo:font-style="italic" fo:color="#404040"/></style:style><style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph" style:parent-style-name="Standard" style:class="html"><style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0cm"/><style:text-properties style:font-name="Courier New" fo:font-size="10pt"/></style:style><style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"><style:paragraph-properties fo:margin-bottom="0cm"/></style:style><style:style style:name="Internet_20_link" style:display-name="Internet link" style:family="text"><style:text-properties fo:color="#0563c1" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style><style:style style:name="Visited_20_Internet_20_Link" style:display-name="Visited Internet Link" style:family="text"><style:text-properties fo:color="#954f72" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style><style:style style:name="Graphics" style:family="graphic"><style:graphic-properties text:anchor-type="as-char" svg:y="0cm" style:wrap="none" style:vertical-pos="top" style:vertical-rel="baseline"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="${cm(page.width)}" fo:page-height="${cm(page.height)}" style:print-orientation="${page.width > page.height ? "landscape" : "portrait"}" fo:margin-top="${cm(top.edge)}" fo:margin-bottom="${cm(bottom.edge)}" fo:margin-left="${cm(page.left)}" fo:margin-right="${cm(page.right)}"/>${roomXml("header", top)}${roomXml("footer", bottom)}</style:page-layout>${lineStyle}</office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1">${lineXml("header")}${lineXml("footer")}</style:master-page></office:master-styles></office:document-styles>`;
+  )}${footN || endN ? NOTE_STYLES : ""}<style:style style:name="List_20_Paragraph" style:display-name="List Paragraph" style:family="paragraph" style:parent-style-name="Standard" style:class="list"/><style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard" style:class="html"><style:paragraph-properties fo:margin-left="1cm" fo:margin-right="1cm"/><style:text-properties fo:font-style="italic" fo:color="#404040"/></style:style><style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph" style:parent-style-name="Standard" style:class="html"><style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0cm"/><style:text-properties style:font-name="Courier New" fo:font-size="10pt"/></style:style><style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"><style:paragraph-properties fo:margin-bottom="0cm"/></style:style><style:style style:name="Internet_20_link" style:display-name="Internet link" style:family="text"><style:text-properties fo:color="#0563c1" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style><style:style style:name="Visited_20_Internet_20_Link" style:display-name="Visited Internet Link" style:family="text"><style:text-properties fo:color="#954f72" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style><style:style style:name="Graphics" style:family="graphic"><style:graphic-properties text:anchor-type="as-char" svg:y="0cm" style:wrap="none" style:vertical-pos="top" style:vertical-rel="baseline"/></style:style>${footN || endN ? NOTE_SETTINGS : ""}</office:styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="${cm(page.width)}" fo:page-height="${cm(page.height)}" style:print-orientation="${page.width > page.height ? "landscape" : "portrait"}" fo:margin-top="${cm(top.edge)}" fo:margin-bottom="${cm(bottom.edge)}" fo:margin-left="${cm(page.left)}" fo:margin-right="${cm(page.right)}"/>${roomXml("header", top)}${roomXml("footer", bottom)}</style:page-layout>${lineStyle}</office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1">${lineXml("header")}${lineXml("footer")}</style:master-page></office:master-styles></office:document-styles>`;
   const meta = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta ${NS}><office:meta><meta:generator>Tulyra</meta:generator>${o.title ? `<dc:title>${esc(clean(o.title))}</dc:title>` : ""}</office:meta></office:document-meta>`;
   const manifest = `<?xml version="1.0" encoding="UTF-8"?>

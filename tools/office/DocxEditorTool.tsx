@@ -12,6 +12,7 @@ import {
   AlignRight,
   Baseline,
   Bold,
+  BookText,
   ChevronDown,
   ChevronUp,
   CircleAlert,
@@ -54,6 +55,7 @@ import { findInBlocks, locate } from "./doc-find";
 import { docxToText } from "./docx";
 import { writeDocx } from "./docx-writer";
 import { writeOdt } from "./odt";
+import { MAX_DOC_NOTE, noteMarkHtml, noteNumber, noteRun, numberNotes, type DocNote } from "./notes";
 import { MAX_PART, PARTS, runningCss, type RunningText } from "./running-text";
 import { DOCUMENT_FONT, tidyFont } from "./text-font";
 import { FONT_SIZE_STEPS } from "./text-size";
@@ -181,6 +183,21 @@ function textBlocks(root: HTMLElement): Text[][] {
   return groups;
 }
 
+const noteMarks = (page: HTMLElement) => [...page.querySelectorAll<HTMLElement>("img[data-note]")];
+const readNote = (mark: HTMLElement): DocNote => ({ text: mark.dataset.note ?? "", ...(mark.dataset.noteEnd === undefined ? {} : { end: true }) });
+/** The page's notes in order; their marks get the numbers they have now. */
+const readNotes = (page: HTMLElement) => {
+  const marks = noteMarks(page);
+  const notes = marks.map(readNote);
+  numberNotes(notes).forEach((n, i) => {
+    // The number is the picture's text too, for screen readers.
+    if (marks[i]!.getAttribute("alt") === n.label && marks[i]!.hasAttribute("src")) return;
+    marks[i]!.setAttribute("alt", n.label);
+    marks[i]!.setAttribute("src", noteNumber(n.label));
+  });
+  return notes;
+};
+
 /** Shows the matches with the CSS Custom Highlight API, where the browser has it. */
 function paintMatches(ranges: Range[], current: number) {
   if (typeof Highlight === "undefined" || !("highlights" in CSS)) return;
@@ -220,7 +237,13 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
   const [fileName, setFileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | "link" | "table" | "find" | "color" | "highlight">(null);
+  const [panel, setPanel] = useState<null | "link" | "table" | "find" | "color" | "highlight" | "note">(null);
+  // The document's notes in order, and the one being written: a mark on the page, or a new one at the caret.
+  const [notes, setNotes] = useState<DocNote[]>([]);
+  const [noteDraft, setNoteDraft] = useState<DocNote>({ text: "" });
+  const [noteLabel, setNoteLabel] = useState<string | null>(null);
+  const noteMark = useRef<HTMLElement | null>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const [find, setFind] = useState({ query: "", replacement: "", matchCase: false, wholeWord: false, replacing: false });
   const [found, setFound] = useState<{ count: number; current: number; note: string | null }>({ count: 0, current: -1, note: null });
   const matchRanges = useRef<Range[]>([]);
@@ -247,6 +270,8 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     const el = editorRef.current;
     if (!el) return;
     setStats(documentStats(el.innerText));
+    const marks = readNotes(el);
+    setNotes((was) => (JSON.stringify(was) === JSON.stringify(marks) ? was : marks));
     const sel = document.getSelection();
     if (!sel || !sel.rangeCount || !el.contains(sel.anchorNode)) return;
     const next = { ...NO_FORMATS };
@@ -419,6 +444,55 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     replaceRef.current?.focus();
   };
 
+  /* ----- footnotes and endnotes ----- */
+  /** Opens a note's panel: for a mark on the page, or for a new note at the caret. */
+  const openNote = (mark: HTMLElement | null) => {
+    rememberSelection();
+    noteMark.current = mark;
+    const page = editorRef.current!;
+    const at = mark ? noteMarks(page).indexOf(mark) : -1;
+    setNoteLabel(at < 0 ? null : numberNotes(readNotes(page))[at]!.label);
+    setNoteDraft(mark ? readNote(mark) : { text: "", ...(noteDraft.end ? { end: true } : {}) });
+    setPanel("note");
+    // Already open for another note: the field is there to take the focus.
+    noteRef.current?.focus();
+  };
+  const selectNode = (node: Node) => {
+    const range = document.createRange();
+    range.selectNode(node);
+    const sel = document.getSelection()!;
+    editorRef.current!.focus();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
+  const applyNote = () => {
+    const note = noteRun(noteDraft.text, noteDraft.end)?.note;
+    if (!note) return;
+    const mark = noteMark.current;
+    if (mark && editorRef.current!.contains(mark)) selectNode(mark);
+    else {
+      restoreSelection();
+      // The number goes after the selected text, which stays.
+      document.getSelection()?.collapseToEnd();
+    }
+    insertHtml(noteMarkHtml(note));
+    setPanel(null);
+  };
+  const removeNote = () => {
+    const mark = noteMark.current;
+    if (mark && editorRef.current!.contains(mark)) {
+      selectNode(mark);
+      // From behind the mark: deleting it as a selection takes a table with it when it fills a cell.
+      document.getSelection()!.collapseToEnd();
+      run("delete");
+    }
+    setPanel(null);
+  };
+  const closeNote = () => {
+    setPanel(null);
+    restoreSelection();
+  };
+
   const applyLink = () => {
     let url = linkUrl.trim();
     if (url && !/^[a-z][a-z0-9+.-]*:/i.test(url)) url = (url.includes("@") && !url.includes("/") ? "mailto:" : "https://") + url;
@@ -589,7 +663,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
   // It is in the page before the print dialog opens, and goes when printing ends.
   const printDocument = async () => {
     const model = editorHtmlToModel(editorRef.current!.innerHTML);
-    const html = blocksToEditorHtml(model.blocks, (p) => model.media.get(p) ?? null);
+    const html = blocksToEditorHtml(model.blocks, (p) => model.media.get(p) ?? null, true);
     flushSync(() => setPrintHtml(html));
     await Promise.all([...(printRef.current?.querySelectorAll("img") ?? [])].map((img) => img.decode().catch(() => undefined)));
     window.addEventListener("afterprint", () => setPrintHtml(null), { once: true });
@@ -610,6 +684,9 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     } else if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p") {
       e.preventDefault();
       void printDocument();
+    } else if (mod && e.altKey && !e.shiftKey && e.code === "KeyF" && !e.getModifierState("AltGraph")) {
+      e.preventDefault();
+      openNote(null);
     } else if (e.key === "Tab" && (formats.insertOrderedList || formats.insertUnorderedList)) {
       e.preventDefault();
       run(e.shiftKey ? "outdent" : "indent");
@@ -621,6 +698,7 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     const el = editorRef.current!;
     el.innerHTML = html;
     setStats(documentStats(el.innerText));
+    setNotes(readNotes(el));
     setPanel(null);
   }, []);
   const maxBytes = input.maxFileBytes;
@@ -678,9 +756,9 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
     let data: Uint8Array | string;
     if (saveFormat === "docx") data = writeDocx(model.blocks, model.media, { font, size, title: docTitle, lang, page, running });
     else if (saveFormat === "odt") data = writeOdt(model.blocks, model.media, { font, size, title: docTitle, lang, page, running });
-    else if (saveFormat === "txt") data = docxToText({ title: docTitle ?? "", blocks: model.blocks, media: [], read: () => null }, { listMarkers: true });
+    else if (saveFormat === "txt") data = docxToText({ title: docTitle ?? "", blocks: model.blocks, media: [], read: () => null }, { listMarkers: true, notes: true });
     else {
-      const body = blocksToEditorHtml(model.blocks, (p) => model.media.get(p) ?? null);
+      const body = blocksToEditorHtml(model.blocks, (p) => model.media.get(p) ?? null, true);
       data = `<!DOCTYPE html>\n<html lang="${lang}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(docTitle ?? base)}</title>\n<style>body{font-family:${fontCss},sans-serif;font-size:${size}pt;line-height:1.5;max-width:46rem;margin:2rem auto;padding:0 1rem}img{max-width:100%;height:auto}table{border-collapse:collapse}td{border:1px solid #999;padding:.3rem .5rem;vertical-align:top}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1rem;color:#444}pre{background:#f4f4f5;padding:.75rem;overflow:auto}hr{border:0;border-top:1px dashed #bbb;margin:1.5rem 0}@media print{body{max-width:none;margin:0;padding:0}hr{border:0;margin:0}}${pageRule(page, running, `${fontCss},sans-serif`)}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
     }
     const blob = new Blob([typeof data === "string" ? data : (data as Uint8Array<ArrayBuffer>)], { type: typeof data === "string" ? `${MIME[saveFormat]};charset=utf-8` : MIME[saveFormat] });
@@ -847,6 +925,9 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
             </ToolButton>
             <ToolButton label={ui.pageBreak!} onClick={insertPageBreak} testId="doc-page-break">
               <SeparatorHorizontal size={16} aria-hidden="true" />
+            </ToolButton>
+            <ToolButton label={ui.note_add!} active={panel === "note"} onClick={() => (panel === "note" ? closeNote() : openNote(null))} testId="doc-note">
+              <BookText size={16} aria-hidden="true" />
             </ToolButton>
             <input
               ref={imageInputRef}
@@ -1033,6 +1114,62 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
               )}
             </form>
           )}
+          {panel === "note" && (
+            <form
+              className="bg-surface-2 space-y-2 rounded-lg p-2 text-sm"
+              onSubmit={(e) => {
+                e.preventDefault();
+                applyNote();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  closeNote();
+                } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  applyNote();
+                }
+              }}
+              data-testid="doc-note-panel"
+            >
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold">{noteLabel ? format(ui.note_edit!, { number: noteLabel }) : ui.note_new}</span>
+                <textarea
+                  ref={noteRef}
+                  className="input min-h-20 w-full py-2"
+                  rows={3}
+                  autoFocus
+                  maxLength={MAX_DOC_NOTE}
+                  value={noteDraft.text}
+                  onChange={(e) => setNoteDraft({ ...noteDraft, text: e.target.value })}
+                  data-testid="doc-note-text"
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  className="input min-h-9 w-auto text-sm"
+                  aria-label={ui.note_place}
+                  value={noteDraft.end ? "end" : "foot"}
+                  onChange={(e) => setNoteDraft({ text: noteDraft.text, ...(e.target.value === "end" ? { end: true } : {}) })}
+                  data-testid="doc-note-kind"
+                >
+                  <option value="foot">{ui.note_foot}</option>
+                  <option value="end">{ui.note_end}</option>
+                </select>
+                <button type="submit" className="btn btn-primary min-h-9 px-3" disabled={!noteDraft.text.trim()} data-testid="doc-note-apply">
+                  {noteLabel ? ui.note_save : ui.note_insert}
+                </button>
+                {noteLabel && (
+                  <button type="button" className="btn btn-secondary min-h-9 px-3" onClick={removeNote} data-testid="doc-note-remove">
+                    {ui.note_remove}
+                  </button>
+                )}
+                <button type="button" className="btn btn-ghost min-h-9 px-3" onClick={closeNote} data-testid="doc-note-close">
+                  {ui.note_close}
+                </button>
+              </div>
+            </form>
+          )}
           {panel === "table" && (
             <form
               className="flex flex-wrap items-end gap-2"
@@ -1081,10 +1218,34 @@ export function DocxEditorTool({ slug, input, messages }: ToolUiProps<FileInputS
               if (findOpen && !bulkReplace.current) search(find, caretRange());
             }}
             onKeyDown={onKeyDown}
+            onClick={(e) => {
+              const mark = (e.target as HTMLElement).closest<HTMLElement>("img[data-note]");
+              if (mark) openNote(mark);
+            }}
             onPaste={onPaste}
             onDrop={onDrop}
             data-testid="doc-editor"
           />
+          {notes.length > 0 && (
+            <section className="bg-surface mx-auto mt-2 max-w-[46rem] rounded-md px-5 py-3 text-sm shadow-sm sm:px-10" aria-label={ui.note_list} data-testid="doc-notes">
+              <h3 className="mb-1 font-semibold">{ui.note_list}</h3>
+              <ul className="space-y-1">
+                {numberNotes(notes).map((n, i) => (
+                  <li key={`${n.end ? "e" : "f"}${n.label}`}>
+                    <button
+                      type="button"
+                      className="hover:bg-surface-2 flex min-h-8 w-full gap-2 rounded px-1 py-1 text-start"
+                      onClick={() => openNote(noteMarks(editorRef.current!)[i] ?? null)}
+                      title={format(ui.note_edit!, { number: n.label })}
+                    >
+                      <span className="text-muted min-w-5 tabular-nums">{n.label}</span>
+                      <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">{n.text}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
         <p className="text-muted text-sm" aria-live="polite" data-testid="doc-stats">
           {format(ui.stats!, { words: new Intl.NumberFormat(locale).format(stats.words), characters: new Intl.NumberFormat(locale).format(stats.characters) })}

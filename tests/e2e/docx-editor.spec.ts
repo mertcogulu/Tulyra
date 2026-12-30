@@ -588,6 +588,116 @@ test.describe("Document editor", () => {
     await expect(page.getByTestId("doc-skip-first")).toBeChecked();
   });
 
+  test("adds, changes and removes footnotes and endnotes, keeping them in DOCX, ODT, HTML, text and print", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.print = () => undefined;
+    });
+    await page.goto("/en/tools/docx-visual-editor/");
+    const editor = page.getByTestId("doc-editor");
+    const list = page.getByTestId("doc-notes").getByRole("listitem");
+    await editor.click();
+    await page.keyboard.type("Water boils at 100 degrees");
+    await expect(page.getByTestId("doc-notes")).toHaveCount(0);
+
+    // From the toolbar, then from the keyboard; typing goes on after the number.
+    await page.getByTestId("doc-note").click();
+    await expect(page.getByTestId("doc-note-text")).toBeFocused();
+    await expect(page.getByTestId("doc-note-apply")).toBeDisabled();
+    await page.getByTestId("doc-note-text").fill("At sea level");
+    await page.getByTestId("doc-note-apply").click();
+    await expect(page.getByTestId("doc-note-panel")).toHaveCount(0);
+    await page.keyboard.type(" and freezes at 0");
+    await page.keyboard.press("ControlOrMeta+Alt+KeyF");
+    await page.getByTestId("doc-note-text").fill("Celsius");
+    await page.getByTestId("doc-note-kind").selectOption("end");
+    await page.keyboard.press("Tab");
+    await page.getByTestId("doc-note-text").press("ControlOrMeta+Enter");
+    await page.keyboard.type(".");
+    await expect(list).toHaveText(["1At sea level", "iCelsius"]);
+    await expect(editor).toHaveText("Water boils at 100 degrees and freezes at 0.");
+    await expect(page.getByTestId("doc-stats")).toHaveText("9 words · 44 characters");
+
+    // A click on the number, or on the note in the list, opens it; undo takes a change back.
+    await editor.locator("img[data-note]").first().click();
+    await expect(page.getByTestId("doc-note-text")).toHaveValue("At sea level");
+    await page.getByTestId("doc-note-text").fill("At sea level\nLess on a mountain");
+    await page.getByTestId("doc-note-apply").click();
+    await expect(list.first()).toHaveText("1At sea level\nLess on a mountain");
+    await page.getByTestId("doc-undo").click();
+    await expect(list.first()).toHaveText("1At sea level");
+    await page.getByTestId("doc-redo").click();
+    await expect(list.first()).toHaveText("1At sea level\nLess on a mountain");
+
+    const expected = [
+      { text: "Water boils at 100 degrees" },
+      { text: "", note: { text: "At sea level\nLess on a mountain" } },
+      { text: " and freezes at 0" },
+      { text: "", note: { text: "Celsius", end: true } },
+      { text: "." },
+    ];
+    const docx = readFileSync((await downloadResult(page, "document.docx")).path);
+    expect(runs(paragraphs(readDocx(new Uint8Array(docx)).blocks)[0]!)).toEqual(expected);
+    await page.getByTestId("doc-format").selectOption("odt");
+    const odt = readFileSync((await downloadResult(page, "document.odt")).path);
+    expect(runs(paragraphs(readOdt(new Uint8Array(odt)).blocks)[0]!)).toEqual(expected);
+    await page.getByTestId("doc-format").selectOption("html");
+    const html = readFileSync((await downloadResult(page, "document.html")).path, "utf8");
+    expect(html).toContain('<li id="footnote-1">At sea level<br>Less on a mountain <a href="#footnote-1-ref">');
+    await page.getByTestId("doc-format").selectOption("txt");
+    expect(readFileSync((await downloadResult(page, "document.txt")).path, "utf8")).toBe("Water boils at 100 degrees[1] and freezes at 0[i].\n\n[1] At sea level\nLess on a mountain\n[i] Celsius\n");
+    await page.getByTestId("doc-print").click();
+    await expect(page.getByTestId("doc-print-copy").locator("sup")).toHaveText(["1", "i"]);
+    await expect(page.getByTestId("doc-print-copy").locator("section li")).toHaveCount(2);
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+
+    // Between letters and in a list, the number goes exactly where the caret is, and the others count on.
+    await page.getByTestId("doc-format").selectOption("docx");
+    await editor.evaluate((el) => {
+      el.innerHTML = "<p>Water and</p><ul><li>Point</li></ul>";
+    });
+    const noteAt = async (selector: string, offset: number, text: string) => {
+      await editor.evaluate((el, [sel, at]) => document.getSelection()!.collapse(el.querySelector(sel as string)!.firstChild, at as number), [selector, offset] as const);
+      await page.getByTestId("doc-note").click();
+      await page.getByTestId("doc-note-text").fill(text);
+      await page.getByTestId("doc-note-kind").selectOption("foot");
+      await page.getByTestId("doc-note-apply").click();
+    };
+    await noteAt("li", 2, "In the list");
+    await noteAt("p", 3, "In the word");
+    await expect(list).toHaveText(["1In the word", "2In the list"]);
+    await expect.poll(() => editor.locator("img[data-note]").evaluateAll((all) => all.map((i) => i.getAttribute("alt")))).toEqual(["1", "2"]);
+    const placed = readDocx(new Uint8Array(readFileSync((await downloadResult(page, "document.docx")).path)));
+    expect(paragraphs(placed.blocks).map((p) => p.runs.map((r) => (r.note ? `[${r.note.text}]` : r.text)).join(""))).toEqual(["Wat[In the word]er and", "Po[In the list]int"]);
+
+    await page.getByTestId("doc-notes").getByRole("button", { name: "In the word" }).click();
+    await page.getByTestId("doc-note-remove").click();
+    await expect(list).toHaveText(["1In the list"]);
+    await expect(editor).toHaveText("Water andPoint");
+
+    // A note alone in a table's cell goes without the table.
+    await editor.evaluate((el) => {
+      el.innerHTML = "<table><tbody><tr><td><br></td><td>B</td></tr></tbody></table>";
+    });
+    await noteAt("tr", 0, "In a cell");
+    await expect(editor.locator("td").first().locator("img[data-note]")).toHaveCount(1);
+    await page.getByTestId("doc-notes").getByRole("button").first().click();
+    await page.getByTestId("doc-note-remove").click();
+    await expect(page.getByTestId("doc-notes")).toHaveCount(0);
+    await expect(editor.locator("td")).toHaveCount(2);
+
+    // Opened again, the notes are there.
+    page.on("dialog", (d) => void d.accept());
+    await page.getByTestId("file-input").setInputFiles({ name: "notes.docx", mimeType: DOCX_MIME, buffer: docx });
+    await expect(list).toHaveText(["1At sea level\nLess on a mountain", "iCelsius"]);
+    await page.getByTestId("doc-notes").getByRole("button").first().click();
+    await expect(page.getByTestId("doc-note-panel")).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(results.violations).toEqual([]);
+    await page.getByTestId("doc-note-text").press("Escape");
+    await expect(page.getByTestId("doc-note-panel")).toHaveCount(0);
+  });
+
   test("is accessible while a document is being edited", async ({ page }) => {
     await page.goto("/en/tools/docx-visual-editor/");
     await page.getByTestId("doc-editor").click();
