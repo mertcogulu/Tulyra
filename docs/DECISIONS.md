@@ -3985,3 +3985,18 @@ Cells of the spreadsheet editor can be filled by dragging the selection's corner
   selection go on into the empty ones after them.
 - Formatting, merged cells and rules are repeated with the cells (D-211). Dragging inwards does nothing, where Excel
   would clear cells.
+
+## D-213 — Drop-down lists and rules for entries (2026-12-29)
+The spreadsheet editor reads, applies, edits and saves Excel's data validation in XLSX files (`tools/office/validation.ts`,
+`tools/office/sheet/validate.ts`, own code). Before, opening and saving a file lost it.
+
+- **Read:** every kind, also the rules Excel 2010 and later keep in a separate part when they point to other sheets.
+  Written back in the ordinary part, which can hold such references too.
+- **Lists** open with the browser's own list over an arrow in the active cell, so they work with touch, keyboard
+  (Alt+Down) and screen readers. Items come from the rule or from cells; a list worked out by another formula is kept,
+  not shown, and allows everything.
+- **Checked** when a value is typed: refused, or kept with a warning where the rule says so. After Enter the cell stays
+  open to change it; leaving the cell brings its old contents back. Pasted and filled cells aren't checked, as in Excel.
+- Rules go along with copied cells and move with inserted and deleted lines, as conditional formatting does.
+- **Not yet:** ODS and XLS files, which are read and saved without them; the page says so when saving.
+- Checked by reading written files back; not opened in Excel.

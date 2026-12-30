@@ -1436,6 +1436,58 @@ test.describe("Spreadsheet editor", () => {
     await expect(page.getByTestId("sheet-cell-input")).toHaveCount(0);
   });
 
+  test("drop-down lists and rules for entries, saved in XLSX", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    await clickCell(page, "B2");
+    await page.getByTestId("sheet-dv-open").click();
+    await expect(page.getByTestId("sheet-dv-type")).toBeFocused();
+    await page.getByTestId("sheet-dv-save").click();
+    await expect(page.getByTestId("sheet-dv-error")).toBeVisible();
+    await page.getByTestId("sheet-dv-a").fill("Low, Medium, High");
+    await page.getByTestId("sheet-dv-prompt").fill("How urgent is it?");
+    await page.getByTestId("sheet-dv-save").click();
+    await expect(page.getByTestId("sheet-dv")).toHaveCount(0);
+    await expect(page.getByTestId("sheet-hint")).toHaveText("How urgent is it?");
+    const list = page.getByTestId("sheet-list");
+    await expect(list).toHaveAccessibleName("Choose for B2");
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(list).toBeFocused();
+    await page.keyboard.press("Escape");
+    await list.selectOption("Medium");
+    await expect(cell(page, "B2")).toContainText("Medium");
+    await expect(page.getByTestId("sheet-grid")).toBeFocused();
+    // Another value: refused, with the cell left open; leaving it brings the old value back.
+    await page.keyboard.type("Never");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("sheet-refused")).toHaveText("“Never” can't be entered in B2. Choose an item from the list.");
+    await expect(page.getByTestId("sheet-cell-input")).toHaveValue("Never");
+    await clickCell(page, "D5");
+    await expect(cell(page, "B2")).toHaveText("Medium");
+    await expect(list).toHaveCount(0);
+    // Limits, for several cells.
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.getByTestId("sheet-dv-open").click();
+    await page.getByTestId("sheet-dv-type").selectOption("whole");
+    await page.getByTestId("sheet-dv-a").fill("1");
+    await page.getByTestId("sheet-dv-b").fill("10");
+    await page.getByTestId("sheet-dv-other").selectOption("keep");
+    await page.getByTestId("sheet-dv-save").click();
+    await page.keyboard.type("12");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("sheet-refused")).toHaveText("“12” was entered in D5, against its rule. Allowed: whole numbers, between 1 – 10.");
+    await expect(cell(page, "D5")).toHaveText("12");
+    await page.keyboard.type("7");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("sheet-refused")).toHaveCount(0);
+    const { path } = await downloadResult(page, "spreadsheet.xlsx");
+    expect(readXlsx(new Uint8Array(readFileSync(path)), { validations: true }).sheets[0]!.validations).toMatchObject([
+      { type: "list", formulas: ['="Low,Medium,High"'], prompt: "How urgent is it?" },
+      { type: "whole", operator: "between", formulas: ["=1", "=10"], lenient: "warning", ranges: [{ top: 4, left: 3, bottom: 5, right: 3 }] },
+    ]);
+    await page.getByTestId("sheet-format").selectOption("ods");
+    await expect(page.getByTestId("sheet-validation-note")).toBeVisible();
+  });
+
   test("adds, changes and removes conditional formatting rules", async ({ page }) => {
     await page.goto("/en/tools/spreadsheet-editor/");
     const grid = page.getByTestId("sheet-grid");

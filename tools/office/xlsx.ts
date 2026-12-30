@@ -17,6 +17,7 @@ import { tidyFont } from "./text-font";
 import { tidySize } from "./text-size";
 import { parseRangeRef, rangeRef, tidyMerges, type MergedRange } from "./merges";
 import { BUILTIN_DATE_FORMATS, BUILTIN_FORMATS, isPlainDateCode } from "./num-format";
+import { readValidations, validationsXml, type Validation } from "./validation";
 import { anchorOf, conditionalXml, mapRule, readConditional, type CondRule } from "./conditional";
 import { shiftFormula } from "./sheet/formula";
 import { inlineNames } from "./sheet/names";
@@ -77,6 +78,8 @@ export interface Sheet {
   merges?: MergedRange[];
   /** With ReadOptions.conditional: conditional formatting (see conditional.ts), in the order it applies. When writing, it is stored. */
   conditional?: CondRule[];
+  /** With ReadOptions.validations: what may be entered in cells (see validation.ts). When writing, it is stored. */
+  validations?: Validation[];
 }
 export interface XlsxBook {
   sheets: Sheet[];
@@ -204,6 +207,8 @@ export function numberText(raw: string): string {
 export interface ReadOptions {
   /** Also read conditional formatting (with styles). */
   conditional?: boolean;
+  /** Also read the rules for what may be entered in cells. */
+  validations?: boolean;
   /** Show dates as ISO text (default) or as Excel serial numbers. */
   dates?: "iso" | "serial";
   /** Also return each cell's formula (shared formulas expanded to every cell). */
@@ -592,6 +597,15 @@ export function readXlsx(data: Uint8Array, o: ReadOptions = {}): XlsxBook {
           return inline ? mapRule(rule, (f) => inline(f, sheetIndex, row, col)) : rule;
         });
     }
+    if (o.validations) {
+      const root = find(doc, "worksheet") ?? find(doc, "x:worksheet");
+      const rules = root && readValidations(root, date1904);
+      if (rules)
+        sheet.validations = rules.map((rule) => {
+          const { row, col } = anchorOf(rule.ranges);
+          return inline ? mapRule(rule, (f) => inline(f, sheetIndex, row, col)) : rule;
+        });
+    }
     sheets.push(sheet);
   }
   if (!sheets.length) throw new ToolError("wrong_format");
@@ -883,7 +897,7 @@ export function writeXlsx(sheets: Sheet[], o: WriteXlsxOptions): Uint8Array {
     sheetRels.push(relXml.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relXml.join("")}</Relationships>` : null);
     const hyperlinks = linkXml.length ? `<hyperlinks>${linkXml.join("")}</hyperlinks>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${hyperlinks}${legacyDrawing}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowsXml.join("")}</sheetData>${mergeXml}${sheet.conditional ? conditionalXml(sheet.conditional, dxfFor, (s) => esc(clean(s))) : ""}${sheet.validations ? validationsXml(sheet.validations, rangeRef, (s) => esc(clean(s))) : ""}${hyperlinks}${legacyDrawing}</worksheet>`;
   });
   const enc = new TextEncoder();
   const files: Record<string, string> = {

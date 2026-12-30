@@ -30,6 +30,7 @@ import {
   Grid2x2,
   Highlighter,
   Italic,
+  ListChecks,
   ListOrdered,
   Link2,
   MoveHorizontal,
@@ -83,6 +84,7 @@ import { growToMerges, mergeIndex, overlaps, type MergedRange } from "../merges"
 import { changeDecimals, formatNumber } from "../num-format";
 import { DEFAULT_PAGE, mm, PAPERS, withMargins, withPaper, type PaperName } from "../page-setup";
 import { findMatches, replaceIn, stepMatch } from "./find";
+import { anchorOf } from "../conditional";
 import { Conditional } from "./conditional";
 import { fitsXls } from "../xls-conditional-write";
 import { CondIcon } from "./CondIcon";
@@ -90,6 +92,9 @@ import { clearLook, pasteLook, type CopiedLook } from "./copy";
 import { continueSeries } from "./series";
 import { ICON_SETS } from "./icons";
 import { ConditionalPanel } from "./ConditionalPanel";
+import { EntryPanel } from "./EntryPanel";
+import type { Validation } from "../validation";
+import { allows, entryDraft, listItems, MAX_OFFERED, setValidation, takesTwo, validationAt } from "./validate";
 import { rangesText, setRules } from "./cond-edit";
 import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
@@ -300,6 +305,10 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const [linkPanel, setLinkPanel] = useState<{ draft: string; invalid: boolean } | null>(null);
   const [notePanel, setNotePanel] = useState<{ draft: string } | null>(null);
   const [condOpen, setCondOpen] = useState(false);
+  const [entryOpen, setEntryOpen] = useState(false);
+  /** What a cell's rule refused, or kept with a warning. */
+  const [refused, setRefused] = useState<{ cell: string; value: string; rule: Validation; kept: boolean } | null>(null);
+  const listRef = useRef<HTMLSelectElement>(null);
   const [borderLine, setBorderLine] = useState<BorderStyle>("thin");
   const [borderColor, setBorderColor] = useState("");
   const [findNote, setFindNote] = useState<string | null>(null);
@@ -379,6 +388,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   }, [styledGrid]);
   const rows = Math.min(MAX_ROWS, Math.max(100, used.rows, b.bottom + 1, mergeEnd.row, noteEnd.row) + 50);
   const cols = Math.min(MAX_COLS, Math.max(26, used.cols, b.right + 1, mergeEnd.col, noteEnd.col) + 10);
+  // What may be entered in the active cell, and the items its list offers.
+  const entryRuleHere = validationAt(book.sheets[sheet], sel.row, sel.col);
+  const offered = useMemo(() => (entryRuleHere && !entryRuleHere.noArrow ? listItems(book, calc, sheet, sel.row, sel.col, MAX_OFFERED) : null), [book, calc, sheet, sel.row, sel.col, entryRuleHere]);
   /* ----- column widths: each column's left edge, with the one being dragged at its live width ----- */
   const [resize, setResize] = useState<{ col: number; px: number } | null>(null);
   const resizeStart = useRef<{ col: number; x: number; px: number } | null>(null);
@@ -550,8 +562,17 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const commit = (move?: [number, number]) => {
     const ed = editRef.current;
     if (!ed) return;
-    setEditing(null);
     const raw = normalizeInput(ed.draft);
+    const rule = raw !== (book.sheets[ed.sheet]?.cells[ed.row]?.[ed.col] ?? "") ? validationAt(book.sheets[ed.sheet], ed.row, ed.col) : undefined;
+    if (rule && rule.lenient !== "off" && !allows(book, ed.sheet, ed.row, ed.col, raw)) {
+      setRefused({ cell: cellName(ed.row, ed.col), value: ed.draft.slice(0, 60), rule, kept: !!rule.lenient });
+      if (!rule.lenient) {
+        // Enter keeps the cell open to change it; leaving the cell brings its old contents back.
+        if (!move) setEditing(null);
+        return;
+      }
+    } else setRefused(null);
+    setEditing(null);
     apply((bk) => {
       const s = bk.sheets[ed.sheet];
       if (!s || (s.cells[ed.row]?.[ed.col] ?? "") === raw) return bk;
@@ -562,6 +583,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   };
   const cancel = () => {
     setEditing(null);
+    setRefused(null);
     focusGrid();
   };
   const startEdit = (mode: Editing["mode"], draft?: string, at: { row: number; col: number } = sel) => {
@@ -691,6 +713,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setLinkPanel(null);
     setNotePanel(null);
     setCondOpen(false);
+    setEntryOpen(false);
     setColorPanel(colorPanel === kind ? null : kind);
   };
   const closeColor = () => {
@@ -790,6 +813,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setLinkPanel(null);
     setNotePanel(null);
     setCondOpen(false);
+    setEntryOpen(false);
     const range: Range = b.top === b.bottom && b.left === b.right ? currentRegion(cells, sel.row, sel.col) : { ...b };
     setSel({ row: range.top, col: range.left, row2: range.bottom, col2: range.right });
     setSorting({ range, header: looksLikeHeader(cells, range, (r, c) => calc.value(sheet, r, c)), key: clamp(sel.col, range.left, range.right) });
@@ -929,6 +953,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setLinkPanel(null);
     setNotePanel(null);
     setCondOpen(false);
+    setEntryOpen(false);
     // The panel changes every selected row.
     const current = heights?.[sel.row] || DEFAULT_ROW_HEIGHT;
     setWidthPanel({ axis: "row", from: b.top, to: b.bottom, draft: String(current), invalid: false });
@@ -941,6 +966,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setLinkPanel(null);
     setNotePanel(null);
     setCondOpen(false);
+    setEntryOpen(false);
     // The panel changes every selected column.
     const current = widths?.[sel.col] || pxToWidth(COL_W);
     setWidthPanel({ from: b.left, to: b.right, draft: String(Math.round(current * 100) / 100), invalid: false });
@@ -985,6 +1011,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setLinkPanel(null);
     setNotePanel(null);
     setCondOpen(false);
+    setEntryOpen(false);
     setFinding((f) => (f ? { ...f, replacing: f.replacing || replacing } : { query: "", replacement: "", matchCase: false, wholeCell: false, replacing }));
     findRef.current?.focus();
     findRef.current?.select();
@@ -1003,6 +1030,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setColorPanel(null);
     setNotePanel(null);
     setCondOpen(false);
+    setEntryOpen(false);
     setLinkPanel({ draft: book.sheets[sheet]!.styles?.[b.top]?.[b.left]?.link ?? "", invalid: false });
   };
   const closeLink = () => {
@@ -1035,11 +1063,13 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setColorPanel(null);
     setLinkPanel(null);
     setCondOpen(false);
+    setEntryOpen(false);
     setNotePanel({ draft: activeNote ?? "" });
   };
   const closeNote = () => {
     setNotePanel(null);
     setCondOpen(false);
+    setEntryOpen(false);
     focusGrid();
   };
   /** Opens the conditional formatting panel, closing the others. */
@@ -1052,6 +1082,19 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     setLinkPanel(null);
     setNotePanel(null);
     setCondOpen(!condOpen);
+    setEntryOpen(false);
+  };
+  /** Opens the panel for what may be entered, closing the others. */
+  const openEntry = () => {
+    commit();
+    setFinding(null);
+    setSorting(null);
+    setWidthPanel(null);
+    setColorPanel(null);
+    setLinkPanel(null);
+    setNotePanel(null);
+    setCondOpen(false);
+    setEntryOpen(!entryOpen);
   };
   /** Gives the active cell a note; none takes its note away. */
   const applyNote = (text: string) => {
@@ -1100,6 +1143,16 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     // Ctrl or Cmd shortcuts; Ctrl+Alt is AltGr on Windows keyboards and types characters.
     const shortcut = (e.ctrlKey || e.metaKey) && !(e.ctrlKey && e.altKey);
     const arrow = ARROWS[k];
+    if (k === "ArrowDown" && e.altKey && offered) {
+      e.preventDefault();
+      listRef.current?.focus();
+      try {
+        listRef.current?.showPicker();
+      } catch {
+        // The list has the focus: arrow keys choose in it.
+      }
+      return;
+    }
     if (shortcut && e.shiftKey && k.toLowerCase() === "v") {
       plainPaste.current = "armed";
       plainRef.current?.focus({ preventScroll: true });
@@ -1361,7 +1414,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
           let sheets: Sheet[];
           try {
-            sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true }).sheets;
+            sheets = readXlsx(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true, validations: true }).sheets;
           } catch (e) {
             if (!(e instanceof ToolError && e.code === "wrong_format")) throw e;
             sheets = readOds(bytes, { formulas: true, widths: true, heights: true, freeze: true, hidden: true, styles: true, merges: true, conditional: true }).sheets;
@@ -1590,7 +1643,42 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     }
     return { fills, borders, inView };
   };
-  const drawCell = (r: number, c: number) => {
+  /** The arrow of the active cell's list: the browser's own list, laid over it. */
+  const listArrow = (items: string[], right: number, raw: string) => (
+    <span className="bg-surface-2 absolute bottom-0 z-[3] flex h-7 max-h-full w-5 items-center justify-center border border-[var(--color-border-strong)]" style={{ left: right - 21 }}>
+      <ChevronDown size={12} aria-hidden="true" />
+      <select
+        ref={listRef}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        aria-label={format(ui.dvChoose!, { cell: cellName(sel.row, sel.col) })}
+        value={items.includes(raw) ? raw : ""}
+        onPointerDown={(e) => {
+          pointerType.current = "mouse";
+          e.stopPropagation();
+        }}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") focusGrid();
+        }}
+        onChange={(e) => {
+          const value = e.target.value;
+          setRefused(null);
+          apply((bk) => setCells(bk, sheet, [{ row: sel.row, col: sel.col, raw: value }]));
+          focusGrid();
+        }}
+        data-testid="sheet-list"
+      >
+        {!items.includes(raw) && <option value="" disabled />}
+        {[...new Set(items)].map((x) => (
+          <option key={x} value={x}>
+            {x.startsWith("'") ? x.slice(1) : x}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+  const drawCell = (r: number, c: number, live = true) => {
     const merged = mergeOf(r, c);
     // Cells covered by a merged range aren't drawn.
     if (merged && (merged.top !== r || merged.left !== c)) return null;
@@ -1652,6 +1740,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
           width: merged ? lefts[merged.right + 1]! - lefts[c]! : spill ? spill.boxR - spill.boxL : colW(c),
           clipPath: spill && (spill.clipL > spill.boxL || spill.clipR < spill.boxR) ? `inset(0 ${spill.boxR - spill.clipR}px 0 ${spill.clipL - spill.boxL}px)` : undefined,
           height,
+          paddingRight: live && isActive && !editingHere && offered?.length ? 26 : undefined,
           paddingLeft: icon && align === "text-left" && !inCell ? ICON + 8 : undefined,
           ...(wrapped
             ? { paddingBlock: WRAP_PAD, lineHeight: `${wrapLine(px)}px`, justifyContent: look?.valign === "top" ? "flex-start" : look?.valign === "middle" ? "center" : "flex-end" }
@@ -1679,6 +1768,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         ) : (
           text
         )}
+        {live && isActive && !editingHere && offered && offered.length > 0 && listArrow(offered, lefts[(merged?.right ?? c) + 1]! - (spill ? spill.boxL : lefts[c]!), raw)}
       </div>
     );
   };
@@ -1775,7 +1865,7 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     inView
       .filter((m) => regionOf(m.top, m.left) !== region && !(editingCell && editingCell.where === "cell" && editingCell.row === m.top && editingCell.col === m.left))
       .map((m) => {
-        const el = drawCell(m.top, m.left);
+        const el = drawCell(m.top, m.left, false);
         return el ? (
           <div key={`x${m.top}-${m.left}`} className="absolute left-0" style={{ top: tops[m.top], width: lefts[cols] }} aria-hidden="true" data-testid={`sheet-across-${region}-${cellName(m.top, m.left)}`}>
             {cloneElement(el, { id: undefined, role: undefined, "data-cell": undefined, "aria-label": undefined, "aria-selected": undefined, "aria-colindex": undefined, "aria-colspan": undefined, "aria-rowspan": undefined })}
@@ -2014,6 +2104,14 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         break;
       }
 
+  /** What a rule allows, in words. */
+  const entryText = (rule: Validation) => {
+    if (rule.type === "list") return ui.dvFromList;
+    const { row, col } = anchorOf(rule.ranges);
+    const d = entryDraft(rule, row, col);
+    if (rule.type === "custom") return format(ui.dvFormula!, { formula: d.a });
+    return format(ui.dvAllowed!, { rule: `${ui[`dv_${rule.type}`]}, ${ui[`cf_${d.operator}`]} ${d.a}${takesTwo(d) ? ` – ${d.b}` : ""}` });
+  };
   const toolButton = (label: string, icon: React.ReactNode, onClick: () => void, testId: string, disabled = false) => (
     <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={onClick} disabled={disabled} title={label} data-testid={testId}>
       {icon}
@@ -2240,6 +2338,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             <Highlighter size={16} aria-hidden="true" />
             <span className="hidden sm:inline">{ui.cfOpen}</span>
             <span className="sr-only sm:hidden">{ui.cfOpen}</span>
+          </button>
+          <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openEntry} title={ui.dvTitle} aria-expanded={entryOpen} data-testid="sheet-dv-open">
+            <ListChecks size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">{ui.dvOpen}</span>
+            <span className="sr-only sm:hidden">{ui.dvOpen}</span>
           </button>
           <button type="button" className="btn btn-ghost min-h-9 gap-1.5 px-2 text-sm" onClick={openNote} title={`${ui.cellNote} (Shift+F2)`} aria-expanded={notePanel !== null} data-testid="sheet-note-open">
             <StickyNote size={16} aria-hidden="true" />
@@ -2470,6 +2573,25 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             onChange={(rules) => apply((bk) => setRules(bk, sheet, rules))}
             onClose={() => {
               setCondOpen(false);
+    setEntryOpen(false);
+              focusGrid();
+            }}
+          />
+        )}
+        {entryOpen && (
+          <EntryPanel
+            key={`${sheet}:${sel.row}:${sel.col}`}
+            ui={ui}
+            rule={entryRuleHere}
+            row={sel.row}
+            col={sel.col}
+            onChange={(rule) => {
+              // The rule is written for the active cell; the box's first one may be another.
+              const move = (f: string) => shiftFormula(f, b.top - sel.row, b.left - sel.col);
+              apply((bk) => setValidation(bk, sheet, b, rule && { ...rule, formulas: rule.formulas.map(move) }));
+            }}
+            onClose={() => {
+              setEntryOpen(false);
               focusGrid();
             }}
           />
@@ -2685,6 +2807,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             data-testid="sheet-formula"
           />
         </div>
+        {refused && (
+          <p className={`text-sm break-words ${refused.kept ? "text-muted" : "text-danger"}`} role="alert" data-testid="sheet-refused">
+            {format(refused.kept ? ui.dvKept! : ui.dvRefused!, { cell: refused.cell, value: refused.value })} {refused.rule.error || entryText(refused.rule)}
+          </p>
+        )}
         <div className="overflow-hidden rounded-lg border border-[var(--color-border)]">
           <div className="grid" style={{ gridTemplateColumns: `${HEAD_W}px minmax(0,1fr)`, gridTemplateRows: `${ROW_H}px auto` }}>
             <button
@@ -2851,6 +2978,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
                       : format(ui.countOnly!, { count: nf.format(stats.filled) })
                     : ""}
         </p>
+        {entryRuleHere && !entryRuleHere.noPrompt && (entryRuleHere.prompt || entryRuleHere.promptTitle) && (
+          <p className="bg-surface-2 max-h-40 overflow-y-auto rounded-lg p-2 text-sm break-words whitespace-pre-wrap" data-testid="sheet-hint">
+            {entryRuleHere.promptTitle && <span className="font-semibold">{entryRuleHere.promptTitle}: </span>}
+            {entryRuleHere.prompt}
+          </p>
+        )}
         {activeNote && !notePanel && (
           <p className="bg-surface-2 max-h-40 overflow-y-auto rounded-lg p-2 text-sm break-words whitespace-pre-wrap" data-testid="sheet-active-note">
             <span className="font-semibold">{format(ui.noteTitle!, { cell: cellName(noteCell.row, noteCell.col) })}:</span> {activeNote}
@@ -2876,6 +3009,11 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
         {xlsWarning && (
           <p className="text-danger text-sm" data-testid="sheet-xls-limit">
             {ui.limitXls}
+          </p>
+        )}
+        {saveFormat !== "xlsx" && book.sheets.some((s) => s.validations) && (
+          <p className="text-muted text-xs" data-testid="sheet-validation-note">
+            {ui.dvNote}
           </p>
         )}
         {(saveFormat === "csv" ? book.sheets.some((s) => s.conditional) : saveFormat === "xls" && book.sheets.some((s) => s.conditional?.some((rule) => !fitsXls(rule)))) && (

@@ -22788,6 +22788,10 @@
           "a": "Yes. Choose this sheet, the selected cells or all sheets, the paper and its orientation, and Print or save as PDF (or press Ctrl+P in the editor); for a PDF, choose “Save as PDF” as the printer. Wide sheets are made smaller to fit the paper, frozen rows repeat on every page, and hidden rows and columns are left out. Nothing is uploaded."
         },
         {
+          "q": "Can a cell have a drop-down list?",
+          "a": "Yes. Select the cells, choose Entries and type the items, or give the cells that hold them: the selected cell gets an arrow to choose from the list. Entries can also limit cells to whole numbers, numbers, dates, times, text of some length or what a formula allows, with a message and a hint of your own. Other values are refused when you type them, or kept with a warning; pasted and filled cells aren't checked, as in Excel, and bring their own rules. The lists and rules of XLSX files are read and saved; a list worked out by a formula such as INDIRECT is kept but can't be opened here. ODS, XLS and CSV files are saved without them."
+        },
+        {
           "q": "Are notes and comments on cells kept?",
           "a": "Yes. Notes and comments from XLSX files and comments from ODS files are kept as text, without their authors and dates, and saved in both formats. A red corner marks a cell with a note; select the cell to read it, and use Note or Shift+F2 to write, change or remove one. Notes move with their cells when you sort or insert rows and columns. Notes in old XLS files (Excel 97–2003) are read too."
         }
@@ -23074,7 +23078,40 @@
         "cfUpShort": "Move up",
         "cfDown": "Move rule down: {rule}",
         "cfDownShort": "Move down",
-        "conditionalNoteXls": "In .xls files only rules that compare with a value or look for text, empty cells or errors are kept. This book has others, which are left out."
+        "conditionalNoteXls": "In .xls files only rules that compare with a value or look for text, empty cells or errors are kept. This book has others, which are left out.",
+        "dvOpen": "Entries",
+        "dvTitle": "What may be entered",
+        "dvAllow": "Allow",
+        "dv_none": "anything",
+        "dv_list": "items from a list",
+        "dv_whole": "whole numbers",
+        "dv_decimal": "numbers",
+        "dv_date": "dates",
+        "dv_time": "times",
+        "dv_textLength": "text by its length",
+        "dv_custom": "what a formula allows",
+        "dvIs": "that are",
+        "dvItems": "Items, or the cells that hold them",
+        "dvListHint": "Separate items with commas, or give cells such as =$H$1:$H$9. The cell gets an arrow to choose from the list (Alt+↓).",
+        "dvOther": "Other values",
+        "dvRefuse": "refuse",
+        "dvKeep": "keep, with a warning",
+        "dvError": "Message for other values (optional)",
+        "dvPrompt": "Hint when the cell is selected (optional)",
+        "dvSave": "Set for the selection",
+        "dvRemove": "Allow anything",
+        "dvClose": "Close",
+        "dvChoose": "Choose for {cell}",
+        "dvRefused": "“{value}” can't be entered in {cell}.",
+        "dvKept": "“{value}” was entered in {cell}, against its rule.",
+        "dvFromList": "Choose an item from the list.",
+        "dvAllowed": "Allowed: {rule}.",
+        "dvFormula": "It must agree with {formula}.",
+        "dvBad_list": "Type the items, separated by commas.",
+        "dvBad_long": "Typed items can have 255 characters in all: put them in cells and give those cells.",
+        "dvBad_value": "Type a number, a date such as 2026-01-31, a time such as 09:00:00, or a formula for one.",
+        "dvBad_formula": "This formula can't be read.",
+        "dvNote": "Lists and rules for entries are kept only in .xlsx files: this format is saved without them."
       }
     },
     "presentation-editor": {
