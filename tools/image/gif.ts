@@ -224,6 +224,8 @@ export function* gifFrames(bytes: Uint8Array, maxFrames = 10_000): Generator<Gif
   let saved: Uint8ClampedArray | null = null;
   for (let index = 0; index < frames.length; index++) {
     const f = frames[index]!;
+    // A frame may claim any size, whatever the picture's; only a damaged one is this large.
+    if (f.w * f.h > 100_000_000) throw new GifError("frame too large");
     if (f.disposal === 3) saved = canvas.slice();
     const pixels = lzwDecode(f.data, f.minCode, f.w * f.h);
     const rows = f.interlaced ? interlacedRows(f.h) : null;

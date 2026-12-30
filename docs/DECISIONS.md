@@ -4771,6 +4771,11 @@ moved pieces, extreme numbers; in Office packages also inside their XML. About a
   otherwise than browsers do. From the first SVG on, if such an element isn't plain text, comments with quotes or brackets are kept and styles are
   not minified. What stands after the name in an end tag is kept too. 140,000 more hostile texts in SVG gave no new event handler in Chromium.
 
-## D-294 — Minifying pages with a select (2026-12-30)
+## D-294 — Reviews of D-293: minifying, and limits that hold for a whole file (2026-12-30)
 The security review of D-293 pointed to select and frameset: by the older HTML standard a browser ignores a title or style tag in them and reads the
 content as markup. They are treated like SVG now (D-293). Chromium 161 was asked for every pair of 100 elements: only SVG and MathML matter there.
+In all such pages every comment is kept now, plain ones too: a comment may part two characters that end a CDATA section together.
+The limits of D-293 counted single parts, so many parts could still pass them together. The sample budget of an MP4 is shared by its tracks, the
+data of a HEIC is joined once per item and in all no larger than the file, and TIFF tiles are held to the limits of a page.
+The remaining readers (GIF, ICO, WebP, LZMA2, Deflate64, BZip2, FB2, subtitles, CSV and the PDF tools) were tried the same way: no hang. A GIF frame of
+more than 100 million pixels and a TIFF with more than 1,000 channels are refused.

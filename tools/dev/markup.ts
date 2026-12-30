@@ -369,7 +369,7 @@ function isDoubtful(src: string): boolean {
 
 export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
   const nodes = parseHtml(src);
-  // Only comments without quotes and brackets go then: without them, every reading stays the same.
+  // All comments stay then: even one without quotes parts characters that would mean something together, such as "]" and "]>".
   const doubtful = isDoubtful(src);
   function out(list: HtmlNode[], parentRaw: boolean, edge: boolean): string {
     let s = "";
@@ -387,7 +387,7 @@ export function minifyHtml(src: string, o: HtmlMinifyOptions): string {
         s += t;
       } else if (n.type === "comment") {
         // Conditional comments carry markup for old browsers; licence comments start with <!--!.
-        if (!o.removeComments || /^<!--\[if|^<!--!/.test(n.text) || (doubtful && /["'<>]/.test(n.text.slice(4, -3)))) s += n.text;
+        if (!o.removeComments || /^<!--\[if|^<!--!/.test(n.text) || doubtful) s += n.text;
         // Without the comment, the texts around it might become a tag or an entity.
         else if (/(?:<[/!?]?|&#?\w*)$/.test(s.slice(-40))) s += "<!---->";
       } else if (n.type === "doctype" || n.type === "stray") s += n.text;

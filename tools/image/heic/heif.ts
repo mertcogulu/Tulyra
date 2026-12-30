@@ -210,7 +210,12 @@ export function readHeif(file: Uint8Array): HeifImage {
   }
   const idat = get("idat");
 
+  // Tiles may name the same item many times; its data is put together once, and all of it together is no larger than the file.
+  const joined = new Map<Item, Uint8Array>();
+  let copied = 0;
   const dataOf = (item: Item): Uint8Array => {
+    const done = joined.get(item);
+    if (done) return done;
     const src = item.method === 1 ? idat?.payload : file;
     if (!src || item.method > 1) throw new HeifError("unsupported", `construction method ${item.method}`);
     const total = item.extents.reduce((n, e) => n + e.length, 0);
@@ -219,7 +224,7 @@ export function readHeif(file: Uint8Array): HeifImage {
       if (e.offset + e.length > src.length) throw new HeifError("damaged", `item ${item.id} past the end`);
       return src.subarray(e.offset, e.offset + e.length);
     }
-    if (total > src.length) throw new HeifError("damaged", `item ${item.id} larger than the file`);
+    if ((copied += total) > file.length) throw new HeifError("damaged", `item ${item.id} larger than the file`);
     const out = new Uint8Array(total);
     let at = 0;
     for (const e of item.extents) {
@@ -227,6 +232,7 @@ export function readHeif(file: Uint8Array): HeifImage {
       out.set(src.subarray(e.offset, e.offset + e.length), at);
       at += e.length;
     }
+    joined.set(item, out);
     return out;
   };
   const prop = (item: Item, type: string) => item.props.find((x) => x.box.type === type)?.box;

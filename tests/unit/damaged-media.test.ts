@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { extractEntry, listZip } from "@/tools/archive/zip-reader";
 import { readPcmWav } from "@/tools/audio/wav-pcm";
 import { readHeif } from "@/tools/image/heic/heif";
+import { decodeGif } from "@/tools/image/gif";
 import { decodePage, readTiff } from "@/tools/image/tiff";
 import { readXls, writeXls } from "@/tools/office/xls";
 import { bytesReader } from "@/tools/video/container";
@@ -63,7 +64,7 @@ describe("files that claim more entries than they hold", () => {
   it("TIFF pages with thousands of samples per pixel are refused, not tried", async () => {
     const b = file("tiff/rgb-deflate-strips.tif");
     const f = readTiff(b);
-    await expect(decodePage(b, f, { ...f.pages[0]!, samples: 65407 * 100 })).rejects.toThrow("too_large");
+    await expect(decodePage(b, f, { ...f.pages[0]!, samples: 65407 })).rejects.toThrow("samples per pixel");
   });
 
   it("WAV blocks smaller than their samples are read by the samples' size", () => {
@@ -97,5 +98,37 @@ describe("files that claim more entries than they hold", () => {
     const b = file("archive.zip");
     const e = listZip(b).entries[0]!;
     expect(() => extractEntry(b, { ...e, offset: -4 })).toThrow("corrupt_archive");
+  });
+});
+
+describe("limits hold for a whole file", () => {
+  it("the tracks of an MP4 share the bytes of the file", async () => {
+    const b = file("video/clip-h264-aac.mp4");
+    const v = new DataView(b.buffer);
+    for (const p of places(b, "stsz")) {
+      v.setUint32(p + 8, 1);
+      v.setUint32(p + 12, 0xfffffff0);
+    }
+    for (const p of places(b, "stsc")) v.setUint32(p + 16, 0xfffffff0);
+    let samples = 0;
+    try {
+      for (const t of (await demuxIso(bytesReader(b), b.length)).tracks) samples += t.samples.count;
+    } catch (e) {
+      expect((e as Error).constructor.name).toBe("RemuxError");
+    }
+    expect(samples).toBeLessThanOrEqual(b.length);
+  });
+
+  it("a GIF frame far larger than its picture is refused", () => {
+    const b = Uint8Array.from([71, 73, 70, 56, 57, 97, 4, 0, 4, 0, 0x80, 0, 0, 0, 0, 0, 255, 0, 0, 0x2c, 0, 0, 0, 0, 255, 255, 255, 255, 0, 2, 2, 0x84, 0x51, 0, 0x3b]);
+    expect(() => decodeGif(b, () => {})).toThrow("frame too large");
+  });
+
+  it("TIFF tiles larger than any page are refused", async () => {
+    const b = file("tiff/rgb-lzw-tiles.tif");
+    const f = readTiff(b);
+    const p = f.pages[0]!;
+    const tags = new Map(p.tags).set(322, [60000]).set(323, [60000]);
+    await expect(decodePage(b, f, { ...p, tags })).rejects.toThrow("too_large");
   });
 });

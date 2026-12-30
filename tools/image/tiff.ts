@@ -498,6 +498,8 @@ const BIT_REVERSE = Uint8Array.from({ length: 256 }, (_, v) => {
 export async function decodePage(b: Uint8Array, file: TiffFile, page: TiffPage, jpeg?: JpegDecoder): Promise<Rgba> {
   const { width, height, tags } = page;
   if (!width || !height) throw new TiffError("corrupt", "size");
+  // Even pictures from satellites have a few hundred channels.
+  if (page.samples > 1000) throw new TiffError("corrupt", "samples per pixel");
   if (width * height > MAX_PIXELS || width * height * page.samples > 5 * MAX_PIXELS) throw new TiffError("unsupported", "too_large");
   const comp = page.compression;
   if (!COMPRESSIONS[comp]) throw new TiffError("unsupported", `compression ${comp}`);
@@ -516,6 +518,8 @@ export async function decodePage(b: Uint8Array, file: TiffFile, page: TiffPage, 
   const tw = tiled ? one(T.TileWidth, 0) : width;
   const th = tiled ? one(T.TileLength, 0) : Math.min(height, one(T.RowsPerStrip, height) || height);
   if (!tw || !th) throw new TiffError("corrupt", "tile size");
+  // Tiles have a size of their own, which may be far larger than the page. Real ones are padded by less than a tile.
+  if (tw * th > MAX_PIXELS || tw * th * (planar ? 1 : spp) > 5 * MAX_PIXELS) throw new TiffError("unsupported", "too_large");
   const offsets = tags.get(tiled ? T.TileOffsets : T.StripOffsets) ?? [];
   const counts = tags.get(tiled ? T.TileByteCounts : T.StripByteCounts) ?? [];
   const across = Math.ceil(width / tw);

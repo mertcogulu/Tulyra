@@ -95,6 +95,10 @@ const KINDS: Record<string, TrackKind> = { vide: "video", soun: "audio", text: "
 const MAX_MOOV = 256 * 1024 * 1024;
 /** Samples of all tracks together; far more than the longest films have. */
 const MAX_SAMPLES = 20_000_000;
+interface Budget {
+  samples: number;
+  bytes: number;
+}
 /** Entries of `bytes` each that really fit between `from` and the end of their box, whatever number the box claims. */
 const fits = (claimed: number, box: Box, from: number, bytes: number) => Math.min(claimed, Math.max(0, Math.floor((box.end - from) / bytes)));
 
@@ -183,16 +187,16 @@ export async function demuxIso(read: ReadAt, size: number): Promise<IsoMovie> {
       }
 
   const builders = new Map<number, SampleBuilder>();
+  // One budget for all tracks: of samples, and of bytes for tables that give every sample the same size.
+  const left: Budget = { samples: MAX_SAMPLES, bytes: size };
   for (const c of boxes(m, body(moov), moov.end)) {
     if (c.type !== "trak") continue;
-    const t = readTrak(m, c, moovAt.start, movie.timescale, size);
+    const t = readTrak(m, c, moovAt.start, movie.timescale, left);
     if (!t) continue;
     movie.tracks.push(t.track);
     builders.set(t.track.id, t.builder);
   }
 
-  let total = 0;
-  for (const b of builders.values()) total += b.dts.length;
   // Fragments: each moof is small; read it whole.
   const nextDts = new Map<number, number>();
   for (const id of builders.keys()) {
@@ -259,7 +263,7 @@ export async function demuxIso(read: ReadAt, size: number): Promise<IsoMovie> {
         const n = own ? fits(count, trun, p, own) : defSize ? count : Math.min(count, 1000);
         for (let i = 0; i < n; i++) {
           if (!own && dataPos + defSize > size) break;
-          if (++total > MAX_SAMPLES) throw new RemuxError("too_big", "too many samples");
+          if (--left.samples < 0) throw new RemuxError("too_big", "too many samples");
           const duration = tf & 0x100 ? u32(f, (p += 4) - 4) : defDuration;
           const sz = tf & 0x200 ? u32(f, (p += 4) - 4) : defSize;
           let sf = tf & 0x400 ? u32(f, (p += 4) - 4) : defFlags;
@@ -301,7 +305,7 @@ export function sliceSamples(s: Samples, from: number, to: number): Samples {
   };
 }
 
-function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: number, fileSize: number): { track: IsoTrack; builder: SampleBuilder } | null {
+function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: number, left: Budget): { track: IsoTrack; builder: SampleBuilder } | null {
   const tkhd = child(m, trak, "tkhd");
   const mdhd = path(m, trak, "mdia", "mdhd");
   const hdlr = path(m, trak, "mdia", "hdlr");
@@ -376,14 +380,17 @@ function readTrak(m: Uint8Array, trak: Box, moovOffset: number, movieScale: numb
   if (stsz) {
     const q = body(stsz);
     const uniform = u32(m, q + 4);
-    const count = uniform ? Math.min(u32(m, q + 8), Math.floor(fileSize / uniform)) : fits(u32(m, q + 8), stsz, q + 12, 4);
-    if (count > MAX_SAMPLES) throw new RemuxError("too_big", "too many samples");
+    const count = uniform ? Math.min(u32(m, q + 8), Math.floor(left.bytes / uniform)) : fits(u32(m, q + 8), stsz, q + 12, 4);
+    left.bytes -= uniform * count;
+    left.samples -= count;
+    if (left.samples < 0) throw new RemuxError("too_big", "too many samples");
     sizes = uniform ? new Array<number>(count).fill(uniform) : Array.from({ length: count }, (_, i) => u32(m, q + 12 + i * 4));
   } else if (stz2) {
     const q = body(stz2);
     const field = m[q + 7];
     const count = fits(u32(m, q + 8), stz2, q + 12, field === 16 ? 2 : field === 8 ? 1 : 0.5);
-    if (count > MAX_SAMPLES) throw new RemuxError("too_big", "too many samples");
+    left.samples -= count;
+    if (left.samples < 0) throw new RemuxError("too_big", "too many samples");
     for (let i = 0; i < count; i++) {
       const at = q + 12;
       sizes.push(field === 16 ? u16(m, at + i * 2) : field === 8 ? m[at + i] : (m[at + (i >> 1)] >> (i & 1 ? 0 : 4)) & 15);
