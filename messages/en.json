@@ -22801,7 +22801,7 @@
         },
         {
           "q": "Can a cell have a drop-down list?",
-          "a": "Yes. Select the cells, choose Entries and type the items, or give the cells that hold them: the selected cell gets an arrow to choose from the list. Entries can also limit cells to whole numbers, numbers, dates, times, text of some length or what a formula allows, with a message and a hint of your own. Other values are refused when you type them, or kept with a warning; pasted and filled cells aren't checked, as in Excel, and bring their own rules. The lists and rules of XLSX and ODS files are read and saved; a list worked out by a formula such as INDIRECT is kept but can't be opened here. XLS and CSV files are saved without them."
+          "a": "Yes. Select the cells, choose Entries and type the items, or give the cells that hold them: the selected cell gets an arrow to choose from the list. Entries can also limit cells to whole numbers, numbers, dates, times, text of some length or what a formula allows, with a message and a hint of your own. Other values are refused when you type them, or kept with a warning; pasted and filled cells aren't checked, as in Excel, and bring their own rules. The lists and rules of XLSX, ODS and XLS files are read and saved; a list worked out by a formula such as INDIRECT is kept but can't be opened here. XLS files can’t hold lists on another sheet or newer functions, and their messages are shorter; CSV files are saved without any rules."
         },
         {
           "q": "Are notes and comments on cells kept?",
@@ -23123,7 +23123,7 @@
         "dvBad_long": "Typed items can have 255 characters in all: put them in cells and give those cells.",
         "dvBad_value": "Type a number, a date such as 2026-01-31, a time such as 09:00:00, or a formula for one.",
         "dvBad_formula": "This formula can't be read.",
-        "dvNote": "Lists and rules for entries are kept only in .xlsx and .ods files: this format is saved without them.",
+        "dvNote": "Lists and rules for entries are not kept in .csv files.",
         "filter": "Filter",
         "filterTitle": "Filter rows",
         "filterOf": "Filter {name}",
@@ -23204,7 +23204,8 @@
         "printSizeWide": "Fit all columns on a page",
         "printSizeOne": "Fit on one page",
         "printSizeFile": "Fit as set in the file",
-        "xlsLeft": "Formulas saved as their values, because the .xls format can’t hold them (newer functions, for example): {count}."
+        "xlsLeft": "Formulas saved as their values, because the .xls format can’t hold them (newer functions, for example): {count}.",
+        "dvNoteXls": "Lists and rules for entries left out, because the .xls format can’t hold them (a list on another sheet, for example): {count}."
       }
     },
     "presentation-editor": {

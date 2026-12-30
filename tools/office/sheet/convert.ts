@@ -10,6 +10,7 @@ import { fitsXls } from "../xls-conditional-write";
 import { formulaDates, readableRules } from "./model";
 import { toOdf } from "./odf-formula";
 import { xlsTokens } from "../xls-formula-write";
+import { validationFitsXls } from "../xls-validation";
 
 export interface ConvertOptions {
   /** Keep the formulas; else, and where one can't be carried over, its result is written. */
@@ -97,8 +98,10 @@ export function convertSheets(input: Sheet[], to: "xlsx" | "ods" | "xls", o: Con
     const rules = to === "xls" ? read?.filter(fitsXls) : read;
     if (rules?.length) base.conditional = rules.map((rule) => mapRule(rule, (f) => (to === "xlsx" ? "=" + fileFormula(follow(f).slice(1)) : follow(f))));
     else delete base.conditional;
-    const entries = to === "xls" ? undefined : readableRules(base.validations);
-    if (entries) base.validations = entries.map((rule) => mapRule(rule, (f) => (to === "xlsx" ? "=" + fileFormula(follow(f).slice(1)) : follow(f))));
+    const readable = readableRules(base.validations);
+    const entries = to === "xls" ? readable?.filter((v) => validationFitsXls(v, s.name)) : readable;
+    // In XLS files they stay within their sheet, whatever it is called.
+    if (entries?.length) base.validations = to === "xls" ? entries : entries.map((rule) => mapRule(rule, (f) => (to === "xlsx" ? "=" + fileFormula(follow(f).slice(1)) : follow(f))));
     else delete base.validations;
     // A formula's date needs its format beside it; values have the writers' own.
     const lines = formulas[si]!;

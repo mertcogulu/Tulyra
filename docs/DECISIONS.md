@@ -4129,3 +4129,15 @@ their results, which programs work out again when they open the file. Before, fo
 - Each reference says whether a reference, a value or an array is wanted. The kinds, argument counts and rules were compared
   with Apache POI's list and transformer, whose differences from the first version were taken over.
 - Checked by reading written files back with this site's own reader; not opened in Excel or LibreOffice.
+
+## D-226 — Lists and rules for entries in XLS files (2026-12-29)
+The spreadsheet editor and the XLS converters read Excel's data validation from XLS files (Excel 97 and later) and write it
+into them (`tools/office/xls-validation.ts`). Before, opening an XLS file dropped it without a word.
+
+- References are stored as distances from the first cell of a rule, as in conditional formatting; names are written as what
+  they stand for.
+- Rules the format can't hold are left out, and the editor says how many: a list on another sheet (Excel 2003 takes one only
+  through a name), functions newer than Excel 2003, or more than 432 ranges. Titles are cut to 32 characters, error messages
+  to 225 and hints to 255.
+- The flags and the order of the fields were compared with LibreOffice's source. Written files were checked by reading them
+  back, not in Excel or LibreOffice.

@@ -1544,6 +1544,10 @@ test.describe("Spreadsheet editor", () => {
     const ods = readOds(new Uint8Array(readFileSync((await downloadResult(page, "spreadsheet.ods")).path)), { validations: true });
     expect(ods.sheets[0]!.validations).toEqual(readXlsx(new Uint8Array(readFileSync(path)), { validations: true }).sheets[0]!.validations);
     await page.getByTestId("sheet-format").selectOption("xls");
+    await expect(page.getByTestId("sheet-validation-note")).toHaveCount(0);
+    const xls = readXls(new Uint8Array(readFileSync((await downloadResult(page, "spreadsheet.xls")).path)), { validations: true });
+    expect(xls.sheets[0]!.validations).toEqual(ods.sheets[0]!.validations);
+    await page.getByTestId("sheet-format").selectOption("csv");
     await expect(page.getByTestId("sheet-validation-note")).toBeVisible();
   });
 

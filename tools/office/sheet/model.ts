@@ -808,7 +808,7 @@ export const nameSet = (names: DefinedName[] | undefined): ReadonlySet<string> |
 
 /** The sheets with their values, as below, and their rules of conditional formatting; `plain` for files saved without names. */
 export function ruledSheets(book: EditBook, calc: Calculator, plain = false): Sheet[] {
-  return valueSheets(book, calc).map((s, i) => ({ ...s, ...(book.sheets[i]!.conditional ? { conditional: plain ? book.sheets[i]!.conditional!.map((rule) => mapRule(rule, (f) => calc.plain(f))) : book.sheets[i]!.conditional } : {}), ...(book.sheets[i]!.validations ? { validations: book.sheets[i]!.validations } : {}), ...(book.sheets[i]!.filter ? { filter: book.sheets[i]!.filter } : {}) }));
+  return valueSheets(book, calc).map((s, i) => ({ ...s, ...(book.sheets[i]!.conditional ? { conditional: plain ? book.sheets[i]!.conditional!.map((rule) => mapRule(rule, (f) => calc.plain(f))) : book.sheets[i]!.conditional } : {}), ...(book.sheets[i]!.validations ? { validations: plain ? book.sheets[i]!.validations!.map((rule) => mapRule(rule, (f) => calc.plain(f))) : book.sheets[i]!.validations } : {}), ...(book.sheets[i]!.filter ? { filter: book.sheets[i]!.filter } : {}) }));
 }
 
 /** Sheets of shown values, for formats that hold values or keep formulas beside them (XLS, CSV). */
