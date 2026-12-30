@@ -2,6 +2,7 @@
  * PDF text search and contact sheets (own code, unit-tested). Page text comes from PDF.js; this
  * module only finds matches and lays out thumbnails.
  */
+import { anyCase } from "@/lib/letter-case";
 
 export interface SearchOptions {
   matchCase: boolean;
@@ -48,21 +49,21 @@ function fold(s: string, opts: SearchOptions): { text: string; map: number[] } {
 const isWordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}_]/u.test(c);
 
 export function searchPages(pages: { page: number; text: string }[], query: string, opts: SearchOptions): { matches: Match[]; truncated: boolean } {
-  const q = fold(query.trim(), opts).text;
+  // Without accents every form of i is one letter; otherwise the letters keep their pairs (I and ı, İ and i).
+  const folded = opts.matchCase || opts.ignoreAccents;
+  const q = folded ? fold(query.trim(), opts).text : query.trim();
   const matches: Match[] = [];
   if (!q) return { matches, truncated: false };
+  const pattern = new RegExp(folded ? q.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&") : anyCase(q), "gu");
   for (const { page, text } of pages) {
     const lines = text.split("\n");
     for (let ln = 0; ln < lines.length; ln++) {
       const line = lines[ln]!;
-      const { text: f, map } = fold(line, opts);
-      let from = 0;
-      for (;;) {
-        const at = f.indexOf(q, from);
-        if (at < 0) break;
-        from = at + Math.max(1, q.length);
-        const start = map[at]!;
-        const end = map[at + q.length]!;
+      const { text: f, map } = folded ? fold(line, opts) : { text: line, map: null };
+      for (const m of f.matchAll(pattern)) {
+        const at = m.index;
+        const start = map ? map[at]! : at;
+        const end = map ? map[at + m[0].length]! : at + m[0].length;
         if (opts.wholeWord && (isWordChar(line[start - 1]) || isWordChar(line[end]))) continue;
         if (matches.length >= MAX_MATCHES) return { matches, truncated: true };
         const b = line.slice(Math.max(0, start - CONTEXT), start);

@@ -1,6 +1,7 @@
 "use client";
 
 /** The spreadsheet editor's panel for one column of a filter: values to tick, one or two comparisons, the highest and lowest, averages, a period or a colour. */
+import { finder } from "@/lib/letter-case";
 import { X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { AUTO_TEXT, DATE_PERIODS, type FilterColumn } from "../filter";
@@ -36,9 +37,9 @@ export function FilterPanel({ ui, columns, col, column, items, colors, locale, o
   };
   const nf = useMemo(() => new Intl.NumberFormat(locale), [locale]);
   const found = useMemo(() => {
-    const q = search.trim().toLocaleLowerCase(locale);
-    return q ? items.filter((x) => x.label.toLocaleLowerCase(locale).includes(q)) : items;
-  }, [items, search, locale]);
+    const has = finder(search.trim());
+    return items.filter((x) => has(x.label));
+  }, [items, search]);
   const tick = (list: FilterItem[], on: boolean) => {
     const off = new Set(draft.off);
     for (const { id } of list) if (on) off.delete(id);

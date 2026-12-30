@@ -4580,3 +4580,12 @@ Browsers refuse a call with more than about 125,000 arguments, so `Math.max(...r
   Turkish capitals before a style moved its end; many styles also took quadratic time.
 - 67 readers and writers (Office files, HTML, CSS, JavaScript, SQL, YAML, CSV, SVG, 3D models, archives, text) were run with 20,000 to
   300,000 rows, paragraphs or files: none failed, and the time grows with the length.
+
+## D-272 — One rule for "ignore letter case" (2026-12-30)
+Tools compared letters in five ways: some found "istanbul" in İSTANBUL and some didn't, almost none found "ığdır" in IĞDIR, and the CSV
+filter gave other results with another browser language. `lib/letter-case.ts` now holds the rule:
+- **Finding:** a letter finds those it can be the other case of, in English or in Turkish: i finds I and İ, ı finds I, I finds i and ı.
+  "ısı" doesn't find "isi", which matters when the match is replaced. Used in find and replace (text, document, spreadsheet), bulk rename,
+  the CSV and value filters, the table view, the archive list and the search in PDFs. Regular expressions typed by people keep their own rules.
+- **Equal texts** (duplicates in CSV, comparison of texts and documents) use Turkish lower case when the text has ı or İ, otherwise the usual one.
+- The site's own search and marking text to redact still take all four letters as one: finding too much is the safer mistake there.

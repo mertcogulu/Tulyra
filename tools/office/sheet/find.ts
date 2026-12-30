@@ -2,6 +2,7 @@
  * Find and replace in the spreadsheet editor (unit-tested). It searches what is typed in the
  * cells, formulas included, as Excel does by default ("Look in: Formulas"), row by row.
  */
+import { anyCase } from "@/lib/letter-case";
 
 export interface FindOptions {
   matchCase: boolean;
@@ -15,7 +16,10 @@ export interface CellPos {
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const pattern = (query: string, o: FindOptions) => new RegExp(o.wholeCell ? `^${escape(query)}$` : escape(query), o.matchCase ? "g" : "gi");
+const pattern = (query: string, o: FindOptions) => {
+  const body = o.matchCase ? escape(query) : anyCase(query);
+  return new RegExp(o.wholeCell ? `^${body}$` : body, "gu");
+};
 
 /** Every cell whose text contains (or is) `query`, row by row, left to right. */
 export function findMatches(cells: string[][], query: string, o: FindOptions): CellPos[] {

@@ -2,6 +2,7 @@
  * Text transforms shared by the case and line tools. Pure functions; the UI
  * runs them on the main thread (they are linear in the text size).
  */
+import { anyCase } from "@/lib/letter-case";
 import { decodeHtmlEntities, plainTags } from "./html-entities";
 
 export type CaseMode = "upper" | "lower" | "title" | "sentence";
@@ -342,9 +343,9 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  */
 function findReplace(text: string, o: TransformOptions): { text: string; count: number } {
   if (!o.find) return { text, count: 0 };
-  let source = escapeRegExp(o.find);
+  let source = o.matchCase ? escapeRegExp(o.find) : anyCase(o.find);
   if (o.wholeWord) source = `(?<![\\p{L}\\p{N}_])${source}(?![\\p{L}\\p{N}_])`;
-  const re = new RegExp(source, o.matchCase ? "gu" : "giu");
+  const re = new RegExp(source, "gu");
   let count = 0;
   // A function replacement, so "$&" in the replacement text is inserted literally.
   const out = text.replace(re, () => {

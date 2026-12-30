@@ -3,6 +3,7 @@
  * (paragraphs, headings, list items, table cells); a match may cross formatting inside a block
  * ("he<b>llo</b>") but never runs from one block into the next.
  */
+import { anyCase } from "@/lib/letter-case";
 
 export interface DocFindOptions {
   matchCase: boolean;
@@ -21,8 +22,9 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Every match of `query` in the blocks' texts, in reading order, none overlapping. */
 export function findInBlocks(blocks: readonly string[], query: string, o: DocFindOptions): TextMatch[] {
   if (!query) return [];
-  const body = escape(query.replace(/\u00a0/g, " "));
-  const re = new RegExp(o.wholeWord ? `(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])` : body, o.matchCase ? "gu" : "giu");
+  const plain = query.replace(/\u00a0/g, " ");
+  const body = o.matchCase ? escape(plain) : anyCase(plain);
+  const re = new RegExp(o.wholeWord ? `(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])` : body, "gu");
   const out: TextMatch[] = [];
   blocks.forEach((text, block) => {
     // Browsers keep some typed spaces as no-break spaces; they are found as spaces (same length).

@@ -3,6 +3,7 @@
  * duplicates, sort and transpose. The header row (when there is one) is
  * kept in place and never filtered, deduplicated or sorted.
  */
+import { anyCase, lowerCaseFor } from "@/lib/letter-case";
 import { rectangular } from "./csv";
 
 export interface Table {
@@ -53,27 +54,33 @@ export function toNumber(s: string): number | null {
 export type FilterResult = { ok: true; table: Table; removed: number } | { ok: false; error: "bad_regex" | "not_number" };
 
 export function filterRows(t: Table, rule: FilterRule): FilterResult {
-  const fold = (s: string) => (rule.caseSensitive ? s : s.toLocaleLowerCase());
-  const v = fold(rule.value);
+  const v = rule.value;
+  const body = rule.caseSensitive ? v.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&") : anyCase(v);
+  const whole = rule.caseSensitive ? v.trim().replace(/[.*+?^${}()|[\]\\/]/g, "\\$&") : anyCase(v.trim());
+  const like = (source: string) => {
+    const re = new RegExp(source, "u");
+    return (c: string) => re.test(c);
+  };
+  const not = (f: (c: string) => boolean) => (c: string) => !f(c);
   let test: (cell: string) => boolean;
   switch (rule.op) {
     case "contains":
-      test = (c) => fold(c).includes(v);
+      test = like(body);
       break;
     case "not_contains":
-      test = (c) => !fold(c).includes(v);
+      test = not(like(body));
       break;
     case "equals":
-      test = (c) => fold(c.trim()) === v.trim();
+      test = like(`^\\s*${whole}\\s*$`);
       break;
     case "not_equals":
-      test = (c) => fold(c.trim()) !== v.trim();
+      test = not(like(`^\\s*${whole}\\s*$`));
       break;
     case "starts":
-      test = (c) => fold(c).startsWith(v);
+      test = like(`^${body}`);
       break;
     case "ends":
-      test = (c) => fold(c).endsWith(v);
+      test = like(`${body}$`);
       break;
     case "empty":
       test = (c) => c.trim() === "";
@@ -102,8 +109,8 @@ export function filterRows(t: Table, rule: FilterRule): FilterResult {
       break;
     }
   }
-  const body = t.body.filter((r) => test(r[rule.column] ?? ""));
-  return { ok: true, table: { header: t.header, body }, removed: t.body.length - body.length };
+  const kept = t.body.filter((r) => test(r[rule.column] ?? ""));
+  return { ok: true, table: { header: t.header, body: kept }, removed: t.body.length - kept.length };
 }
 
 export interface DedupeOptions {
@@ -114,12 +121,17 @@ export interface DedupeOptions {
   trim: boolean;
 }
 
+function* cells(rows: string[][]): Generator<string> {
+  for (const r of rows) yield* r;
+}
+
 export function dedupe(t: Table, o: DedupeOptions): { table: Table; removed: number } {
+  const lower = o.ignoreCase ? lowerCaseFor(cells(t.body)) : (s: string) => s;
   const key = (r: string[]) =>
     JSON.stringify(
       (o.columns.length ? o.columns.map((c) => r[c] ?? "") : r).map((c) => {
         const x = o.trim ? c.trim() : c;
-        return o.ignoreCase ? x.toLocaleLowerCase() : x;
+        return lower(x);
       }),
     );
   const seen = new Map<string, number>();

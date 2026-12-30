@@ -1,6 +1,7 @@
 "use client";
 
 /** CSV missing value report, CSV profiler, CSV → HTML table, HTML table → CSV, JSON table viewer and JSON flattener. */
+import { finder } from "@/lib/letter-case";
 import { ArrowDown, ArrowUp, Download, FileText, X } from "lucide-react";
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -442,9 +443,10 @@ export function JsonTableViewerTool({ slug, input, messages }: ToolUiProps<TextI
   const rows = useMemo(() => (result.ok ? result.rows : []), [result]);
   const head = rows[0] ?? [];
   const view = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase(locale);
+    const q = query.trim();
+    const has = finder(q);
     let body = rows.slice(1);
-    if (q) body = body.filter((r) => r.some((c) => c.toLocaleLowerCase(locale).includes(q)));
+    if (q) body = body.filter((r) => r.some(has));
     if (sort) {
       const coll = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
       body = body.slice().sort((a, b) => {

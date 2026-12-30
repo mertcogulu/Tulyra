@@ -4,6 +4,7 @@
  * safe for Windows, macOS and Linux and unique within their folder. Only the
  * names change; the renamed files are written to a ZIP or a chosen folder.
  */
+import { anyCase } from "@/lib/letter-case";
 
 export type CaseMode = "keep" | "lower" | "upper" | "title";
 export type SpaceMode = "keep" | "underscore" | "dash" | "remove";
@@ -58,7 +59,8 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function findPattern(rules: Pick<RenameRules, "find" | "regex" | "matchCase">): RegExp | null | { error: string } {
   if (!rules.find) return null;
   try {
-    return new RegExp(rules.regex ? rules.find : escapeRegex(rules.find), rules.matchCase ? "gu" : "giu");
+    if (!rules.regex) return new RegExp(rules.matchCase ? escapeRegex(rules.find) : anyCase(rules.find), "gu");
+    return new RegExp(rules.find, rules.matchCase ? "gu" : "giu");
   } catch (e) {
     return { error: (e as Error).message };
   }

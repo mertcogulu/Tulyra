@@ -1,4 +1,5 @@
 /** Line and word diffs on top of the Myers engine, plus unified-patch output. */
+import { lowerCaseFor } from "@/lib/letter-case";
 import { myers } from "./myers";
 
 export interface DiffOptions {
@@ -49,8 +50,8 @@ function trimLineEnd(s: string): string {
   return s.slice(0, end);
 }
 
-function normalize(line: string, o: DiffOptions): string {
-  let s = o.ignoreCase ? line.toLowerCase() : line;
+function normalize(line: string, o: DiffOptions, lower: ((s: string) => string) | null): string {
+  let s = lower ? lower(line) : line;
   if (o.whitespace === "trailing") s = trimLineEnd(s);
   else if (o.whitespace === "all") s = s.replace(/[ \t]+/g, "");
   return s;
@@ -86,11 +87,12 @@ const WORD = /\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu;
 const MAX_WORD_DIFF_CHARS = 20_000;
 
 /** Word-level difference of two lines (whitespace runs, words and single symbols). */
-export function wordDiff(a: string, b: string, ignoreCase = false): { a: Segment[]; b: Segment[] } {
+export function wordDiff(a: string, b: string, ignoreCase: boolean | ((s: string) => string) = false): { a: Segment[]; b: Segment[] } {
   if (a.length + b.length > MAX_WORD_DIFF_CHARS) return { a: [{ kind: "delete", text: a }], b: [{ kind: "insert", text: b }] };
   const at = a.match(WORD) ?? [];
   const bt = b.match(WORD) ?? [];
-  const pairs = matchPairs(ignoreCase ? at.map((t) => t.toLowerCase()) : at, ignoreCase ? bt.map((t) => t.toLowerCase()) : bt);
+  const lower = ignoreCase === true ? lowerCaseFor([a, b]) : ignoreCase;
+  const pairs = matchPairs(lower ? at.map(lower) : at, lower ? bt.map(lower) : bt);
   const out = { a: [] as Segment[], b: [] as Segment[] };
   const push = (side: Segment[], kind: Segment["kind"], text: string) => {
     if (!text) return;
@@ -118,9 +120,10 @@ export function diffLines(aText: string, bText: string, options: DiffOptions): L
   const B = splitLines(bText);
   const a = A.lines;
   const b = B.lines;
+  const lower = options.ignoreCase ? lowerCaseFor([aText, bText]) : null;
   const pairs = matchPairs(
-    a.map((l) => normalize(l, options)),
-    b.map((l) => normalize(l, options)),
+    a.map((l) => normalize(l, options, lower)),
+    b.map((l) => normalize(l, options, lower)),
   );
   const rows: Row[] = [];
   let added = 0;
@@ -144,7 +147,7 @@ export function diffLines(aText: string, bText: string, options: DiffOptions): L
         bText: hasB ? b[y + k] : "",
       };
       if (row.kind === "change") {
-        const w = wordDiff(row.aText, row.bText, options.ignoreCase);
+        const w = wordDiff(row.aText, row.bText, lower ?? false);
         row.aSegs = w.a;
         row.bSegs = w.b;
       }

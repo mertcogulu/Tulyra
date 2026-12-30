@@ -1,0 +1,36 @@
+/**
+ * Comparing people's text without regard to letter case, the same in every browser and language setting. English pairs
+ * I with i, Turkish I with ı and İ with i, and `toLowerCase` makes two characters of "İ".
+ */
+
+/** What a letter may stand for besides its own upper and lower case. */
+const ALSO: Record<string, string> = { i: "Iİ", ı: "I", I: "iı", İ: "i", σ: "ς", ς: "σ", Σ: "ς", ß: "ẞ" };
+
+/**
+ * A regular expression source (for the `u` flag, without `i`) that finds a text in any letter case. "istanbul" finds
+ * İSTANBUL and ISTANBUL, "ığdır" finds IĞDIR; "ısı" doesn't find "isi".
+ */
+export function anyCase(text: string): string {
+  let out = "";
+  for (const c of text) {
+    const forms = new Set([c, ...(ALSO[c] ?? "")]);
+    for (const other of [c.toLowerCase(), c.toUpperCase()]) if (c !== "ı" && c !== "İ" && [...other].length === 1) forms.add(other);
+    out += forms.size > 1 ? `[${[...forms].join("")}]` : c.replace(/[.*+?^${}()|[\]\\/]/, "\\$&");
+  }
+  return out;
+}
+
+/** Whether a text holds another, in any letter case; an empty one is in every text. */
+export function finder(text: string): (within: string) => boolean {
+  const re = new RegExp(anyCase(text), "u");
+  return (within) => re.test(within);
+}
+
+/**
+ * Lower case for telling whether whole texts are equal: with Turkish rules when the texts have a letter only Turkish
+ * uses (ı or İ), so that KAPI equals "kapı", and with the usual ones otherwise.
+ */
+export function lowerCaseFor(texts: Iterable<string>): (s: string) => string {
+  for (const t of texts) if (/[ıİ]/.test(t)) return (s) => s.toLocaleLowerCase("tr");
+  return (s) => s.toLowerCase();
+}

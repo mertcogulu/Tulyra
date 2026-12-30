@@ -5,6 +5,7 @@
  * browser only, and only the parts they need: two files chunk by chunk for the
  * comparison, an archive's directory (ZIP) or headers (TAR) for the listing.
  */
+import { finder } from "@/lib/letter-case";
 import { CircleAlert, CircleCheck, CircleX, FileIcon, FolderIcon, Link2, LoaderCircle, RotateCcw, Search } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "@/components/layout/I18nProvider";
@@ -403,8 +404,9 @@ export function InspectArchiveTool({ slug, input, messages }: ToolUiProps) {
   }
 
   const { listing, summary: s } = phase;
-  const q = query.trim().toLowerCase();
-  const filtered = q ? listing.items.filter((i) => i.name.toLowerCase().includes(q)) : listing.items;
+  const q = query.trim();
+  const has = finder(q);
+  const filtered = q ? listing.items.filter((i) => has(i.name)) : listing.items;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   const ratio = s.compressedSize ? s.totalSize / s.compressedSize : null;
 
