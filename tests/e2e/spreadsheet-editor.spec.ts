@@ -1314,4 +1314,48 @@ test.describe("Spreadsheet editor", () => {
     await page.getByTestId("sheet-format").selectOption("ods");
     await expect(page.getByTestId("sheet-conditional-note")).toBeVisible();
   });
+
+  test("adds, changes and removes conditional formatting rules", async ({ page }) => {
+    await page.goto("/en/tools/spreadsheet-editor/");
+    const grid = page.getByTestId("sheet-grid");
+    await clickCell(page, "A1");
+    for (const v of ["1", "5", "9"]) {
+      await page.keyboard.type(v);
+      await page.keyboard.press("Enter");
+    }
+    await page.getByTestId("sheet-cf-open").click();
+    await expect(page.getByTestId("sheet-cf-condition")).toBeFocused();
+    await page.getByTestId("sheet-cf-range").fill("A1:A3");
+    await page.getByTestId("sheet-cf-save").click();
+    await expect(page.getByTestId("sheet-cf-error")).toHaveText("Enter a number, a date such as 2026-01-31, text or a formula.");
+    await page.getByTestId("sheet-cf-a").fill("4");
+    await page.getByTestId("sheet-cf-look").selectOption("green");
+    await page.getByTestId("sheet-cf-a").press("Enter");
+    const rules = page.getByTestId("sheet-cf-rules").getByRole("listitem");
+    await expect(rules).toHaveText(["123greater than 4, A1:A3"]);
+    await expect(grid.locator("[data-fill]")).toHaveCount(2);
+    await expect(grid.locator('[data-fill="A2"]')).toHaveCSS("background-color", "rgb(198, 239, 206)");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await new AxeBuilder({ page }).include('[data-testid="sheet-cf"]').analyze()).violations).toEqual([]);
+
+    await page.getByTestId("sheet-cf-edit-0").click();
+    await expect(page.getByTestId("sheet-cf-a")).toHaveValue("4");
+    await page.getByTestId("sheet-cf-a").fill("8");
+    await page.getByTestId("sheet-cf-save").click();
+    await expect(rules).toHaveText(["123greater than 8, A1:A3"]);
+    await expect(grid.locator("[data-fill]")).toHaveCount(1);
+
+    await page.getByTestId("sheet-cf-condition").selectOption("bar");
+    await page.getByTestId("sheet-cf-range").fill("A1:A3");
+    await page.getByTestId("sheet-cf-save").click();
+    await expect(rules).toHaveCount(2);
+    await expect(grid.locator("[data-bar]")).toHaveCount(3);
+    const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "spreadsheet.xlsx")).path)), { styles: true, conditional: true }).sheets[0]!;
+    expect(saved.conditional!.map((r) => r.type)).toEqual(["dataBar", "cellIs"]);
+
+    await page.getByTestId("sheet-cf-remove-0").click();
+    await expect(grid.locator("[data-bar]")).toHaveCount(0);
+    await page.getByTestId("sheet-cf-close").click();
+    await expect(page.getByTestId("sheet-cf")).toHaveCount(0);
+  });
 });
