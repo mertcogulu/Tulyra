@@ -62,6 +62,16 @@ test.describe("CSV tools", () => {
     expect(await readFile((await download.path())!, "utf8")).toBe("﻿a\tb\n");
   });
 
+  test("keeps long numbers and the order of year columns both ways", async ({ page }) => {
+    await page.goto("/en/tools/json-to-csv/");
+    await page.getByTestId("csv-input").fill('[{"order":12345678901234567890,"2024":1.50,"2023":2}]');
+    await expect(page.getByTestId("csv-output")).toHaveValue("order,2024,2023\n12345678901234567890,1.50,2\n");
+    await page.goto("/en/tools/csv-to-json/");
+    await page.getByTestId("csv-pretty").uncheck();
+    await page.getByTestId("csv-input").fill("city,2024,2023\nVan,1,2,extra\n");
+    await expect(page.getByTestId("csv-output")).toHaveValue('[{"city":"Van","2024":1,"2023":2,"column_4":"extra"}]\n');
+  });
+
   test("TSV to CSV, CSV to TSV and the delimiter converter", async ({ page }) => {
     await page.goto("/en/tools/tsv-to-csv/");
     await expect(page.getByTestId("csv-output")).toHaveValue('id,name,city\n1,Ada Lovelace,London\n2,"Doe, Jane",Paris\n');

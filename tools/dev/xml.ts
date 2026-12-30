@@ -6,6 +6,7 @@
  * formatting. It checks well-formedness, not a DTD or schema: no external
  * entity is ever loaded.
  */
+import { tooLong } from "@/lib/json-exact";
 import { parseJson, type JsonNode } from "./json-format";
 
 export type XmlNode =
@@ -407,7 +408,7 @@ export function xmlToJson(doc: XmlDoc, o: XmlToJsonOptions): { [k: string]: Json
   const scalar = (s: string): Json => {
     if (!o.typed) return s;
     if (s === "true" || s === "false") return s === "true";
-    if (/^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(s)) return Number(s);
+    if (/^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(s) && !tooLong(s)) return Number(s);
     return s;
   };
   const convert = (el: Extract<XmlNode, { type: "element" }>): Json => {

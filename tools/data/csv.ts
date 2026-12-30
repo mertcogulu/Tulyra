@@ -2,6 +2,7 @@
  * CSV and TSV reading and writing (RFC 4180, with the usual real-world
  * leniency) and conversion to and from JSON. Own code, no library.
  */
+import { exactText, orderedKey, parseExact, stringifyExact, tooLong } from "@/lib/json-exact";
 import { widestRow } from "@/lib/lists";
 
 export type Delimiter = "," | ";" | "\t" | "|";
@@ -162,18 +163,43 @@ export type JsonValue = string | number | boolean | null | JsonValue[] | { [k: s
 
 /** Header names made unique and non-empty: "", "a", "a" → "column_1", "a", "a_2". */
 export function uniqueHeaders(header: string[]): string[] {
-  const used = new Map<string, number>();
-  return header.map((h, i) => {
-    const base = h.trim() || `column_${i + 1}`;
-    const n = (used.get(base) ?? 0) + 1;
-    used.set(base, n);
-    return n === 1 ? base : `${base}_${n}`;
+  return uniqueNames(header.map((h, i) => h.trim() || `column_${i + 1}`), "_");
+}
+
+/** Repeated names numbered from 2, never with a name that another column has: "a", "a", "a_2" → "a", "a_3", "a_2". */
+export function uniqueNames(names: string[], separator: string, key: (s: string) => string = (s) => s): string[] {
+  const taken = new Set(names.map(key));
+  const seen = new Set<string>();
+  const next = new Map<string, number>();
+  return names.map((name) => {
+    const k = key(name);
+    if (!seen.has(k)) {
+      seen.add(k);
+      return name;
+    }
+    let n = next.get(k) ?? 2;
+    while (taken.has(key(`${name}${separator}${n}`))) n++;
+    next.set(k, n + 1);
+    taken.add(key(`${name}${separator}${n}`));
+    return `${name}${separator}${n}`;
   });
+}
+
+/** The header with empty names for cells of longer rows, so that none of them is lost. */
+export function wideHeader(rows: string[][]): string[] {
+  const head = rows[0] ?? [];
+  let width = head.length;
+  for (const r of rows) {
+    let n = r.length;
+    while (n > width && !r[n - 1]) n--;
+    width = Math.max(width, n);
+  }
+  return width > head.length ? [...head, ...Array<string>(width - head.length).fill("")] : head;
 }
 
 const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
-/** "42" → 42, "true" → true, "" → null; other text, and integers too large to be exact, stay strings. */
+/** "42" → 42, "true" → true, "" → null; other text, and numbers too long to be exact, stay strings. */
 export function inferValue(s: string): JsonValue {
   if (s === "") return null;
   if (s === "true") return true;
@@ -181,7 +207,7 @@ export function inferValue(s: string): JsonValue {
   if (s === "null") return null;
   if (NUMBER.test(s)) {
     const n = Number(s);
-    if (Number.isFinite(n) && (!/^-?\d+$/.test(s) || Number.isSafeInteger(n))) return n;
+    if (Number.isFinite(n) && (/^-?\d+$/.test(s) ? Number.isSafeInteger(n) : !tooLong(s))) return n;
   }
   return s;
 }
@@ -189,6 +215,8 @@ export function inferValue(s: string): JsonValue {
 export interface ToJsonOptions {
   header: boolean;
   infer: boolean;
+  /** Marks keys that are whole numbers, such as years, for stringifyExact; objects would put them first. */
+  keepOrder?: boolean;
 }
 
 export function csvToJson(rows: string[][], o: ToJsonOptions): JsonValue[] {
@@ -196,28 +224,35 @@ export function csvToJson(rows: string[][], o: ToJsonOptions): JsonValue[] {
   if (!o.header) return rows.map((r) => r.map(conv));
   const [head, ...body] = rows;
   if (!head) return [];
-  const keys = uniqueHeaders(head);
+  // Extra cells beyond the header are kept rather than lost.
+  const keys = uniqueHeaders(wideHeader(rows)).map((k) => (o.keepOrder ? orderedKey(k) : k));
   return body.map((r) => {
     const obj: Record<string, JsonValue> = {};
     keys.forEach((k, i) => {
-      obj[k] = conv(r[i] ?? "");
+      if (i >= head.length && !r[i]) return;
+      // Assigning to "__proto__" would change the object instead of adding a key.
+      if (k === "__proto__") Object.defineProperty(obj, k, { value: conv(r[i] ?? ""), enumerable: true, configurable: true, writable: true });
+      else obj[k] = conv(r[i] ?? "");
     });
-    // Extra cells beyond the header are kept rather than lost.
-    for (let i = keys.length; i < r.length; i++) obj[`column_${i + 1}`] = conv(r[i]);
     return obj;
   });
 }
 
 export type JsonToCsvError = "not_json" | "not_table" | "empty";
 
-const cell = (v: unknown): string => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+const cell = (v: unknown): string => (v === null || v === undefined ? "" : typeof v === "object" ? stringifyExact(v) : typeof v === "string" ? exactText(v) : String(v));
 
 /** Flattens nested objects to "a.b" columns; arrays stay as JSON text. */
 function flatten(obj: Record<string, unknown>, prefix: string, out: Record<string, unknown>) {
   for (const [k, v] of Object.entries(obj)) {
-    const key = prefix ? `${prefix}.${k}` : k;
+    const key = prefix ? `${prefix}.${exactText(k)}` : k;
     if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length) flatten(v as Record<string, unknown>, key, out);
-    else out[key] = v;
+    else {
+      // {"a.b": 1, "a": {"b": 2}} gives one name twice.
+      let name = key;
+      for (let n = 2; name in out; n++) name = `${key}_${n}`;
+      out[name] = v;
+    }
   }
 }
 
@@ -228,7 +263,7 @@ function flatten(obj: Record<string, unknown>, prefix: string, out: Record<strin
 export function jsonToRows(text: string, flattenNested: boolean): { ok: true; rows: string[][] } | { ok: false; error: JsonToCsvError } {
   let value: unknown;
   try {
-    value = JSON.parse(stripBom(text));
+    value = parseExact(text, true);
   } catch {
     return { ok: false, error: "not_json" };
   }
@@ -244,7 +279,7 @@ export function jsonToRows(text: string, flattenNested: boolean): { ok: true; ro
   if (value.every((v) => v && typeof v === "object" && !Array.isArray(v))) {
     const records = (value as Record<string, unknown>[]).map((r) => {
       if (!flattenNested) return r;
-      const out: Record<string, unknown> = {};
+      const out = Object.create(null) as Record<string, unknown>;
       flatten(r, "", out);
       return out;
     });
@@ -256,7 +291,7 @@ export function jsonToRows(text: string, flattenNested: boolean): { ok: true; ro
           seen.add(k);
           columns.push(k);
         }
-    return { ok: true, rows: [columns, ...records.map((r) => columns.map((c) => cell(r[c])))] };
+    return { ok: true, rows: [columns.map(exactText), ...records.map((r) => columns.map((c) => cell(Object.hasOwn(r, c) ? r[c] : null)))] };
   }
   if (value.every((v) => v === null || typeof v !== "object")) return { ok: true, rows: [["value"], ...value.map((v) => [cell(v)])] };
   return { ok: false, error: "not_table" };

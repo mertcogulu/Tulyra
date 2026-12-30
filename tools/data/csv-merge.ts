@@ -4,7 +4,7 @@
  */
 import { looseKey } from "@/lib/letter-case";
 import { slugify } from "@/tools/web/slug";
-import { uniqueHeaders } from "./csv";
+import { uniqueHeaders, uniqueNames, wideHeader } from "./csv";
 
 /* ---------------------------------- Merge ---------------------------------- */
 
@@ -50,7 +50,7 @@ export function mergeCsv(sources: MergeSource[], o: MergeOptions): MergeResult {
   if (o.header && o.by === "name") {
     const columns: string[] = [];
     const index = new Map<string, number>();
-    const headers = used.map((s) => uniqueHeaders(s.rows[0]));
+    const headers = used.map((s) => uniqueHeaders(wideHeader(s.rows)));
     const keys = headers.map(headerKeys);
     headers.forEach((h, si) =>
       h.forEach((name, ci) => {
@@ -181,12 +181,6 @@ export function editHeaders(header: string[], renames: Record<number, string>, o
   const named = header.map((h, i) => convertHeader(renames[i] ?? h, o, locale));
   if (!o.unique) return named;
   const sep = o.case === "kebab" ? "-" : o.case === "camel" || o.case === "pascal" ? "" : "_";
-  const used = new Map<string, number>();
-  return named.map((h, i) => {
-    const base = h || (o.case === "camel" ? `column${i + 1}` : o.case === "pascal" ? `Column${i + 1}` : convertHeader(`column ${i + 1}`, o, locale));
-    const k = base.toLocaleLowerCase(locale);
-    const n = (used.get(k) ?? 0) + 1;
-    used.set(k, n);
-    return n === 1 ? base : `${base}${sep}${n}`;
-  });
+  const filled = named.map((h, i) => h || (o.case === "camel" ? `column${i + 1}` : o.case === "pascal" ? `Column${i + 1}` : convertHeader(`column ${i + 1}`, o, locale)));
+  return uniqueNames(filled, sep, (x) => x.toLocaleLowerCase(locale));
 }

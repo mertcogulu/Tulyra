@@ -1,6 +1,7 @@
 "use client";
 
 /** CSV ↔ JSON, TSV ↔ CSV and delimiter conversion, live, with a preview and a download. */
+import { stringifyExact } from "@/lib/json-exact";
 import { widestRow } from "@/lib/lists";
 import { CircleAlert, Download, FileText, X } from "lucide-react";
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -145,8 +146,8 @@ function CsvTool({ mode, slug, input, ui }: { mode: Mode; slug: string; input: T
     const d = inDelim === "auto" ? detectDelimiter(deferred) : inDelim;
     const parsed = parseCsv(deferred, d);
     if (mode === "csv-to-json") {
-      const json = csvToJson(parsed.rows, { header, infer });
-      return { ok: true, text: JSON.stringify(json, null, pretty ? 2 : undefined) + "\n", rows: parsed.rows, problems: parsed.problems, delimiterUsed: d, ext: ".json", mime: "application/json" };
+      const json = csvToJson(parsed.rows, { header, infer, keepOrder: true });
+      return { ok: true, text: stringifyExact(json, pretty ? 2 : undefined) + "\n", rows: parsed.rows, problems: parsed.problems, delimiterUsed: d, ext: ".json", mime: "application/json" };
     }
     const target: Delimiter = mode === "csv-to-tsv" ? "\t" : mode === "tsv-to-csv" ? "," : outDelim;
     return { ok: true, text: writeCsv(parsed.rows, { delimiter: target, ...write }), rows: parsed.rows, problems: parsed.problems, delimiterUsed: d, ext: target === "\t" ? ".tsv" : ".csv", mime: target === "\t" ? "text/tab-separated-values" : "text/csv" };

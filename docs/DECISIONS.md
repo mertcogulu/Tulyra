@@ -4649,3 +4649,13 @@ All other number fields of the site were checked and already did.
   into one, the second replacing the values of the first. All forms of i count as one now, and columns of one file always stay apart.
 - **Bulk rename:** letter case followed the browser's language, so IMG could become "ımg". A word is Turkish when it has ı, ğ, ş or İ, a name
   when it has one of them anywhere (for capitals). Letters stored in two parts, as older Macs do, are joined first.
+
+## D-281 — Conversions that keep every value (2026-12-30)
+- **Long numbers:** JSON to CSV and the JSON flattener rounded numbers of more than about 16 digits (order and account numbers) and wrote 1.50
+  as 1.5. `lib/json-exact.ts` carries such numbers as marked text and writes them as they were. From CSV and XML, decimals too long to be exact
+  stay text, as long whole numbers already did.
+- **Names:** a repeated column never gets a name that another column has ("a", "a", "a_2"); columns called "__proto__" are kept; nested keys that
+  give the same name as another key are numbered.
+- **Order:** columns named with whole numbers, such as years, keep their place between CSV and JSON; JavaScript objects put them first.
+- **Extra cells:** cells beyond the header row are kept when CSV files are merged by name too.
+- The JSON, YAML and XML tools were checked and already kept numbers as written.

@@ -1,6 +1,7 @@
 "use client";
 
 /** CSV missing value report, CSV profiler, CSV → HTML table, HTML table → CSV, JSON table viewer and JSON flattener. */
+import { parseExact, stringifyExact } from "@/lib/json-exact";
 import { dateReader, monthFirst } from "./dates";
 import { finder } from "@/lib/letter-case";
 import { ArrowDown, ArrowUp, Download, FileText, X } from "lucide-react";
@@ -544,15 +545,15 @@ export function FlattenJsonTool({ slug, input, messages }: ToolUiProps<TextInput
     if (!deferred.trim()) return { ok: true, text: "" };
     let value: JsonValue;
     try {
-      value = JSON.parse(deferred.replace(/^﻿/, "")) as JsonValue;
+      value = parseExact(deferred) as JsonValue;
     } catch {
       return { ok: false, error: "not_json" };
     }
     const sep = separator || ".";
-    if (mode === "flatten") return { ok: true, text: JSON.stringify(flattenJson(value, { separator: sep, arrays }), null, 2) + "\n" };
+    if (mode === "flatten") return { ok: true, text: stringifyExact(flattenJson(value, { separator: sep, arrays }), 2) + "\n" };
     if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "not_object" };
     const back = unflattenJson(value as Record<string, JsonValue>, { separator: sep, arrays });
-    return back.ok ? { ok: true, text: JSON.stringify(back.value, null, 2) + "\n" } : { ok: false, error: back.error };
+    return back.ok ? { ok: true, text: stringifyExact(back.value, 2) + "\n" } : { ok: false, error: back.error };
   }, [deferred, mode, separator, arrays]);
 
   return (

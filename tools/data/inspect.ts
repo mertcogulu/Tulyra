@@ -278,15 +278,21 @@ export interface FlattenOptions {
 export function flattenJson(value: JsonValue, o: FlattenOptions): Record<string, JsonValue> {
   // No prototype, so a "__proto__" key from JSON.parse stays an ordinary key.
   const out = Object.create(null) as Record<string, JsonValue>;
+  // {"a.b": 1, "a": {"b": 2}} gives one name twice; the second is numbered rather than lost.
+  const put = (key: string, v: JsonValue) => {
+    let name = key;
+    for (let n = 2; name in out; n++) name = `${key}_${n}`;
+    out[name] = v;
+  };
   const walk = (v: JsonValue, key: string) => {
     if (Array.isArray(v)) {
-      if (!v.length) out[key] = [];
+      if (!v.length) put(key, []);
       v.forEach((x, i) => walk(x, o.arrays === "bracket" ? `${key}[${i}]` : key ? `${key}${o.separator}${i}` : String(i)));
     } else if (v && typeof v === "object") {
       const entries = Object.entries(v);
-      if (!entries.length && key) out[key] = {};
+      if (!entries.length && key) put(key, {});
       for (const [k, x] of entries) walk(x, key ? `${key}${o.separator}${k}` : k);
-    } else out[key] = v;
+    } else put(key, v);
   };
   walk(value, "");
   return out;
