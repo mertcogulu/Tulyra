@@ -22729,7 +22729,7 @@
         },
         {
           "q": "Hangi formüller çalışır?",
-          "a": "+ - * / ^ ve % ile aritmetik, & ile metin birleştirme, karşılaştırmalar, A1, $B$2, A1:C10 ve Sayfa2!A1 gibi başvurular ve SUM, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS ve PMT dahil 160 işlev. İşlevler Excel'in İngilizce adlarıyla yazılır (TOPLA yerine SUM); tam liste düzenleyicinin altında."
+          "a": "+ - * / ^ ve % ile aritmetik, & ile metin birleştirme, karşılaştırmalar, A1, $B$2, A1:C10, tüm sütunlar (A:A) ve Sayfa2!A1 gibi başvurular ve SUM, AVERAGE, COUNTIFS, SUMIFS, IF, IFERROR, XLOOKUP, VLOOKUP, INDEX, MATCH, ROUND, TEXT, TEXTJOIN, DATEDIF, NETWORKDAYS ve PMT dahil 160 işlev. İşlevler Excel'in İngilizce adlarıyla yazılır (TOPLA yerine SUM); tam liste düzenleyicinin altında."
         },
         {
           "q": "Kaydederken ne korunur?",
@@ -22753,7 +22753,7 @@
         },
         {
           "q": "Dosya düzenleyicinin bilmediği bir işlev kullanıyorsa?",
-          "a": "Hücre formülünü korur ve dosyanın kaydedildiği değeri gösterir; durum satırı işlevin adını söyler. Formül değiştirilmeden kaydedilir, böylece Excel onu yeniden hesaplar."
+          "a": "Hücre formülünü korur ve dosyanın kaydedildiği değeri gösterir; durum satırı işlevin adını söyler. Formül değiştirilmeden kaydedilir, böylece Excel onu yeniden hesaplar. XLSX dosyasında tanımlanmış adların yerine gösterdikleri hücreler yazılır. Düzenleyicinin okuyamadığı formüller (örneğin bir Excel tablosuna veya başka bir dosyaya ait olanlar) son değerleriyle kaydedilir."
         },
         {
           "q": "Sayfayı kapatırsam çalışmam kaydedilir mi?",
@@ -22943,6 +22943,7 @@
         "countOnly": "Sayı: {count}",
         "noteSyntax": "Bu formülde bir hata var, bu yüzden #ERROR! gösteriyor. Parantezleri, virgülleri ve tırnakları kontrol edin.",
         "noteCircular": "Bu formül kendi sonucuna bağlı (döngüsel başvuru), bu yüzden #CIRC! gösteriyor.",
+        "noteKept": "Dosyadaki değer: düzenleyici bu formülü okuyamadığı için değeri korunur ve formülün yerine kaydedilir.",
         "noteUnknown": "Dosyadaki değer: bu formül, düzenleyicinin hesaplamadığı {names} işlevini kullanıyor. Formül değiştirilmeden kaydedilir.",
         "keys": "Bir hücreyi değiştirmek için yazın; düzenlemek için F2'ye basın veya çift tıklayın. Enter ve Tab ilerletir, Shift seçer, Ctrl+Z geri alır, Ctrl+B, Ctrl+I ve Ctrl+U biçimlendirir, Ctrl+K bağlantı, Shift+F2 not ekler, Ctrl+P yazdırır; Ctrl+C, Ctrl+X ve Ctrl+V kopyalar, keser ve yapıştırır (başka tablolara ve onlardan da).",
         "saveAs": "Farklı kaydet",

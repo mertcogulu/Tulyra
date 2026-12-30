@@ -9,7 +9,7 @@ import { roundHeight } from "../row-height";
 import { growToMerges, overlaps, shiftMerges, type MergedRange } from "../merges";
 import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell, type Freeze, tidyFreeze, tidyHidden } from "../xlsx";
 import { fileFormula, typedFormula } from "./functions";
-import { displayValue, err, evaluate, isError, moveReferences, numberText, parseFormula, renameSheetReferences, shiftFormula, unknownFunctions, type EvalContext, type Node, type Scalar, MAX_COLS, MAX_ROWS } from "./formula";
+import { displayValue, err, evaluate, isError, moveReferences, numberText, parseFormula, renameSheetReferences, shiftFormula, unknownFunctions, usesNames, type EvalContext, type Node, type Scalar, MAX_COLS, MAX_ROWS } from "./formula";
 
 export interface EditSheet {
   name: string;
@@ -373,7 +373,11 @@ class TooDeep {
 const ROWS_COLS = 2 ** 34;
 const MAX_DEPTH = 800;
 
-export type CellNote = "syntax" | "circular" | { unknown: string[] } | null;
+/** "kept": a file's formula the editor can't read, or with a name it doesn't have; its value is kept instead. */
+export type CellNote = "syntax" | "circular" | "kept" | { unknown: string[] } | null;
+
+/** In `cached`, the value of a file's formula that gave empty text (an empty string there means no value). */
+const EMPTY = "'";
 
 /** Values of a book's cells, calculated when first asked for and kept until the book changes. */
 export class Calculator {
@@ -423,9 +427,15 @@ export class Calculator {
     const raw = this.book.sheets[sheet]?.cells[row]?.[col] ?? "";
     if (!isFormula(raw)) return raw.startsWith("'") ? raw.slice(1) : raw;
     const note = this.note(sheet, row, col);
-    if (note && typeof note === "object") return this.book.sheets[sheet]!.cached![row]![col]!;
+    if (note === "kept" || (note && typeof note === "object")) return this.saved(sheet, row, col)!;
     const v = this.value(sheet, row, col);
     return typeof v === "number" ? numberText(v) : displayValue(v);
+  }
+
+  /** The value the file had for a formula; null for cells typed or changed here. */
+  saved(sheet: number, row: number, col: number): string | null {
+    const v = this.book.sheets[sheet]?.cached?.[row]?.[col];
+    return v ? (v === EMPTY ? "" : v) : null;
   }
 
   /** Why a formula cell shows what it shows, when that needs explaining. */
@@ -433,9 +443,11 @@ export class Calculator {
     const raw = this.book.sheets[sheet]?.cells[row]?.[col] ?? "";
     if (!isFormula(raw)) return null;
     const node = parsed(raw);
+    const saved = this.saved(sheet, row, col) !== null;
+    if (saved && (!node || usesNames(node))) return "kept";
     if (!node) return "syntax";
     const unknown = unknownFunctions(node);
-    if (unknown.length && this.book.sheets[sheet]!.cached?.[row]?.[col]) return { unknown };
+    if (unknown.length && saved) return { unknown };
     const v = this.value(sheet, row, col);
     return isError(v) && v.error === "#CIRC!" ? "circular" : null;
   }
@@ -450,9 +462,10 @@ export class Calculator {
     if (this.busy.has(key)) return err("#CIRC!");
     if (this.depth >= MAX_DEPTH) throw new TooDeep(key);
     const node = parsed(raw);
+    const saved = this.saved(sheet, row, col);
     let v: Scalar;
-    if (!node) v = err("#ERROR!");
-    else if (unknownFunctions(node).length && s.cached?.[row]?.[col]) v = literalCell(s.cached[row]![col]!);
+    if (saved !== null && (!node || usesNames(node) || unknownFunctions(node).length)) v = saved === "" ? "" : literalCell(saved);
+    else if (!node) v = err("#ERROR!");
     else {
       this.busy.add(key);
       this.depth++;
@@ -482,7 +495,7 @@ export function bookFromSheets(sheets: Sheet[]): EditBook {
         }),
       );
       const hasFormulas = !!s.formulas?.some((row) => row.some((f) => f !== ""));
-      const sheet: EditSheet = { name: s.name, cells, cached: hasFormulas ? s.rows : undefined };
+      const sheet: EditSheet = { name: s.name, cells, cached: hasFormulas ? s.rows.map((row, r) => (s.formulas?.[r]?.some((f, c) => f && !row[c]) ? row.map((v, c) => v || (s.formulas![r]![c] ? EMPTY : "")) : row)) : undefined };
       if (s.widths) sheet.widths = s.widths;
       if (s.heights) sheet.heights = s.heights;
       if (s.freeze) sheet.freeze = s.freeze;
@@ -508,7 +521,11 @@ function trimmed(cells: string[][]): string[][] {
 /** Sheets for the XLSX writer, with the cell override that stores formulas with their values and forced text as text. */
 export function xlsxSheets(book: EditBook, calc: Calculator): { sheets: Sheet[]; cell: (sheet: number, row: number, col: number) => XlsxCell | null } {
   const sheets = book.sheets.map(
-    (s): Sheet => ({ name: s.name, rows: trimmed(s.cells), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}) }),
+    (s, si): Sheet => ({
+      name: s.name,
+      // Formulas the editor can't read would break the file: it gets their values.
+      rows: trimmed(s.cells).map((row, r) => row.map((raw, c) => (isFormula(raw) && calc.note(si, r, c) === "kept" ? fileText(calc.saved(si, r, c)!) : raw))), ...(s.widths ? { widths: s.widths } : {}), ...(s.heights ? { heights: s.heights } : {}), ...(s.freeze ? { freeze: s.freeze } : {}), ...(s.hiddenRows ? { hiddenRows: s.hiddenRows } : {}), ...(s.hiddenCols ? { hiddenCols: s.hiddenCols } : {}), ...(s.styles ? { styles: s.styles } : {}), ...(s.merges ? { merges: s.merges } : {}),
+    }),
   );
   const cell = (si: number, r: number, c: number): XlsxCell | null => {
     const raw = sheets[si]!.rows[r]![c]!;
