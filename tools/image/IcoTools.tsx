@@ -54,7 +54,8 @@ export function IcoToPngTool({ slug, input, messages: toolMessages }: ToolUiProp
       revoke();
       if (file.size > input.maxFileBytes) return setState({ error: format(common.errors.file_too_large, { size: formatBytes(input.maxFileBytes, locale) }) });
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (detectFileKind(bytes.subarray(0, 1024)) !== "ico") return setState({ error: t.notIco });
+      const kind = detectFileKind(bytes.subarray(0, 1024));
+      if (kind !== "ico" && !(kind === "png" && /\.(ico|cur)$/i.test(file.name))) return setState({ error: t.notIco });
       let entries;
       try {
         entries = parseIco(bytes);

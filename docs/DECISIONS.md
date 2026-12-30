@@ -4536,3 +4536,17 @@ expressions, repeating decimals and colours.
   passed over and large ones got the wrong size. The measure now follows the angle.
 - **Compared with macOS:** its reader (Vision) read all 250 QR codes and 250 barcodes made here; 300 QR codes and 150 Code 128 barcodes
   made by Core Image, at many angles and sizes, are read here.
+
+## D-267 — A PNG named favicon.ico counts as an icon (2026-12-30)
+Many sites serve a plain PNG under that name, and browsers accept it; ICO to PNG said that it isn't an icon. The picture is copied unchanged.
+A PNG with its own name is still refused there, as nothing would change.
+
+Compared on the way without a difference: 18,684 results of the date tools with Python's calendar, the orientation of 64 photos with
+ImageIO, and 19 icon files of installed programs.
+
+## D-268 — Long passwords no longer freeze the strength estimate (2026-12-30)
+- **Password strength:** the time grew with the fourth power of the length: 0.9 seconds for each key at 128 characters, minutes for a pasted
+  text. Each pair of places is now looked at once, 27 ms at 128 characters, and beyond that only the length is counted. 1,500 passwords made
+  of words, runs, dates and signs give the same result as before.
+- **Addresses in text** with thousands of closing brackets, and subtitle files with thousands of digits in a row, are read in linear time.
+  Another 22 readers were fed 330 kinds of repeated text without a further find.

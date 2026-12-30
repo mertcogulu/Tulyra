@@ -149,33 +149,34 @@ function inRun(s: string, runs: string[]): boolean {
   return runs.some((r) => r.includes(l) || [...r].reverse().join("").includes(l));
 }
 
-/** Best match starting at i: the longest recognised pattern (≥ 3 characters), or null. */
-function matchAt(pw: string, i: number): Segment | null {
+/** The recognised pattern that covers exactly the characters from i to end (3 or more), or null. */
+function matchAt(pw: string, i: number, end: number): Segment | null {
   let best: Segment | null = null;
-  const offer = (end: number, kind: Segment["kind"], bits: number) => {
-    if (!best || end - i > best.end - best.start || (end - i === best.end - best.start && bits < best.bits)) best = { start: i, end, kind, bits };
+  const offer = (kind: Segment["kind"], bits: number) => {
+    if (!best || bits < best.bits) best = { start: i, end, kind, bits };
   };
-  for (let end = pw.length; end >= i + 3; end--) {
-    const sub = pw.slice(i, end);
-    const lower = sub.toLowerCase();
-    const plainRank = COMMON_RANK.get(lower);
-    const leetRank = plainRank ?? COMMON_RANK.get(unleet(sub));
-    if (leetRank) {
-      const subs = plainRank ? 0 : [...sub].filter((c) => c in LEET).length;
-      offer(end, "common", Math.log2(leetRank + 1) + caseBits(sub) + subs);
-    }
-    if (inRun(sub, [ALPHABET, DIGITS])) offer(end, "sequence", Math.log2(26) + 1 + Math.log2(sub.length));
-    else if (inRun(sub, KEY_ROWS)) offer(end, "keyboard", Math.log2(40) + 1 + Math.log2(sub.length));
-    if (/^(.)\1+$/.test(sub)) offer(end, "repeat", Math.log2(95) + Math.log2(sub.length));
-    else {
-      const unit = /^(.{2,}?)\1+$/.exec(sub);
-      if (unit) offer(end, "repeat", Math.min(...[unit[1]!].map((u) => u.length * Math.log2(poolOf(u).pool || 26))) + Math.log2(sub.length / unit[1]!.length));
-    }
-    if (/^(19|20)\d\d$/.test(sub)) offer(end, "year", Math.log2(200));
-    if (/^(0?[1-9]|[12]\d|3[01])[./-]?(0?[1-9]|1[0-2])[./-]?((19|20)?\d\d)$/.test(sub) && sub.length >= 6) offer(end, "date", Math.log2(366 * 100));
+  const sub = pw.slice(i, end);
+  const lower = sub.toLowerCase();
+  const plainRank = COMMON_RANK.get(lower);
+  const leetRank = plainRank ?? COMMON_RANK.get(unleet(sub));
+  if (leetRank) {
+    const subs = plainRank ? 0 : [...sub].filter((c) => c in LEET).length;
+    offer("common", Math.log2(leetRank + 1) + caseBits(sub) + subs);
   }
+  if (inRun(sub, [ALPHABET, DIGITS])) offer("sequence", Math.log2(26) + 1 + Math.log2(sub.length));
+  else if (inRun(sub, KEY_ROWS)) offer("keyboard", Math.log2(40) + 1 + Math.log2(sub.length));
+  if (/^(.)\1+$/.test(sub)) offer("repeat", Math.log2(95) + Math.log2(sub.length));
+  else {
+    const unit = /^(.{2,}?)\1+$/.exec(sub);
+    if (unit) offer("repeat", Math.min(...[unit[1]!].map((u) => u.length * Math.log2(poolOf(u).pool || 26))) + Math.log2(sub.length / unit[1]!.length));
+  }
+  if (/^(19|20)\d\d$/.test(sub)) offer("year", Math.log2(200));
+  if (/^(0?[1-9]|[12]\d|3[01])[./-]?(0?[1-9]|1[0-2])[./-]?((19|20)?\d\d)$/.test(sub) && sub.length >= 6) offer("date", Math.log2(366 * 100));
   return best;
 }
+
+/** Every pair of places is looked at, so the time grows with the square of the length and more. */
+const MAX_EXAMINED = 128;
 
 export function passwordStrength(pw: string): StrengthResult {
   const chars = [...pw];
@@ -183,7 +184,8 @@ export function passwordStrength(pw: string): StrengthResult {
   const pool = poolOf(text).pool;
   const naiveBits = entropyBits(chars.length, pool);
   // Cheapest cover of the password with patterns and random characters (dynamic programming over positions).
-  const n = text.length;
+  // Patterns are looked for in the first part; what follows a hundred characters can only make a password stronger.
+  const n = Math.min(text.length, MAX_EXAMINED);
   const cost: number[] = new Array(n + 1).fill(Infinity);
   const from: (Segment | null)[] = new Array(n + 1).fill(null);
   cost[0] = 0;
@@ -196,8 +198,8 @@ export function passwordStrength(pw: string): StrengthResult {
       from[i + 1] = { start: i, end: i + 1, kind: "random", bits: randomBit };
     }
     for (let end = n; end >= i + 3; end--) {
-      const m = matchAt(text.slice(0, end), i);
-      if (m && m.end === end && cost[i]! + m.bits < cost[end]!) {
+      const m = matchAt(text, i, end);
+      if (m && cost[i]! + m.bits < cost[end]!) {
         cost[end] = cost[i]! + m.bits;
         from[end] = m;
       }
@@ -209,6 +211,7 @@ export function passwordStrength(pw: string): StrengthResult {
     segments.unshift(s);
     at = s.start;
   }
+  if (text.length > n) segments.push({ start: n, end: text.length, kind: "random", bits: 0 });
   // Merge neighbouring random characters into one segment.
   const merged: Segment[] = [];
   for (const s of segments) {

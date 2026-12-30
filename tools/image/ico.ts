@@ -25,8 +25,13 @@ const isPng = (b: Uint8Array) => b.length >= 8 && PNG_SIG.every((v, i) => b[i] =
 const MAX_SIDE = 1024;
 
 export function parseIco(b: Uint8Array): IcoEntry[] {
-  if (!isIco(b)) throw new IcoError("not an icon");
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  // Many sites serve a plain PNG under the name favicon.ico; browsers show it, so it counts as an icon of one picture.
+  if (isPng(b) && b.length >= 26) {
+    const channels = [1, 0, 3, 1, 2, 0, 4][b[25]!] || 4;
+    return [{ width: v.getUint32(16), height: v.getUint32(20), bpp: b[24]! * channels, format: "png", data: b }];
+  }
+  if (!isIco(b)) throw new IcoError("not an icon");
   const count = Math.min(v.getUint16(4, true), 256);
   if (6 + count * 16 > b.length) throw new IcoError("directory cut off");
   const entries: IcoEntry[] = [];

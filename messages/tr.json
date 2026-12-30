@@ -12115,6 +12115,10 @@
         {
           "q": "Kalite aynı mı?",
           "a": "Evet. Simgedeki PNG görseller bayt bayt kopyalanır, bitmap görseller kayıpsız dönüştürülür."
+        },
+        {
+          "q": "Bir ICO dosyasından neden tek PNG çıkıyor?",
+          "a": "Birçok web sitesi düz bir PNG’yi favicon.ico adıyla kaydeder ve tarayıcılar bunu kabul eder. Böyle bir dosyada tek resim vardır; aynen kopyalanır."
         }
       ],
       "ui": {

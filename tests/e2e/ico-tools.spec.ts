@@ -92,9 +92,21 @@ test.describe("ICO to PNG", () => {
     assertNoFileUpload(requests, new URL(baseURL!).origin);
   });
 
+  test("copies a PNG that a site named favicon.ico", async ({ page }) => {
+    await page.goto("/en/tools/ico-to-png/");
+    const png = await readFile(fixture("graphic.png"));
+    await page.getByTestId("file-input").setInputFiles({ name: "favicon.ico", mimeType: "image/x-icon", buffer: png });
+    await expect(page.getByTestId("ico-image")).toHaveCount(1);
+    const [got] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download-link").click()]);
+    expect(got.suggestedFilename()).toBe(`favicon-${png.readUInt32BE(16)}x${png.readUInt32BE(20)}.png`);
+    expect((await readFile(await got.path())).equals(png)).toBe(true);
+  });
+
   test("refuses files that aren't icons, in Turkish", async ({ page }) => {
     await page.goto("/tr/tools/ico-to-png/");
-    await page.getByTestId("file-input").setInputFiles({ name: "fake.ico", mimeType: "image/x-icon", buffer: await readFile(fixture("graphic.png")) });
+    await page.getByTestId("file-input").setInputFiles({ name: "fake.png", mimeType: "image/png", buffer: await readFile(fixture("graphic.png")) });
+    await expect(page.getByTestId("ico-error")).toHaveText("Bu bir ICO dosyası değil.");
+    await page.getByTestId("file-input").setInputFiles({ name: "fake.ico", mimeType: "image/x-icon", buffer: Buffer.from("<!doctype html><p>Not found</p>") });
     await expect(page.getByTestId("ico-error")).toHaveText("Bu bir ICO dosyası değil.");
   });
 });

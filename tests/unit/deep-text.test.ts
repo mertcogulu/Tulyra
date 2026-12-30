@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { checkCss, formatCss, minifyCss } from "@/tools/dev/css";
 import { formatJs } from "@/tools/dev/js";
 import { formatHtml, formatSql } from "@/tools/dev/markup";
+import { passwordStrength } from "@/tools/security/security";
+import { extractUrls } from "@/tools/text/extract";
+import { parseSubtitles } from "@/tools/video/transcode/subtitles";
 import { transformText } from "@/tools/text/transform";
 
 const css = { indent: 2 as const, selectorPerLine: true };
@@ -20,6 +23,24 @@ describe("text made to be deep or slow", () => {
     expect(widest(formatSql("select (".repeat(n), { indent: 2, keywordCase: "upper" } as never))).toBe(200);
     expect(widest(formatJs("{a;".repeat(n) + "}".repeat(n), { indent: 2 } as never))).toBe(200);
     expect(widest(formatHtml("<div>".repeat(n), { indent: 2, lineWidth: 80 }))).toBe(200);
+  });
+
+  it("a long password is judged by its first part", () => {
+    const t = performance.now();
+    const long = passwordStrength("Kq#9 " + "x".repeat(20000));
+    expect(performance.now() - t).toBeLessThan(1500);
+    expect(long.segments.at(-1)!.end).toBe(20005);
+    expect(long.score).toBeLessThan(4);
+    expect(passwordStrength("aB3$".repeat(5000)).findings).toContain("repeat");
+  });
+
+  it("addresses and subtitles are found without searching twice", () => {
+    const o = { unique: true, sort: false, hostsOnly: false };
+    const t = performance.now();
+    expect(extractUrls("(see https://a.b/x_(y)" + ")".repeat(50000), o)[0]!.url).toBe("https://a.b/x_(y)");
+    parseSubtitles("1".repeat(50000));
+    expect(performance.now() - t).toBeLessThan(1500);
+    expect(extractUrls("[https://a.b/[1]], https://a.b/{x}). https://a.b/a!?", o).map((h) => h.url)).toEqual(["https://a.b/[1]", "https://a.b/{x}", "https://a.b/a"]);
   });
 
   it("HTML to text takes no longer than the text is long", () => {

@@ -61,21 +61,19 @@ const URL_RE = /(?<![\p{L}\p{N}@])(?:https?:\/\/|www\.)[^\s<>"'` ‘-‟]+/giu;
 const CLOSERS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
 function trimUrl(raw: string): string {
-  let s = raw;
-  for (;;) {
-    const last = s[s.length - 1];
-    if (/[.,;:!?*]/.test(last)) {
-      s = s.slice(0, -1);
-      continue;
-    }
+  // Brackets of each kind in what is left, counted once.
+  const count = new Map<string, number>();
+  for (const c of raw) if ("()[]{}".includes(c)) count.set(c, (count.get(c) ?? 0) + 1);
+  let end = raw.length;
+  for (; end > 0; end--) {
+    const last = raw[end - 1]!;
+    if (/[.,;:!?*]/.test(last)) continue;
     const open = CLOSERS[last];
     // Keep a closing bracket only when it balances one inside the URL, as in Wikipedia links.
-    if (open && s.split(open).length <= s.split(last).length - 1) {
-      s = s.slice(0, -1);
-      continue;
-    }
-    return s;
+    if (!open || (count.get(open) ?? 0) >= count.get(last)!) break;
+    count.set(last, count.get(last)! - 1);
   }
+  return raw.slice(0, end);
 }
 
 export function extractUrls(text: string, o: ExtractOptions & { hostsOnly: boolean }): UrlHit[] {

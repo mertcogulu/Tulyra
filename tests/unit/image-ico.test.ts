@@ -76,6 +76,11 @@ describe("ICO", () => {
     expect(rgba[3]).toBe(255);
   });
 
+  it("takes a plain PNG as an icon of one picture", () => {
+    expect(parseIco(PNG)).toEqual([{ width: 256, height: 256, bpp: 32, format: "png", data: PNG }]);
+    expect(() => parseIco(PNG.slice(0, 20))).toThrow();
+  });
+
   it("skips broken entries and rejects non-icons", () => {
     const ico = writeIco([{ width: 2, height: 2, data: encodeDib(2, 2, RGBA) }]);
     const v = new DataView(ico.buffer);

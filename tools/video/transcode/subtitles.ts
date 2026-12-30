@@ -5,7 +5,7 @@
 import { namedCharacter } from "@/tools/text/html-entities";
 import type { Cue } from "./paint";
 
-const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/;
+const TIME = /(?:(\d{1,4}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/;
 const ARROW = new RegExp(`${TIME.source}\\s*-->\\s*${TIME.source}`);
 
 function seconds(h: string | undefined, m: string, s: string, ms: string): number {

@@ -12115,6 +12115,10 @@
         {
           "q": "Is the quality the same?",
           "a": "Yes. PNG images inside the icon are copied byte for byte, and bitmap images are converted without loss."
+        },
+        {
+          "q": "Why does an ICO file give a single PNG?",
+          "a": "Many websites save a plain PNG under the name favicon.ico, and browsers accept it. Such a file holds one picture, which is copied unchanged."
         }
       ],
       "ui": {
