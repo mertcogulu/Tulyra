@@ -63,7 +63,11 @@ test.describe("Password-protect PDF and Unlock PDF", () => {
     await page.getByTestId("file-input").setInputFiles(fixture("encrypted.pdf"));
     await expect(page.getByTestId("crypt-error")).toHaveCount(0);
     await page.getByTestId("crypt-password").fill("ş-password");
+    // Such a password opens everywhere, unless restrictions are asked for.
+    await expect(page.getByTestId("crypt-nonascii")).toHaveCount(0);
+    await page.getByTestId("crypt-restrict").check();
     await expect(page.getByTestId("crypt-nonascii")).toBeVisible();
+    await page.getByTestId("crypt-restrict").uncheck();
     await page.getByTestId("crypt-confirm").fill("ş-password");
     await page.getByTestId("crypt-run").click();
     await expect(page.getByTestId("crypt-error")).toContainText("already has a password");

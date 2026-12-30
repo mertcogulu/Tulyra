@@ -24180,8 +24180,8 @@
           "a": "They ask PDF readers not to allow printing, copying or editing unless the separate permissions password is entered. Adobe Acrobat, Preview and most readers respect them, but they are rules for well-behaved readers, not part of the encryption: anyone who can open the file can technically read its content."
         },
         {
-          "q": "Why does macOS Preview reject my password?",
-          "a": "Preview only accepts passwords made of plain characters (A–Z, digits and common symbols). Passwords with letters such as ş, ğ, ü or é follow the PDF standard and open in Adobe Acrobat, Chrome and Firefox, but not in Preview."
+          "q": "Why does Preview on a Mac reject my password?",
+          "a": "Preview and Safari look for letters such as ş, ğ, ü or é in another form than the PDF standard says. Files protected here open in them too, unless you restrict printing, copying or editing: then use passwords made of A–Z, digits and common symbols. Adobe Acrobat, Chrome and Firefox open both."
         }
       ],
       "ui": {
@@ -24191,7 +24191,7 @@
         "hidePassword": "Hide password",
         "mismatch": "The passwords don't match.",
         "weak": "Short passwords are easier to guess; 8 or more characters are better.",
-        "nonAscii": "Letters such as ş, ğ, ü or é work in Adobe Acrobat, Chrome and Firefox, but macOS Preview can't open such files. Use A–Z, digits and symbols for the widest support.",
+        "nonAscii": "With restrictions, letters such as ş, ğ, ü or é work in Adobe Acrobat, Chrome and Firefox, but Apple's Preview and Safari can't open the file. Use A–Z, digits and symbols, or leave out the restrictions.",
         "restrict": "Restrict printing, copying or editing",
         "allow": {
           "print": "Allow printing",

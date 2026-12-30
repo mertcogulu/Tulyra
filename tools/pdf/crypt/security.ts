@@ -6,6 +6,7 @@
  */
 import { PDFArray, PDFBool, PDFDict, PDFHexString, PDFName, PDFNumber, PDFString, type PDFObject } from "pdf-lib";
 import { aesCbcDecrypt, aesCbcEncrypt, concat, md5, randomBytes, rc4, sha } from "./primitives";
+import { appleForm, standardForm } from "./password-forms";
 
 export type CryptMethod = "none" | "rc4" | "aesv2" | "aesv3";
 
@@ -200,7 +201,7 @@ async function hash6(s: { r: number }, pw: Uint8Array, salt: Uint8Array, udata: 
   return k.subarray(0, 32);
 }
 
-const utf8Password = (password: string) => new TextEncoder().encode(password.normalize("NFKC")).subarray(0, 127);
+const utf8Password = (password: string) => new TextEncoder().encode(password).subarray(0, 127);
 
 async function aes256Key(s: SecurityInfo, password: string, owner: boolean): Promise<Uint8Array | null> {
   const pw = utf8Password(password);
@@ -225,10 +226,14 @@ export interface Authenticated {
 /** Checks a password as owner password first, then as user password. */
 export async function authenticate(s: SecurityInfo, password: string): Promise<Authenticated | null> {
   if (s.r >= 5) {
-    const ownerKey = await aes256Key(s, password, true);
-    if (ownerKey) return { key: ownerKey, owner: true };
-    const userKey = await aes256Key(s, password, false);
-    return userKey ? { key: userKey, owner: false } : null;
+    // The standard's form first, then Apple's and the text as typed, for files of writers that don't follow the standard.
+    const forms = new Set([standardForm(password), appleForm(password), password]);
+    for (const owner of [true, false])
+      for (const form of forms) {
+        const key = await aes256Key(s, form, owner);
+        if (key) return { key, owner };
+      }
+    return null;
   }
   for (const pw of legacyPassword(password)) {
     const ownerKey = legacyOwnerKey(s, pw);
@@ -272,13 +277,14 @@ export async function encryptAes256(key: Uint8Array, data: Uint8Array): Promise<
 
 /**
  * Algorithms 8–10: a revision 6 (AES-256) Encrypt dictionary for the given
- * passwords and permission value.
+ * passwords and permission value. Passwords are taken in the standard's form;
+ * `ownerAsIs` keeps the owner password's as given.
  */
-export async function newAes256Security(userPassword: string, ownerPassword: string, p: number): Promise<{ key: Uint8Array; o: Uint8Array; u: Uint8Array; oe: Uint8Array; ue: Uint8Array; perms: Uint8Array }> {
+export async function newAes256Security(userPassword: string, ownerPassword: string, p: number, ownerAsIs = false): Promise<{ key: Uint8Array; o: Uint8Array; u: Uint8Array; oe: Uint8Array; ue: Uint8Array; perms: Uint8Array }> {
   const key = randomBytes(32);
   const r6 = { r: 6 };
-  const upw = utf8Password(userPassword);
-  const opw = utf8Password(ownerPassword);
+  const upw = utf8Password(standardForm(userPassword));
+  const opw = utf8Password(ownerAsIs ? ownerPassword : standardForm(ownerPassword));
   const uSalts = randomBytes(16);
   const u = concat(await hash6(r6, upw, uSalts.subarray(0, 8), new Uint8Array()), uSalts);
   const ue = await aesCbcEncrypt(await hash6(r6, upw, uSalts.subarray(8, 16), new Uint8Array()), new Uint8Array(16), key, false);

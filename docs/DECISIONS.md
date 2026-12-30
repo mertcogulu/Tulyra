@@ -4420,3 +4420,14 @@ Written archives, media and slides were opened with programs that share no code 
 - **Checked:** ZIP (plain, ZipCrypto, AES), 7z and TAR with 7-Zip, unzip, bsdtar, ditto and Python; WAV and FLAC with afconvert; PNG, GIF and ICO with
   sips; a PPTX slide with text, lists, shapes, a table and a picture in Quick Look.
 - **Not checked:** AVIF and video, which need a browser's encoder, and Windows Explorer.
+
+## D-256 — Protected PDFs open on Apple devices with any password (2026-12-30)
+Preview refused the right password of our AES-256 files when it had letters such as "ş", "ü" or "é", and the tool warned about it. Trying
+passwords one by one showed why: the standard asks for the composed form of the text (SASLprep, NFKC), and Apple's PDFKit looks for the
+decomposed one (NFKD). Passwords with "ı", "€" or "你", which don't decompose, always worked.
+
+- **Without restrictions:** the file's second password, random until now, is the open password in Apple's form. It grants nothing more, as
+  everything is allowed. PDFKit now opens such files; other readers use the standard form as before.
+- **With restrictions:** this would lift them on every device, so it isn't done, and the warning is shown only then.
+- **Unlock PDF:** also tries the decomposed form and the text as typed, for files of other programs.
+- **Checked with PDFKit on macOS:** the framework itself, not the Preview, Safari or iPhone apps.

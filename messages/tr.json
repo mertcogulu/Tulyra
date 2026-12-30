@@ -24180,8 +24180,8 @@
           "a": "PDF okuyuculardan, ayrı izin parolası girilmedikçe yazdırma, kopyalama veya düzenlemeye izin vermemelerini ister. Adobe Acrobat, Önizleme ve çoğu okuyucu bunlara uyar; ancak bunlar şifrelemenin parçası değil, kurallara uyan okuyucular için kurallardır: dosyayı açabilen herkes içeriğini teknik olarak okuyabilir."
         },
         {
-          "q": "macOS Önizleme neden parolamı kabul etmiyor?",
-          "a": "Önizleme yalnızca düz karakterlerden (A–Z, rakamlar ve yaygın simgeler) oluşan parolaları kabul eder. ş, ğ, ü veya é gibi harfler içeren parolalar PDF standardına uyar ve Adobe Acrobat, Chrome ve Firefox'ta açılır, ancak Önizleme'de açılmaz."
+          "q": "Mac'teki Önizleme parolamı neden kabul etmiyor?",
+          "a": "Önizleme ve Safari; ş, ğ, ü veya é gibi harfleri PDF standardının söylediğinden farklı bir biçimde arar. Burada korunan dosyalar onlarda da açılır; ancak yazdırmayı, kopyalamayı veya düzenlemeyi kısıtlarsanız A–Z, rakam ve yaygın simgelerden oluşan parolalar kullanın. Adobe Acrobat, Chrome ve Firefox ikisini de açar."
         }
       ],
       "ui": {
@@ -24191,7 +24191,7 @@
         "hidePassword": "Parolayı gizle",
         "mismatch": "Parolalar eşleşmiyor.",
         "weak": "Kısa parolaların tahmin edilmesi daha kolaydır; 8 veya daha fazla karakter daha iyidir.",
-        "nonAscii": "ş, ğ, ü veya é gibi harfler Adobe Acrobat, Chrome ve Firefox'ta çalışır, ancak macOS Önizleme bu dosyaları açamaz. En geniş destek için A–Z, rakam ve simge kullanın.",
+        "nonAscii": "Kısıtlama varken ş, ğ, ü veya é gibi harfler Adobe Acrobat, Chrome ve Firefox'ta çalışır, ancak Apple'ın Önizleme ve Safari uygulamaları dosyayı açamaz. A–Z, rakam ve simge kullanın ya da kısıtlamaları kaldırın.",
         "restrict": "Yazdırmayı, kopyalamayı veya düzenlemeyi kısıtla",
         "allow": {
           "print": "Yazdırmaya izin ver",

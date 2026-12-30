@@ -15,6 +15,7 @@ import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFStream, type PDFObject } f
 import { ToolError } from "@/lib/validation/errors";
 import { loadPdf } from "@/tools/pdf/shared/pdf-load";
 import { randomBytes } from "./primitives";
+import { appleDiffers, appleForm } from "./password-forms";
 import { encryptAes256, hexString, isSignatureContents, mapStrings, newAes256Security, toHex } from "./security";
 
 export interface Permissions {
@@ -48,10 +49,12 @@ export async function protectPdf(bytes: Uint8Array, o: ProtectOptions): Promise<
   if (restricted && (!o.ownerPassword || o.ownerPassword === o.userPassword)) throw new ToolError("unknown", { detail: "permissions password missing or equal to the open password" });
   const doc = await loadPdf(bytes);
   const ctx = doc.context;
-  // Without restrictions nobody needs the permissions password, so it is random.
-  const owner = restricted ? o.ownerPassword! : toHex(randomBytes(32));
+  // Without restrictions nobody needs the permissions password, so it is random, or the open password as Apple's readers look for it: it
+  // allows nothing more. With restrictions that would lift them.
+  const forApple = !restricted && appleDiffers(o.userPassword);
+  const owner = restricted ? o.ownerPassword! : forApple ? appleForm(o.userPassword) : toHex(randomBytes(32));
   const p = permissionValue(o.permissions);
-  const sec = await newAes256Security(o.userPassword, owner, p);
+  const sec = await newAes256Security(o.userPassword, owner, p, forApple);
   const enc = (b: Uint8Array) => encryptAes256(sec.key, b);
 
   // A file identifier stored as an object of its own must stay unencrypted.

@@ -15,6 +15,7 @@ import { ToolError, type ToolErrorCode } from "@/lib/validation/errors";
 import { sanitizeFileName } from "@/lib/validation/files";
 import { WorkerClient } from "@/lib/workers/client";
 import type { ToolUiProps } from "@/tools/types";
+import { appleDiffers } from "./password-forms";
 import type { Permissions } from "./protect";
 import type { CryptWorkerMethods, UnlockOutcome } from "./worker-api";
 
@@ -105,7 +106,6 @@ function DoneCard({ done, title, onReset }: { done: Done; title: string; onReset
 }
 
 const outName = (file: File, suffix: string) => sanitizeFileName(`${file.name.replace(/\.pdf$/i, "")}${suffix}`, ".pdf", "document");
-const nonAscii = (s: string) => /[^\x20-\x7e]/.test(s);
 
 /* ---------- T024 password-protect PDF ---------- */
 
@@ -172,7 +172,7 @@ export function ProtectPdfTool({ slug, input, messages }: ToolUiProps<FileInputS
               </p>
             )}
             {password.length > 0 && password.length < 8 && <p className="text-warning">{ui.weak}</p>}
-            {(nonAscii(password) || (restrict && nonAscii(owner))) && (
+            {restrict && (appleDiffers(password) || appleDiffers(owner)) && (
               <p className="text-muted" data-testid="crypt-nonascii">
                 {ui.nonAscii}
               </p>
