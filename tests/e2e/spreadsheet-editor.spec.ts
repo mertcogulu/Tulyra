@@ -1407,6 +1407,22 @@ test.describe("Spreadsheet editor", () => {
     await expect(cell(page, "A6")).toHaveCSS("font-style", "normal");
     await expect(page.getByTestId("sheet-merged-A5")).toHaveCount(0);
     await expect(grid.locator('[data-fill="A6"]')).toHaveCount(0);
+    // Also when the browser sends the paste to the grid, and a second one with it.
+    await page.getByTestId("sheet-undo").click();
+    await expect(cell(page, "A6")).toHaveCount(0);
+    await clickCell(page, "A5");
+    await grid.evaluate((el, text) => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "V", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      for (let i = 0; i < 2; i++) {
+        const data = new DataTransfer();
+        data.setData("text/plain", text);
+        el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      }
+    }, text);
+    await expect(cell(page, "A6")).toHaveText("7");
+    await expect(cell(page, "A6")).toHaveCSS("font-style", "normal");
+    await page.getByTestId("sheet-undo").click();
+    await expect(cell(page, "A6")).toHaveCount(0);
     // Fill down.
     await clickCell(page, "A2");
     await page.keyboard.press("Shift+ArrowDown");
