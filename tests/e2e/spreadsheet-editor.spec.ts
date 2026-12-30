@@ -192,6 +192,17 @@ test.describe("Spreadsheet editor", () => {
     await expect(cell(page, "A3")).toHaveText("2026-12-30");
     await expect(cell(page, "A4")).toHaveText("1525");
     await expect(cell(page, "A5")).toHaveText("46387");
+    // The panels read their values the same way.
+    await clickCell(page, "C1");
+    await page.getByTestId("sheet-dv-open").click();
+    await page.getByTestId("sheet-dv-type").selectOption("decimal");
+    await page.getByTestId("sheet-dv-a").fill("12,5");
+    await page.getByTestId("sheet-dv-b").fill("1.500,5");
+    await page.getByTestId("sheet-dv-save").click();
+    await expect(page.getByTestId("sheet-dv")).toHaveCount(0);
+    await page.getByTestId("sheet-dv-open").click();
+    await expect(page.getByTestId("sheet-dv-a")).toHaveValue("12.5");
+    await expect(page.getByTestId("sheet-dv-b")).toHaveValue("1500.5");
   });
 
   test("Turkish page: pasted cells, sheets that rename with their references, and an ODS file", async ({ page }) => {

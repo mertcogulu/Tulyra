@@ -36,6 +36,12 @@ export function typedText(text: string, locale: string, before = ""): string {
   return plain === t ? text : plain;
 }
 
+/** The two values of a panel's fields; what wasn't changed stays as it was. */
+export function typedFields<T extends { a: string; b: string }>(draft: T, first: { a: string; b: string }, locale: string): T {
+  const read = (now: string, was: string) => (now === was ? now : typedText(now.trim(), locale, was));
+  return { ...draft, a: read(draft.a, first.a), b: read(draft.b, first.b) };
+}
+
 /** A pasted block or an opened CSV file: here the other cells of a column tell how its numbers and dates are written. */
 export function typedBlock(rows: string[][], locale: string): string[][] {
   const width = rows.reduce((w, r) => Math.max(w, r.length), 0);

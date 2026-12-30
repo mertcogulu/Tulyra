@@ -4638,3 +4638,8 @@ them into the plain numbers and ISO dates that cells keep; on English pages it r
 - "1.500" typed on a Turkish page is 1500, except in a cell that held a decimal number, so that changing 1.234 to 1.235 does what it looks like.
 - Pasted blocks and opened CSV files are read by column (D-275, D-276), and only where the column tells. An apostrophe keeps text as typed.
 - Formulas keep the point: a comma there separates arguments.
+
+## D-279 — Limits and comparisons in the page's language (2026-12-30)
+The values of entry rules, conditional formatting and filter comparisons are read like typed cells (D-278); fields that weren't changed stay
+as the file had them, and texts to look for and formulas are left alone. The limits of the sample data generator take a decimal comma.
+All other number fields of the site were checked and already did.

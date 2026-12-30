@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { literalCell } from "@/tools/office/sheet/model";
-import { typedBlock, typedText } from "@/tools/office/sheet/typed";
+import { typedBlock, typedFields, typedText } from "@/tools/office/sheet/typed";
 
 describe("typing into cells in the page's language", () => {
   it("reads numbers", () => {
@@ -16,6 +16,11 @@ describe("typing into cells in the page's language", () => {
     expect(["12/30/2026", "1/2/2026", "30/12/2026"].map((s) => typedText(s, "en"))).toEqual(["2026-12-30", "2026-01-02", "2026-12-30"]);
     expect(literalCell(typedText("30.12.2026 12:00", "tr"))).toBe(46386.5);
     for (const s of ["2026-12-30", "31.02.2026", "1.2.3", "10.0.0.1", "30.12.1850", "0532 123 45 67", "007,5", "5 kg", "=SUM(1,5)", "'12,5", "Ankara, 5", ""]) expect(typedText(s, "tr"), s).toBe(s);
+  });
+
+  it("reads the fields of rules and filters, but not those left as they were", () => {
+    expect(typedFields({ a: " 12,5 ", b: "30.12.2026" }, { a: "", b: "" }, "tr")).toEqual({ a: "12.5", b: "2026-12-30" });
+    expect(typedFields({ a: "1.500", b: "1.501" }, { a: "1.500", b: "1.500" }, "tr")).toEqual({ a: "1.500", b: "1.501" });
   });
 
   it("reads a pasted block by its columns, with or without titles", () => {

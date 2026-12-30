@@ -1,13 +1,16 @@
 "use client";
 
 /** The spreadsheet editor's panel for what may be entered in the selected cells: a list to choose from, or limits. */
+import { useI18n } from "@/components/layout/I18nProvider";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Validation } from "../validation";
 import { OPERATORS } from "../validation";
+import { typedFields } from "./typed";
 import { ENTRY_TYPES, entryDraft, entryRule, takesTwo, type EntryDraft, type EntryProblem } from "./validate";
 
 export function EntryPanel({ ui, rule, names, row, col, onChange, onClose }: { ui: Record<string, string>; rule: Validation | undefined; names?: ReadonlySet<string>; row: number; col: number; onChange: (rule: Omit<Validation, "ranges"> | null) => void; onClose: () => void }) {
+  const { locale } = useI18n();
   const [draft, setDraft] = useState<EntryDraft>(() => entryDraft(rule, row, col));
   const [problem, setProblem] = useState<EntryProblem | null>(null);
   const firstRef = useRef<HTMLSelectElement>(null);
@@ -16,14 +19,14 @@ export function EntryPanel({ ui, rule, names, row, col, onChange, onClose }: { u
     setDraft((x) => ({ ...x, ...d }));
     setProblem(null);
   };
+  const limits = !["none", "list", "custom"].includes(draft.type);
   const save = () => {
-    const next = entryRule(draft, rule, names);
+    const next = entryRule(limits ? typedFields(draft, entryDraft(rule, row, col), locale) : draft, rule, names);
     if (typeof next === "string") return setProblem(next);
     // Anything allowed, and no hint: no rule.
     onChange(next.type === "none" && !next.prompt ? null : next);
     onClose();
   };
-  const limits = !["none", "list", "custom"].includes(draft.type);
   const two = takesTwo(draft);
   const bad = problem ? { "aria-invalid": true as const, "aria-describedby": "sheet-dv-error" } : {};
   return (

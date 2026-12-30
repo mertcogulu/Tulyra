@@ -53,6 +53,9 @@ export interface GenerateError {
   error: "bad_range" | "no_choices" | "bad_name" | "duplicate_name";
 }
 
+/** A typed limit, with a decimal point or comma; "1,000" could be a thousand and isn't taken. */
+const limit = (s: string) => (/,\d{3}$/.test(s.trim()) ? NaN : Number(s.trim().replace(",", ".")));
+
 export function validateColumns(cols: Column[]): GenerateError | null {
   const seen = new Set<string>();
   for (let i = 0; i < cols.length; i++) {
@@ -62,8 +65,8 @@ export function validateColumns(cols: Column[]): GenerateError | null {
     if (seen.has(name)) return { column: i, error: "duplicate_name" };
     seen.add(name);
     if (c.type === "integer" || c.type === "decimal") {
-      const lo = Number(c.min);
-      const hi = Number(c.max);
+      const lo = limit(c.min);
+      const hi = limit(c.max);
       if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo > hi || (c.type === "integer" && (!Number.isInteger(lo) || !Number.isInteger(hi)))) return { column: i, error: "bad_range" };
     }
     if (c.type === "date") {
@@ -116,14 +119,14 @@ export function generateRows(cols: Column[], count: number, seed: number, locale
           row.push(`${ascii(first).toLowerCase()}.${ascii(last).toLowerCase()}${Math.floor(r() * 100)}@${pick(DOMAINS)}`);
           break;
         case "integer": {
-          const lo = Number(c.min);
-          const hi = Number(c.max);
+          const lo = limit(c.min);
+          const hi = limit(c.max);
           row.push(lo + Math.floor(r() * (hi - lo + 1)));
           break;
         }
         case "decimal": {
-          const lo = Number(c.min);
-          const hi = Number(c.max);
+          const lo = limit(c.min);
+          const hi = limit(c.max);
           const d = Math.min(10, Math.max(0, c.digits));
           row.push(Number((lo + r() * (hi - lo)).toFixed(d)));
           break;

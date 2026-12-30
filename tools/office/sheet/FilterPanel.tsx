@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { AUTO_TEXT, DATE_PERIODS, type FilterColumn } from "../filter";
 import { draftColumn, FILTER_KINDS, filterDraft, isColor, isTest, isTop, MAX_ITEMS, TEST_KINDS, type FilterDraft, type FilterItem, type FilterKind } from "./filter";
+import { typedFields } from "./typed";
 
 /** Most values listed at once; searching finds the others. */
 const LISTED = 300;
@@ -47,7 +48,10 @@ export function FilterPanel({ ui, columns, col, column, items, colors, locale, o
     change({ off });
   };
   const apply = () => {
-    const next = draftColumn(draft, col, items);
+    // What is compared is read as cells are typed; what is looked for in texts stays as it is.
+    const typed = typedFields(draft, filterDraft(column, items), locale);
+    const reads = (k: FilterKind) => isTest(k) && !/contain|begin|start|end/i.test(k);
+    const next = draftColumn({ ...draft, a: reads(draft.kind) ? typed.a : draft.a, b: reads(draft.kind2) ? typed.b : draft.b }, col, items);
     if (next === "value" || next === "tick" || next === "count") {
       setProblem(next);
       if (next !== "tick") firstRef.current?.focus();

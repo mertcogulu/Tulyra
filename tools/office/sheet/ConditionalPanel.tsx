@@ -1,12 +1,14 @@
 "use client";
 
 /** The spreadsheet editor's panel for conditional formatting: the sheet's rules, and fields to add or change one. */
+import { useI18n } from "@/components/layout/I18nProvider";
 import { ArrowDown, ArrowUp, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { format } from "@/lib/i18n/format";
 import type { CondRule } from "../conditional";
 import { anchorOf } from "../conditional";
 import { canStop, COND_BARS, COND_ICONS, COND_SCALES, CONDITIONS, draftOf, moveRule, parseRanges, rangesText, ruleOf, valuesOf, wantsLook, type CondDraft, type Condition, type CondProblem } from "./cond-edit";
+import { typedFields } from "./typed";
 import { CondIcon } from "./CondIcon";
 import { cellName } from "./formula";
 import { DEFAULT_ICONS } from "./icons";
@@ -38,6 +40,7 @@ export function ConditionalPanel({ ui, rules = EMPTY, names, selection, onChange
     movedRef.current = { to: i + by, by };
     onChange(moveRule(rules, i, by));
   };
+  const { locale } = useI18n();
   const at = editing ? rules.indexOf(editing) : -1;
   const from = at >= 0 ? editing! : undefined;
   const change = (d: Partial<CondDraft>) => {
@@ -59,7 +62,8 @@ export function ConditionalPanel({ ui, rules = EMPTY, names, selection, onChange
     setDraft(fresh());
   };
   const save = () => {
-    const rule = ruleOf(draft, from, names);
+    const compares = valuesOf(draft.condition) > 0 && !["formula", "top", "bottom", "contains", "notContains"].includes(draft.condition);
+    const rule = ruleOf(compares ? typedFields(draft, (from && draftOf(from)) ?? { a: "", b: "" }, locale) : draft, from, names);
     if (typeof rule === "string") return setProblem(rule);
     // A new rule comes first, as in Excel.
     onChange(from ? rules.map((r, i) => (i === at ? rule : r)) : [rule, ...rules]);
