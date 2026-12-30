@@ -34,7 +34,7 @@ export function splitOutside(text: string, at: (ch: string) => boolean): string[
 }
 
 /** "Sheet1.A1:Sheet1.B5 Sheet1.D2" as ranges. */
-const targetRanges = (address: string) =>
+export const targetRanges = (address: string) =>
   parseSqref(
     splitOutside(address, (ch) => /\s/.test(ch))
       .filter(Boolean)
