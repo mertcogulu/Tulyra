@@ -313,6 +313,9 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   const clip = useRef<{ text: string; block: string[][]; row: number; col: number; shift: boolean; look: CopiedLook } | null>(null);
   /** Takes the paste of Ctrl+Shift+V (values only): browsers send that one only to text fields. */
   const plainRef = useRef<HTMLTextAreaElement>(null);
+  /** After Ctrl+Shift+V: the next paste takes values only wherever the browser sends it, and one more from the same key is ignored. */
+  const plainPaste = useRef<"off" | "armed" | "done">("off");
+  const plainTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const drag = useRef(false);
   const pointerType = useRef("mouse");
 
@@ -1043,14 +1046,20 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
 
   const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== bodyRef.current) return;
+    plainPaste.current = "off";
     const k = e.key;
     // Ctrl or Cmd shortcuts; Ctrl+Alt is AltGr on Windows keyboards and types characters.
     const shortcut = (e.ctrlKey || e.metaKey) && !(e.ctrlKey && e.altKey);
     const arrow = ARROWS[k];
     if (shortcut && e.shiftKey && k.toLowerCase() === "v") {
+      plainPaste.current = "armed";
       plainRef.current?.focus({ preventScroll: true });
       // Back to the grid, also when nothing was pasted.
-      setTimeout(() => document.activeElement === plainRef.current && focusGrid(), 300);
+      clearTimeout(plainTimer.current);
+      plainTimer.current = setTimeout(() => {
+        plainPaste.current = "off";
+        if (document.activeElement === plainRef.current) focusGrid();
+      }, 300);
       return;
     }
     if (arrow) {
@@ -1228,9 +1237,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
     if (cut) apply((bk) => clearLook(setCells(bk, sheet, block.flatMap((line, r) => line.flatMap((raw, c) => (raw === "" ? [] : [{ row: b.top + r, col: b.left + c, raw: "" }])))), sheet, box));
   };
   const onPaste = (e: ClipboardEvent<HTMLElement>) => {
-    const plain = e.target === plainRef.current;
-    if (e.target !== bodyRef.current && !plain) return;
-    if (plain) focusGrid();
+    const inPlain = e.target === plainRef.current;
+    if (e.target !== bodyRef.current && !inPlain) return;
+    if (inPlain) focusGrid();
+    if (plainPaste.current === "done") return e.preventDefault();
+    const plain = inPlain || plainPaste.current === "armed";
+    if (plain) plainPaste.current = "done";
     const text = e.clipboardData.getData("text/plain");
     if (plain || text) e.preventDefault();
     if (!text) return;

@@ -3966,6 +3966,7 @@ Copying, cutting and filling cells in the spreadsheet editor carried only their 
 - **Rules:** a rule copied within a sheet gets the new cells added to it; on another sheet it becomes a new rule. Its
   relative references go with the cells. Ranges that touch are joined, so filling doesn't leave a rule in pieces.
 - **Cutting** takes the look away with the contents, at once, as one step of undo.
-- **Values only:** Ctrl+Shift+V, and text from other programs, which leaves the look of the cells as it is.
+- **Values only:** Ctrl+Shift+V, and text from other programs, which leaves the look of the cells as it is. It holds wherever the browser
+  sends the paste (Chromium on Linux sent it to the grid), and one key press pastes once.
 - One copied cell pasted on a merged cell fills it without splitting it, or writing into the cells it covers.
 - Only formatting copied in this tab is known: the clipboard itself gets plain text.
