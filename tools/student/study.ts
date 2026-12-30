@@ -108,6 +108,8 @@ const editionText = (e: string) => {
   const last = n % 100 > 10 && n % 100 < 14 ? 0 : n % 10;
   return `${n}${["th", "st", "nd", "rd"][last] ?? "th"}`;
 };
+/** "p." for one page, "pp." for more: "10–25", "5, 9". */
+const pageMark = (p: string) => (/[–,;&]/.test(p) ? "pp." : "p.");
 const pagesRange = (p: string) => p.trim().replace(/\s*[-–—]+\s*/g, "–");
 const doiUrl = (doi: string) => {
   const d = doi.trim().replace(/^(?:https?:\/\/)?(?:dx\.)?doi\.org\//i, "").replace(/^doi:\s*/i, "");
@@ -165,6 +167,8 @@ export function cite(s: Source, style: CitationStyle): Run[] {
   const link = doiUrl(s.doi) || s.url.trim();
   const pages = pagesRange(s.pages);
   const edition = editionText(s.edition);
+  // A title that ends in a mark of its own gets no full stop.
+  const stop = /[.?!]$/.test(title) ? " " : ". ";
   const r: Run[] = [];
   const t = (text: string) => r.push({ text });
   const i = (text: string) => r.push({ text, italic: true });
@@ -187,10 +191,10 @@ export function cite(s: Source, style: CitationStyle): Run[] {
       else t(title);
     }
     if (s.type === "book") {
-      if (who) t(edition ? ` (${edition} ed.). ` : ". ");
+      if (who) t(edition ? ` (${edition} ed.). ` : stop);
       if (s.publisher) t(`${end(s.publisher)} `);
     } else if (s.type === "article") {
-      if (who) t(". ");
+      if (who) t(stop);
       if (container) {
         i(container);
         if (s.volume) {
@@ -202,15 +206,15 @@ export function cite(s: Source, style: CitationStyle): Run[] {
         t(". ");
       }
     } else if (s.type === "website") {
-      if (who) t(". ");
+      if (who) t(stop);
       if (container && container !== who) t(`${end(container)} `);
     } else {
-      if (who) t(". ");
+      if (who) t(stop);
       if (container) {
         t("In ");
         if (s.editors.length) t(`${editorsList(s.editors, (p) => (p.first ? `${initials(p.first)} ${p.last}` : p.last))} (${s.editors.length > 1 ? "Eds." : "Ed."}), `);
         i(container);
-        if (pages) t(` (pp. ${pages})`);
+        if (pages) t(` (${pageMark(pages)} ${pages})`);
         t(". ");
       }
       if (s.publisher) t(`${end(s.publisher)} `);
@@ -223,7 +227,7 @@ export function cite(s: Source, style: CitationStyle): Run[] {
     if (quoted) t(`“${end(title)}” `);
     else {
       i(title);
-      t(". ");
+      t(stop);
     }
     const parts: Run[][] = [];
     if (s.type === "chapter" && container) parts.push([{ text: container, italic: true }]);
@@ -235,7 +239,7 @@ export function cite(s: Source, style: CitationStyle): Run[] {
     if (s.publisher && !(s.type === "website" && s.publisher === container)) parts.push([{ text: s.publisher }]);
     const date = [s.day && s.type === "website" ? String(Number(s.day) || s.day) : "", s.month && s.type !== "book" ? monthName(s.month, MLA_MONTHS) : "", year].filter(Boolean).join(" ");
     if (date) parts.push([{ text: date }]);
-    if (pages) parts.push([{ text: `${pages.includes("–") ? "pp." : "p."} ${pages}` }]);
+    if (pages) parts.push([{ text: `${pageMark(pages)} ${pages}` }]);
     if (link) parts.push([{ text: link.replace(/^https?:\/\//, s.doi ? "https://" : "") }]);
     parts.forEach((p, k) => {
       r.push(...p);
@@ -310,7 +314,7 @@ const ARTICLES = /^(?:the|a|an|der|die|das|le|la|les|el|los|las|il|lo)\s+/i;
 export function sortKey(entry: string, ignoreArticles: boolean): string {
   let k = entry
     .trim()
-    .replace(/^\[?\d+[.)\]]\s*/, "")
+    .replace(/^\[?\d{1,3}[.)\]]\s*/, "")
     .replace(/^[“”"'‘’*_(]+/, "");
   if (ignoreArticles) k = k.replace(ARTICLES, "");
   return k;
@@ -318,8 +322,8 @@ export function sortKey(entry: string, ignoreArticles: boolean): string {
 
 export function sortBibliography(text: string, o: SortOptions): { entries: string[]; removed: number } {
   const raw = (o.blankLineSeparated ? text.split(/\n\s*\n/) : text.split(/\n/)).map((e) => e.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean);
-  // Strip any existing numbering so re-sorting a numbered list works.
-  const cleaned = raw.map((e) => e.replace(/^\[\d+\]\s*|^\d+[.)]\s+/, ""));
+  // Strip any existing numbering (not a year: "1984. London: …") so re-sorting a numbered list works.
+  const cleaned = raw.map((e) => e.replace(/^\[\d+\]\s*|^\d{1,3}[.)]\s+/, ""));
   const coll = new Intl.Collator(o.locale, { sensitivity: "base", numeric: true, ignorePunctuation: true });
   let list = cleaned;
   let removed = 0;

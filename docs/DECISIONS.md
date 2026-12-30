@@ -4803,3 +4803,10 @@ more than 100 million pixels and a TIFF with more than 1,000 channels are refuse
   front are read and copied right, also with the plain sizes old versions of iTunes wrote. WAV chunks get the size they have and their padding byte.
 - **Pages browsers may read otherwise (D-293, D-294):** end tags stay as written too. The result is now compared with the page itself: if anything but white
   space next to tags differs, the page is returned unchanged. So safety no longer depends on having thought of every part.
+
+## D-297 — Student and engineering tools reviewed (2026-12-30)
+- **Flash cards:** decks exported by Anki are HTML by default; their cards showed tags and entities, and the deck, note type and tags became part of the answer.
+  The header lines are followed now (separator, HTML, columns). Fronts that start with "#" are quoted in exports, as Anki takes such lines for remarks.
+- **Citations:** a title that ends in "?" or "!" gets no full stop after it; one page is "p.", several are "pp." in APA and MLA. The bibliography sorter no longer
+  takes a year at the start of an entry for a number.
+- **Electrical tools:** "470R" and "R47" are read, as well as "4R7".

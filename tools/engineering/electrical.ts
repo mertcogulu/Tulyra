@@ -17,6 +17,9 @@ export function parseSI(text: string, locale?: string): number {
   // Resistor notation: 4k7 = 4.7k, 2R2 = 2.2.
   const rkm = /^(\d+)([pnuµμmkKMGR])(\d+)$/u.exec(t);
   if (rkm) return Number(`${rkm[1]}.${rkm[3]}`) * (rkm[2] === "R" ? 1 : PREFIX[rkm[2]!]!);
+  // 470R = 470, R47 = 0.47.
+  if (/^\d+R$/.test(t)) return Number(t.slice(0, -1));
+  if (/^R\d+$/.test(t)) return Number(`0.${t.slice(1)}`);
   const m = /^(.*?)([pnuµμmkKMG])?$/u.exec(t)!;
   const n = parseNumber(m[1]!, locale);
   return Number.isNaN(n) ? NaN : n * (m[2] ? PREFIX[m[2]]! : 1);

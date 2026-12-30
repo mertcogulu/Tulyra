@@ -5,6 +5,8 @@
  * format (Moodle) and JSON.
  */
 
+import { decodeHtmlEntities } from "@/tools/text/html-entities";
+
 export interface Card {
   front: string;
   back: string;
@@ -69,8 +71,28 @@ export function detectSeparator(text: string): Separator {
   return sc > c ? "semicolon" : "comma";
 }
 
-/** Anki exports start with "#separator:tab", "#html:true" and similar header lines. */
-const ANKI_HEADER = /^#[a-z ]+:/i;
+/** Anki exports start with "#separator:tab", "#html:true", "#tags column:3" and similar header lines. */
+const ANKI_HEADER = /^#([a-z ]+):(.*)$/i;
+const ANKI_SEPARATORS: Record<string, string> = { tab: "\t", comma: ",", semicolon: ";", pipe: "|", colon: ":", space: " " };
+
+/** The text of a card written in HTML: line breaks for <br>, blocks and list items, a mark for pictures and sounds. */
+function cardText(html: string): string {
+  // Ten times what a card keeps is enough, however long the field is.
+  const s = html
+    .slice(0, 10 * MAX_FIELD)
+    .replace(/<(?:style|script)\b[^>]*>[\s\S]*?<\/(?:style|script)>/gi, "")
+    .replace(/[ \t]*[\r\n]+[ \t]*/g, " ")
+    .replace(/<img\b[^>]*>/gi, " [🖼] ")
+    .replace(/<\/(?:td|th)>/gi, " ")
+    .replace(/<(?:br|\/?(?:div|p|li|ul|ol|tr|table|h[1-6]|hr|pre|blockquote))\b[^>]*>/gi, "\n")
+    .replace(/<\/?[a-z][^>]*>/gi, "");
+  return decodeHtmlEntities(s)
+    .replace(/\u00a0/g, " ")
+    .replace(/\[sound:[^\]]*\]/g, "[♪]")
+    .replace(/ {2,}/g, " ")
+    .replace(/ *\n\s*/g, "\n")
+    .trim();
+}
 
 export interface ParsedDeck {
   cards: Card[];
@@ -106,8 +128,20 @@ export function parseDeck(text: string, sep?: Separator): ParsedDeck {
     }
   }
   const lines = trimmed.split(/\r?\n/);
-  const body = lines.filter((l, i) => !(i < 6 && ANKI_HEADER.test(l))).join("\n");
-  const rows = splitDelimited(body, SEP[sep ?? detectSeparator(body)]);
+  const settings = new Map<string, string>();
+  let first = 0;
+  for (; first < Math.min(12, lines.length); first++) {
+    const m = ANKI_HEADER.exec(lines[first]!);
+    if (!m) break;
+    settings.set(m[1]!.trim().toLowerCase(), m[2]!.trim());
+  }
+  const body = lines.slice(first).join("\n");
+  const named = settings.get("separator") ?? "";
+  const mark = sep ? SEP[sep] : (ANKI_SEPARATORS[named.toLowerCase()] ?? (named.length === 1 ? named : SEP[detectSeparator(body)]));
+  // Columns that say where a card belongs aren't part of its text.
+  const aside = new Set(["guid", "notetype", "deck", "tags"].map((k) => Number(settings.get(`${k} column`)) - 1));
+  const html = settings.get("html")?.toLowerCase() === "true";
+  const rows = splitDelimited(body, mark).map((r) => r.filter((_, i) => !aside.has(i)).map((f) => (html ? cardText(f) : f)));
   const cards: Card[] = [];
   let skipped = 0;
   for (const r of rows) {
@@ -125,7 +159,8 @@ export function parseDeck(text: string, sep?: Separator): ParsedDeck {
 }
 
 function quote(field: string, sep: string): string {
-  return field.includes(sep) || /["\r\n]/.test(field) || field !== field.trim() ? `"${field.replace(/"/g, '""')}"` : field;
+  // A line that starts with "#" is a remark to Anki.
+  return field.includes(sep) || /^#|["\r\n]/.test(field) || field !== field.trim() ? `"${field.replace(/"/g, '""')}"` : field;
 }
 
 export type DeckFormat = "tsv" | "csv" | "json" | "md";

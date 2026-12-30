@@ -7,6 +7,7 @@ describe("Electrical calculators", () => {
     expect(parseSI("4,7 kΩ", "tr")).toBeCloseTo(4700);
     expect(parseSI("4k7")).toBeCloseTo(4700);
     expect(parseSI("2R2")).toBeCloseTo(2.2);
+    expect(["470R", "R47", "0R", "R", "R4R"].map((x) => parseSI(x))).toEqual([470, 0.47, 0, NaN, NaN]);
     expect(parseSI("20mA")).toBeCloseTo(0.02);
     expect(parseSI("1M")).toBe(1e6);
     expect(parseSI("470µ")).toBeCloseTo(470e-6);
