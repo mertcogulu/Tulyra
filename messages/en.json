@@ -22797,7 +22797,7 @@
         },
         {
           "q": "Can I print a sheet or save it as a PDF?",
-          "a": "Yes. Choose this sheet, the selected cells or all sheets, the paper and its orientation, and Print or save as PDF (or press Ctrl+P in the editor); for a PDF, choose “Save as PDF” as the printer. Wide sheets are made smaller to fit the paper, frozen rows repeat on every page, and hidden rows and columns are left out. Nothing is uploaded. Paper, orientation, margins, grid lines, the print area and the rows repeated on each page are read from XLSX, ODS and XLS files and saved in them. Scaling is kept in the file but not used when printing here; page headers and footers are kept in XLSX and XLS, not in ODS."
+          "a": "Yes. Choose this sheet, the selected cells or all sheets, the paper and its orientation, and Print or save as PDF (or press Ctrl+P in the editor); for a PDF, choose “Save as PDF” as the printer. Wide sheets are made smaller to fit the paper, frozen rows repeat on every page, and hidden rows and columns are left out. Nothing is uploaded. Paper, orientation, margins, size, grid lines, the print area and the rows and columns repeated on each page are read from XLSX, ODS and XLS files and saved in them. Page headers and footers aren’t printed here; XLSX and XLS files keep them, ODS files don’t."
         },
         {
           "q": "Can a cell have a drop-down list?",
@@ -22994,7 +22994,7 @@
         "gridLines": "Grid lines",
         "printEmpty": "There is nothing to print.",
         "printTooLarge": "That is too much to print at once: select at most {max} cells and print the selection.",
-        "printHelp": "A sheet wider than the paper is made smaller, down to half size; past that its columns go over several pages. Frozen rows repeat at the top of each page. For a PDF, choose “Save as PDF” as the printer.",
+        "printHelp": "With the automatic size, a sheet wider than the paper is made smaller, down to half size; past that its columns go over several pages. Frozen rows repeat at the top of each page. For a PDF, choose “Save as PDF” as the printer.",
         "limitXls": "The .xls format holds at most 65,536 rows, 256 columns and 32,767 characters per cell: anything beyond that is left out. Choose .xlsx to keep everything.",
         "conditionalNote": "Conditional formatting is kept in .xlsx, .ods and partly in .xls files: this format is saved without it.",
         "note": "Charts from opened files are not kept: the editor keeps values, formulas, column widths, row heights, hidden rows and columns, frozen panes, links, notes, merged cells and the formatting it can change, fonts and text sizes included.",
@@ -23192,11 +23192,18 @@
         "printAreaIs": "Print area: {cells}",
         "printAreaSet": "Print only the selected cells",
         "printAreaClear": "Clear print area",
-        "printTitles": "Rows to repeat on each page",
+        "printTitles": "Rows to repeat",
         "printTitlesBad": "Enter row numbers such as 1 or 1:2.",
         "pageNote": "Print settings aren’t kept in .csv files.",
         "pageNoteOds": "Page headers and footers aren’t kept in .ods files; .xlsx keeps them.",
-        "pageNoteXls": "Separate headers and footers for the first or even pages are kept only in .xlsx files."
+        "pageNoteXls": "Separate headers and footers for the first or even pages are kept only in .xlsx files.",
+        "printTitleCols": "Columns to repeat",
+        "printTitleColsBad": "Enter columns such as A or A:B.",
+        "printSize": "Size",
+        "printSizeAuto": "Automatic",
+        "printSizeWide": "Fit all columns on a page",
+        "printSizeOne": "Fit on one page",
+        "printSizeFile": "Fit as set in the file"
       }
     },
     "presentation-editor": {

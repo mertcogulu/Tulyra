@@ -109,7 +109,7 @@ import { EntryPanel } from "./EntryPanel";
 import type { Validation } from "../validation";
 import { allows, entryDraft, listItems, MAX_OFFERED, setValidation, takesTwo, validationAt } from "./validate";
 import { rangesText, setRules } from "./cond-edit";
-import { MAX_PRINT_CELLS, printArea, printedCells, sheetToPrintHtml, type PrintRange } from "./print";
+import { MAX_PRINT_CELLS, printArea, printedCells, PrintTooLarge, sheetToPrintHtml, type PrintRange } from "./print";
 import { currentRegion, looksLikeHeader, sortRange, type Range } from "./sort";
 import { firstShown } from "../tabs";
 import { addSheet, bookFromSheets, Calculator, type CellEdit, copySheet, hideSheet, moveSheet, setSheetPage, setTabColor, deleteSheet, type EditBook, freeSheetName, insertDelete, isFormula, normalizeInput, odsSheets, pasteEdits, renameSheet, setCells, mergeCells, nameSet, setStyles, unmergeCells, setWidths, setHeights, setFreeze, setHidden, sheetSize, ruledSheets, valueSheets, xlsxSheets } from "./model";
@@ -287,6 +287,9 @@ function selectionName(s: Selection, b = box(s)): string {
 
 /** The size of conditional formatting's icons. */
 const ICON = 14;
+/** The sizes to print at that are always offered: automatic, pages across x down, and percents. */
+const PRINT_SIZES = new Set(["0", "1x0", "1x1", "50", "75", "90", "125", "150"]);
+
 export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<FileInputSpec>) {
   const ui = (messages as { ui: Ui }).ui;
   const { common, locale } = useI18n();
@@ -1630,6 +1633,8 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
   /* ----- printing: the tables of print.ts, on the paper chosen ----- */
 
   const sheetPage = book.sheets[sheet]!.page;
+  const fitTo = sheetPage?.fit && (sheetPage.fit.wide || sheetPage.fit.tall) ? sheetPage.fit : undefined;
+  const printSize = fitTo ? `${fitTo.wide}x${fitTo.tall}` : String(sheetPage?.scale ?? 0);
   const paper = sheetPage?.paper ?? defaultPaper(locale);
   const changePage = (change: Partial<SheetPage>) => apply((bk) => setSheetPage(bk, sheet, change));
   const turned = withPaper(withMargins(DEFAULT_PAGE, "narrow"), paper, !!sheetPage?.landscape);
@@ -1649,11 +1654,20 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
       }
     }
     const count = areas.reduce((n, a) => n + printedCells(book, a.sheet, a.range), 0);
-    if (!count || count > MAX_PRINT_CELLS) {
-      setPrintNote(count ? format(ui.printTooLarge!, { max: nf.format(MAX_PRINT_CELLS) }) : ui.printEmpty!);
+    const tooLarge = () => setPrintNote(format(ui.printTooLarge!, { max: nf.format(MAX_PRINT_CELLS) }));
+    if (count > MAX_PRINT_CELLS) return tooLarge();
+    if (!count) {
+      setPrintNote(ui.printEmpty!);
       return;
     }
-    const html = areas.flatMap((a) => sheetToPrintHtml(book, calc, a.sheet, a.range, { page: printPage, locale, gridLines: !!sheetPage?.gridLines, textPx: spillPx(a.sheet) })).join("");
+    const budget = { cells: MAX_PRINT_CELLS };
+    let html: string;
+    try {
+      html = areas.flatMap((a) => sheetToPrintHtml(book, calc, a.sheet, a.range, { page: printPage, locale, gridLines: !!sheetPage?.gridLines, textPx: spillPx(a.sheet), budget })).join("");
+    } catch (e) {
+      if (e instanceof PrintTooLarge) return tooLarge();
+      throw e;
+    }
     // The copy is in the page before the print dialog opens, and goes when printing ends.
     flushSync(() => {
       setPrintNote(null);
@@ -3447,6 +3461,28 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
                 <option value="landscape">{ui.landscape}</option>
               </select>
             </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span>{ui.printSize}</span>
+              <select
+                className="input min-h-11"
+                value={printSize}
+                onChange={(e) => {
+                  const [wide, tall] = e.target.value.split("x").map(Number);
+                  changePage(tall !== undefined ? { fit: { wide: wide!, tall }, scale: undefined } : { fit: undefined, scale: wide || undefined });
+                }}
+                data-testid="sheet-print-size"
+              >
+                <option value="0">{ui.printSizeAuto}</option>
+                <option value="1x0">{ui.printSizeWide}</option>
+                <option value="1x1">{ui.printSizeOne}</option>
+                {[50, 75, 90, 125, 150].map((n) => (
+                  <option key={n} value={n}>
+                    {nf.format(n)}%
+                  </option>
+                ))}
+                {!PRINT_SIZES.has(printSize) && <option value={printSize}>{printSize.includes("x") ? ui.printSizeFile : `${nf.format(Number(printSize))}%`}</option>}
+              </select>
+            </label>
             <label className="flex min-h-11 items-center gap-2 text-sm">
               <input type="checkbox" checked={!!sheetPage?.gridLines} onChange={(e) => changePage({ gridLines: e.target.checked || undefined })} data-testid="sheet-grid-lines" />
               {ui.gridLines}
@@ -3456,11 +3492,12 @@ export function SpreadsheetEditorTool({ slug, input, messages }: ToolUiProps<Fil
             </button>
           </div>
           <PrintArea
-            key={`${sheet}:${sheetPage?.titleRows?.join() ?? ""}`}
+            key={sheet}
             ui={ui}
             page={sheetPage}
             onArea={(on) => changePage({ areas: on ? [{ top: b.top, left: b.left, bottom: b.bottom, right: b.right }] : undefined })}
             onRows={(rows) => changePage({ titleRows: rows ?? undefined })}
+            onCols={(cols) => changePage({ titleCols: cols ?? undefined })}
           />
           {book.sheets.some((s) => (saveFormat === "csv" ? s.page : saveFormat === "ods" ? s.page?.running : saveFormat === "xls" && s.page?.running?.parts.some(([k]) => !k.startsWith("odd")))) && (
             <p className="text-muted text-xs" data-testid="sheet-page-note">

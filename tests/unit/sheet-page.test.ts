@@ -1,8 +1,8 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { parseRows, type SheetPage } from "../../tools/office/sheet-page";
+import { parseCols, parseRows, type SheetPage } from "../../tools/office/sheet-page";
 import { bookFromSheets, Calculator, insertDelete, setSheetPage, xlsxSheets, type EditBook } from "../../tools/office/sheet/model";
-import { sheetToPrintHtml } from "../../tools/office/sheet/print";
+import { columnPages, fitScale, PrintTooLarge, sheetToPrintHtml } from "../../tools/office/sheet/print";
 import { DEFAULT_PAGE } from "../../tools/office/page-setup";
 import { readXlsx, writeXlsx } from "../../tools/office/xlsx";
 
@@ -73,5 +73,45 @@ describe("print settings of sheets", () => {
   it("read typed rows", () => {
     expect(["", "3", "1:2", "$4:$2", " 1 - 2 "].map(parseRows)).toEqual([null, [2, 2], [0, 1], [1, 3], [0, 1]]);
     expect(["a", "0", "1:", "9999999", "1:2:3"].map(parseRows)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+
+  it("read typed columns", () => {
+    expect(["", "c", "A:B", "$AB:$A"].map(parseCols)).toEqual([null, [2, 2], [0, 1], [0, 27]]);
+    expect(["1", "ABCD", "XFE", "A:"].map(parseCols)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it("print at the size a sheet sets", () => {
+    expect(columnPages([400, 400], 600, 1)).toEqual({ scale: 1, pages: [[0, 0], [1, 1]] });
+    expect(columnPages([100, 100, 100, 100, 100], 300, 1, 100).pages).toEqual([[0, 2], [3, 4]]);
+    const across = (pages: number) => ({ sizes: [300, 300, 300, 300], room: 600, lead: 0, pages });
+    const down = (pages: number) => ({ sizes: Array(100).fill(20), room: 500, lead: 20, pages });
+    expect([fitScale(across(1), down(0)), fitScale(across(2), down(0)), fitScale(across(0), down(1)), fitScale(across(1), down(1))]).toEqual([0.5, 1, 0.25, 0.25]);
+    expect(fitScale(across(0), { ...down(1), sizes: Array(5000).fill(20) })).toBe(0.1);
+    const cells = [Array.from({ length: 30 }, (_, i) => `c${i}`)];
+    const tables = (page: SheetPage) => {
+      const book: EditBook = { sheets: [{ name: "S", cells, page }] };
+      return sheetToPrintHtml(book, new Calculator(book), 0, box(0, 0, 0, 29), { page: DEFAULT_PAGE, locale: "en", gridLines: false }).map((x) => [...x.matchAll(/>(c\d+)</g)].map((m) => m[1]!));
+    };
+    expect(tables({ fit: { wide: 1, tall: 0 } }).map((t) => t.length)).toEqual([30]);
+    expect(tables({ scale: 100 }).length).toBeGreaterThan(tables({}).length);
+    // Each page starts with the repeated column, and every other column is printed once.
+    const all = tables({ titleCols: [0, 0] });
+    expect(all.length).toBeGreaterThan(1);
+    expect(all.every((t) => t[0] === "c0")).toBe(true);
+    expect(["c0", ...all.flatMap((t) => t.slice(1))]).toEqual(cells[0]);
+  });
+
+  it("count repeated cells before laying them out", () => {
+    // Narrow columns repeated on the page of each of many wide ones.
+    const cols = 2000;
+    const book: EditBook = { sheets: [{ name: "S", cells: [Array(cols).fill("x")], widths: Array.from({ length: cols }, (_, c) => (c < 60 ? 0.1 : 200)), page: { titleCols: [0, 59] } }] };
+    const print = (budget?: { cells: number }) => sheetToPrintHtml(book, new Calculator(book), 0, box(0, 0, 0, cols - 1), { page: DEFAULT_PAGE, locale: "en", gridLines: false, ...(budget ? { budget } : {}) });
+    expect(() => print()).toThrow(PrintTooLarge);
+    // What one sheet takes is gone for the next.
+    const small: EditBook = { sheets: [{ name: "S", cells: [["a", "b"], ["c", "d"]] }] };
+    const budget = { cells: 7 };
+    const two = () => sheetToPrintHtml(small, new Calculator(small), 0, box(0, 0, 1, 1), { page: DEFAULT_PAGE, locale: "en", gridLines: false, budget });
+    expect([two().length, budget.cells]).toEqual([1, 3]);
+    expect(two).toThrow(PrintTooLarge);
   });
 });

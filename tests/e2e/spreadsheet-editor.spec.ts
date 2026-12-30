@@ -1311,8 +1311,14 @@ test.describe("Spreadsheet editor", () => {
     await titles.fill("1:2");
     await titles.press("Enter");
     await page.getByTestId("sheet-paper").selectOption("a4");
+    await expect(page.getByTestId("sheet-print-size")).toHaveValue("0");
+    await page.getByTestId("sheet-print-size").selectOption("75");
+    await page.getByTestId("sheet-print-size").selectOption("1x1");
+    await page.getByTestId("sheet-print-cols").fill("a");
+    await page.getByTestId("sheet-print-cols").press("Enter");
+    await expect(page.getByTestId("sheet-print-cols")).toHaveValue("A:A");
     const saved = readXlsx(new Uint8Array(readFileSync((await downloadResult(page, "page.xlsx")).path)), { page: true }).sheets[0]!.page;
-    expect(saved).toEqual({ paper: "a4", landscape: true, margins, titleRows: [0, 1], areas: [{ top: 1, left: 0, bottom: 1, right: 0 }] });
+    expect(saved).toEqual({ paper: "a4", landscape: true, margins, titleRows: [0, 1], titleCols: [0, 0], fit: { wide: 1, tall: 1 }, areas: [{ top: 1, left: 0, bottom: 1, right: 0 }] });
     await expect(page.getByTestId("sheet-page-note")).toHaveCount(0);
     await page.getByTestId("sheet-format").selectOption("ods");
     await expect(page.getByTestId("sheet-page-note")).toHaveCount(0);
