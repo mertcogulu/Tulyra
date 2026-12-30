@@ -84,3 +84,10 @@ describe("CSS checks", () => {
     expect(cssStats(SRC)).toEqual({ rules: 7, declarations: 9 });
   });
 });
+
+describe("empty custom properties", () => {
+  it("keep a space, which older browsers need", () => {
+    expect(minifyCss("a { --x: ; --y:; color: red }", { keepLicense: false, removeEmpty: true })).toBe("a{--x: ;--y: ;color:red}");
+    expect(minifyCss("a { --x: ; }", { keepLicense: false, removeEmpty: true })).toBe("a{--x: }");
+  });
+});

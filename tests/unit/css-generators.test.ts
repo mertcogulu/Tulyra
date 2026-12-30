@@ -44,5 +44,7 @@ describe("CSS generators", () => {
     expect(s[3]!.px).toBeCloseTo(12.8);
     expect(scaleCss(s, "rem")).toBe(":root {\n  --step-2: 1.5625rem;\n  --step-1: 1.25rem;\n  --step-0: 1rem;\n  --step--1: 0.8rem;\n}");
     expect(typeScale(16, 1, 2, 1)).toBeNull();
+    // A rem is the root size of the page, not the base chosen here.
+    expect(scaleCss(typeScale(18, 1.5, 1, 0)!, "rem")).toBe(":root {\n  --step-1: 1.6875rem;\n  --step-0: 1.125rem;\n}");
   });
 });

@@ -99,6 +99,7 @@ export const SCALE_RATIOS: Record<string, number> = {
 export interface ScaleStep {
   step: number;
   px: number;
+  /** In the page's root size, 16px unless a page changes it: a base of 18px is 1.125rem. */
   rem: number;
 }
 
@@ -108,7 +109,7 @@ export function typeScale(base: number, ratio: number, up: number, down: number)
   const out: ScaleStep[] = [];
   for (let step = up; step >= -down; step--) {
     const px = base * ratio ** step;
-    out.push({ step, px, rem: px / base });
+    out.push({ step, px, rem: pxToRem(px) });
   }
   return out;
 }

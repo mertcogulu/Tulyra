@@ -282,7 +282,7 @@ export function minifyCss(src: string, o: CssMinifyOptions): string {
         const text = joinTokens(n.tokens, false);
         const d = splitDecl(text);
         if (!d || top) parts.push(outside(text, tightValue) + ";");
-        else parts.push(`${d.prop}:${d.prop.startsWith("--") ? d.value : outside(d.value, tightValue)};`);
+        else parts.push(`${d.prop}:${d.prop.startsWith("--") ? d.value || " " : outside(d.value, tightValue)};`);
       } else {
         const inner = print(n.children, false);
         const at = n.prelude.find((t) => t.t !== "ws" && t.t !== "comment")?.v.toLowerCase() ?? "";
