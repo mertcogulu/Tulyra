@@ -506,6 +506,44 @@ test.describe("Document editor", () => {
     expect(readDocx(new Uint8Array(readFileSync((await downloadResult(page, "document.docx")).path))).page).toEqual({ width: 595.3, height: 419.5, top: 72, right: 144, bottom: 72, left: 144 });
   });
 
+  test("prints the document alone on its paper, from the button and Ctrl+P", async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { prints: number }).prints = 0;
+      window.print = () => {
+        (window as unknown as { prints: number }).prints++;
+      };
+    });
+    await page.goto("/en/tools/docx-visual-editor/");
+    const editor = page.getByTestId("doc-editor");
+    await editor.click();
+    await page.keyboard.type("First page");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.keyboard.type("Second page");
+    await page.getByTestId("doc-paper").selectOption("a5");
+    await page.getByTestId("doc-orientation").selectOption("landscape");
+    const copy = page.getByTestId("doc-print-copy");
+    await expect(copy).toHaveCount(0);
+    await page.getByTestId("doc-print").click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { prints: number }).prints)).toBe(1);
+    await expect(copy.locator("p")).toHaveText(["First page", "Second page"]);
+    await expect(copy.locator("hr")).toHaveCount(1);
+    expect(await copy.locator("style").textContent()).toBe("@page{size:210mm 148mm;margin:25.4mm 25.4mm 25.4mm 25.4mm}");
+    // On screen the copy is hidden; printed, it is all there is.
+    await expect(copy).toBeHidden();
+    await page.emulateMedia({ media: "print" });
+    await expect(copy).toBeVisible();
+    await expect(editor).toBeHidden();
+    await expect(page.locator("header").first()).toBeHidden();
+    expect(await copy.locator("hr").evaluate((hr) => getComputedStyle(hr, "::after").content)).toBe("none");
+    await page.emulateMedia({ media: "screen" });
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await expect(copy).toHaveCount(0);
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+p");
+    await expect.poll(() => page.evaluate(() => (window as unknown as { prints: number }).prints)).toBe(2);
+    await expect(copy.locator("p")).toHaveText(["First page", "Second page"]);
+  });
+
   test("is accessible while a document is being edited", async ({ page }) => {
     await page.goto("/en/tools/docx-visual-editor/");
     await page.getByTestId("doc-editor").click();

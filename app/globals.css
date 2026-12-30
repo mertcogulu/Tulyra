@@ -403,5 +403,13 @@ body {
   [data-print-root] .keep {
     break-inside: avoid;
   }
+  /* The document editor's printed copy: page breaks start pages, with no line or label. */
+  [data-print-root] .doc-print hr {
+    border: 0;
+    margin: 0;
+  }
+  [data-print-root] .doc-print hr::after {
+    content: none;
+  }
 }
 

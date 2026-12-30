@@ -300,6 +300,50 @@ test.describe("Presentation editor", () => {
     expect(saved.rows[1]!.cells.map((c) => !!c.merged)).toEqual([false, false, false]);
   });
 
+  test("prints the slides shown, one picture to a page of the slide's size, from the button and Ctrl+P", async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { prints: number }).prints = 0;
+      window.print = () => {
+        (window as unknown as { prints: number }).prints++;
+      };
+    });
+    const prints = () => page.evaluate(() => (window as unknown as { prints: number }).prints);
+    const title = (t: string): PptxSlide => ({ shapes: [{ type: "text", x: 457_200, y: 274_638, w: 8_229_600, h: 1_143_000, title: true, wrap: true, paragraphs: [{ runs: [{ text: t, size: 40 }] }] }] });
+    const pptx = Buffer.from(writePptx([title("One"), title("Two"), title("Three")], new Map(), { width: 9_144_000, height: 6_858_000, font: "Calibri" }));
+    await page.goto("/en/tools/presentation-editor/");
+    await page.getByTestId("file-input").setInputFiles({ name: "deck.pptx", mimeType: PPTX_MIME, buffer: pptx });
+    await expect(page.getByTestId("slides-opened")).toHaveText("deck.pptx opened: 3 slide(s).");
+    await page.getByTestId("slide-thumb-1").click();
+    await page.getByTestId("slides-hide").click();
+    const copy = page.getByTestId("slides-print-copy");
+    await page.getByTestId("slides-print").click();
+    await expect.poll(prints).toBe(1);
+    // The hidden slide is left out; the others are drawn 2400 pixels wide.
+    await expect(copy.locator("img")).toHaveCount(2);
+    expect(await copy.locator("img").evaluateAll((imgs) => imgs.map((i) => [(i as HTMLImageElement).naturalWidth, (i as HTMLImageElement).naturalHeight]))).toEqual([
+      [2400, 1800],
+      [2400, 1800],
+    ]);
+    expect(await copy.locator("style").textContent()).toBe("@page{size:254.0mm 190.5mm;margin:0}");
+    await expect(copy).toBeHidden();
+    await page.emulateMedia({ media: "print" });
+    await expect(copy).toBeVisible();
+    await expect(page.getByTestId("slide-thumb-0")).toBeHidden();
+    await page.emulateMedia({ media: "screen" });
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await expect(copy).toHaveCount(0);
+    await page.getByTestId("slide-thumb-0").focus();
+    await page.keyboard.press("ControlOrMeta+p");
+    await expect.poll(prints).toBe(2);
+    await expect(copy.locator("img")).toHaveCount(2);
+    // Also while text is being typed on a slide.
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await expect(copy).toHaveCount(0);
+    await editText(page, 0);
+    await page.keyboard.press("ControlOrMeta+p");
+    await expect.poll(prints).toBe(3);
+  });
+
   test("is accessible while a slide is edited", async ({ page }) => {
     await page.goto("/en/tools/presentation-editor/");
     await shape(page, 0).click();

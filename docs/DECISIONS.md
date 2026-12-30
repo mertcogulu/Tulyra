@@ -3653,3 +3653,20 @@ margins, in points), read from the file and written back, and the editor chooses
   the margins with the paper, as Word does (the left margin becomes the top one, and back). The page on
   screen keeps its width: the editor is no page-layout view.
 - The DOCX↔ODT, DOC→DOCX and RTF→DOCX converters carry the page over.
+
+## D-189 — Printing from the document and presentation editors (2026-12-27)
+The document editor prints the document alone, on the paper and with the margins chosen for saving
+(D-188), from a "Print or save as PDF" button beside Download or Ctrl+P in the page (the browser's own
+Ctrl+P elsewhere on the page still prints the whole page). A PDF comes from the browser's print dialog
+("Save as PDF"): no PDF library is needed, the browser's own fonts cover every script, and nothing is
+uploaded. This is not the planned DOCX→PDF converter (still blocked on a Unicode font for pdf-lib, D-095).
+
+- The printed copy is made from the same model as a saved file (so it shows what a file would hold) and
+  attached to `<body>` as `[data-print-root]`, the site's print mechanism (D-102), with an `@page` rule
+  for the paper and margins and the editor's content styles. It is removed on `afterprint`.
+- Page breaks start printed pages, without the dashed line and label shown on screen.
+- The presentation editor prints the slides shown in the show (hidden ones are left out, as PowerPoint
+  does by default), each drawn by the shared slide renderer as a 2400-pixel-wide PNG filling a page of
+  the slide's own size with no margin (`@page`), from the same button and Ctrl+P. In a PDF saved this way
+  the slides are pictures: their text can't be selected or searched, and the page says so. A PDF with
+  real text is the planned PowerPoint to PDF converter (T047), which waits on the Unicode font (D-095).

@@ -22537,6 +22537,10 @@
           "a": "Yes. Before saving, choose the paper (A4, A5, Letter or Legal), portrait or landscape, and Word's normal, narrow, moderate or wide margins. A file you open keeps its own paper and margins, even when they are none of these. They are saved in DOCX and ODT files, and a saved HTML file is printed on that paper with those margins. The page on screen keeps its width."
         },
         {
+          "q": "Can I save the document as a PDF?",
+          "a": "Yes. Choose Print or save as PDF (or press Ctrl+P in the page), then “Save as PDF” as the printer. Your browser makes the PDF on the paper and with the margins chosen for saving, with a new page at each page break. Nothing is uploaded."
+        },
+        {
           "q": "What is kept from the files I open?",
           "a": "Text, headings, bold, italic and the other text styles, fonts, text sizes, colours and highlights, links, lists, alignment, tables, page breaks, the paper size and margins, and PNG, JPEG or GIF pictures. The font and size most of the text has become the document's font and size, which you can change before saving; text in other fonts and sizes keeps its own. Headers and footers, footnotes, comments, tracked changes and text boxes are not shown and are not saved, so keep the original if you need them. Word 97–2003 (.doc) files are opened without their fonts and sizes."
         },
@@ -22637,7 +22641,7 @@
         "tableInsert": "Insert",
         "editor": "Document",
         "stats": "{words} words · {characters} characters",
-        "keys": "Ctrl+B, Ctrl+I and Ctrl+U format text, Ctrl+K adds a link, Ctrl+F finds and Ctrl+H replaces, Ctrl+Enter starts a new page, Ctrl+Z undoes, and Tab indents a list item. Pictures can be pasted or dropped onto the page.",
+        "keys": "Ctrl+B, Ctrl+I and Ctrl+U format text, Ctrl+K adds a link, Ctrl+F finds and Ctrl+H replaces, Ctrl+Enter starts a new page, Ctrl+P prints, Ctrl+Z undoes, and Tab indents a list item. Pictures can be pasted or dropped onto the page.",
         "docTitle": "Document title (optional)",
         "saveAs": "Save as",
         "fmtDocx": "Word document (.docx)",
@@ -22665,6 +22669,8 @@
         "fontDocument": "Document font ({font})",
         "points": "{size} pt",
         "download": "Download",
+        "print": "Print or save as PDF",
+        "printNote": "Prints the document alone, on the paper and with the margins above. For a PDF, choose “Save as PDF” as the printer.",
         "note": "The page shows what the file will hold: the fonts and sizes of its text, without headers and footers, footnotes or comments.",
         "defaultName": "document"
       }
@@ -22949,6 +22955,10 @@
           "a": "PowerPoint (.pptx) and OpenDocument (.odp), which PowerPoint, Keynote, LibreOffice Impress and Google Slides open."
         },
         {
+          "q": "Can I save the slides as a PDF?",
+          "a": "Yes. Choose Print or save as PDF (or press Ctrl+P), then “Save as PDF” as the printer. Each slide shown in the show becomes a page of the slide's size; hidden slides are left out. The slides are drawn as pictures, so their text can't be selected or searched in the PDF. Nothing is uploaded."
+        },
+        {
           "q": "Can I edit text inside tables?",
           "a": "Yes. Click a table to select it, then click a cell to type in it; Tab and Shift+Tab move to the next or previous cell, and the text tools work on the selected cell. Rows and columns are added above, below or beside the selected cell and removed with the table tools, with merged cells kept whole; the selected cell can be merged with the cells to its right or below, split again, and given a colour; new tables are added from the toolbar. Tables can also be moved, resized, put in front or behind and deleted."
         },
@@ -23024,13 +23034,16 @@
         "promptText": "Click to add text",
         "editText": "Slide text",
         "cellText": "Table cell, row {row}, column {col}",
-        "keys": "Click a shape to select it and click again to type (in a table, click the cell; Tab moves to the next one); drag to move, drag a handle to resize (Shift keeps the shape's proportions). Arrow keys nudge, Delete removes, Ctrl+D duplicates, Ctrl+Z undoes, and pictures can be pasted.",
+        "keys": "Click a shape to select it and click again to type (in a table, click the cell; Tab moves to the next one); drag to move, drag a handle to resize (Shift keeps the shape's proportions). Arrow keys nudge, Delete removes, Ctrl+D duplicates, Ctrl+Z undoes, Ctrl+P prints, and pictures can be pasted.",
         "notes": "Speaker notes",
         "docTitle": "Presentation title (optional)",
         "saveAs": "Save as",
         "fmtPptx": "PowerPoint (.pptx)",
         "fmtOdp": "OpenDocument presentation (.odp)",
         "download": "Download",
+        "print": "Print or save as PDF",
+        "printPreparing": "Preparing slides…",
+        "printNote": "Prints each slide shown in the show (hidden ones are left out) as a picture on a page of the slide's size. For a PDF, choose “Save as PDF” as the printer.",
         "note": "Animations, transitions, charts, video and sound in opened files are not kept, and empty text boxes are left out when saving.",
         "defaultName": "presentation"
       }
