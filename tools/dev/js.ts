@@ -333,6 +333,9 @@ interface Frame {
   isDo?: boolean;
 }
 
+/** Deeper levels aren't indented further, so a long row of brackets can't fill the memory with spaces. */
+const MAX_INDENT = 100;
+
 export function formatJs(src: string, o: JsFormatOptions): string {
   const tokens = tokenize(src);
   const unit = o.indent === "tab" ? "\t" : " ".repeat(o.indent);
@@ -356,7 +359,7 @@ export function formatJs(src: string, o: JsFormatOptions): string {
     cur = "";
   };
   const write = (s: string) => {
-    if (!cur) cur = unit.repeat(Math.max(0, depth + hang));
+    if (!cur) cur = unit.repeat(Math.min(MAX_INDENT, Math.max(0, depth + hang)));
     cur += s;
   };
   const space = () => {

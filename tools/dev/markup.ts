@@ -152,6 +152,9 @@ interface HtmlElement {
 /** `stray`: an end tag without a start; browsers may still draw something for it ("</p>" is an empty paragraph). */
 type HtmlNode = HtmlElement | { type: "stray"; text: string; lower: string } | { type: "text"; text: string } | { type: "comment"; text: string } | { type: "doctype"; text: string };
 
+/** Deeper levels aren't indented further, so a long row of tags or brackets can't fill the memory with spaces. */
+const MAX_INDENT = 100;
+
 /** Browsers stop nesting at 512 levels as well; tags beyond are kept in their order, side by side, so nothing is lost. */
 const MAX_NESTING = 512;
 
@@ -221,7 +224,7 @@ export interface HtmlFormatOptions {
 export function formatHtml(src: string, o: HtmlFormatOptions): string {
   const unit = o.indent === "tab" ? "\t" : " ".repeat(o.indent);
   const lines: string[] = [];
-  const put = (depth: number, s: string) => lines.push(unit.repeat(depth) + s);
+  const put = (depth: number, s: string) => lines.push(unit.repeat(Math.min(depth, MAX_INDENT)) + s);
   const plain = new WeakMap<HtmlNode, boolean>();
   /** Text, or an element with nothing but text and such elements in it. */
   const isInline = (n: HtmlNode): boolean => {
@@ -447,7 +450,7 @@ export function formatSql(src: string, o: SqlFormatOptions): string {
   let cur = "";
   let curDepth = 0;
   const newline = (depth: number) => {
-    if (cur.trim()) lines.push(unit.repeat(curDepth) + cur.trim());
+    if (cur.trim()) lines.push(unit.repeat(Math.min(curDepth, MAX_INDENT)) + cur.trim());
     cur = "";
     curDepth = depth;
   };

@@ -1,6 +1,7 @@
 /**
  * CSV missing values and column profiles, CSV ↔ HTML tables and JSON flattening (unit-tested; no DOM).
  */
+import { decodeHtmlEntities, plainTags } from "@/tools/text/html-entities";
 import { uniqueHeaders, type JsonValue } from "./csv";
 import { toNumber } from "./csv-ops";
 
@@ -162,17 +163,8 @@ export function csvToHtml(rows: string[][], o: HtmlTableOptions): string {
 
 /* ---------- HTML → CSV (small tokenizer, no DOM) ---------- */
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", copy: "©", reg: "®", euro: "€", pound: "£", yen: "¥", deg: "°" };
-
-export function decodeEntities(s: string): string {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
-    if (e[0] === "#") {
-      const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
-    }
-    return ENTITIES[e.toLowerCase()] ?? m;
-  });
-}
+/** Character references as text; a non-breaking space becomes a plain one, as cells are compared and trimmed. */
+export const decodeEntities = (s: string): string => decodeHtmlEntities(s).replace(/\u00a0/g, " ");
 
 export interface HtmlTable {
   caption: string;
@@ -185,28 +177,37 @@ const attr = (tag: string, name: string) => {
   return Number.isFinite(n) && n > 0 ? Math.min(n, 1000) : 1;
 };
 
+/** Cells that merged ones may add in all; without a limit a few tags could fill the memory. */
+const MAX_MERGED = 1_000_000;
+
 /** Every <table> in the HTML, with colspan/rowspan expanded; nested tables are read as their own tables. */
 export function parseHtmlTables(html: string): HtmlTable[] {
   const src = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style|template)\b[\s\S]*?<\/\1\s*>/gi, "");
-  const tokens = src.match(/<\/?[a-z][^>]*>|[^<]+|</gi) ?? [];
+  const tokens = plainTags(src).match(/<\/?[a-z][^>]*>|[^<]+|</gi) ?? [];
   interface Building {
     caption: string;
     inCaption: boolean;
     grid: (string | undefined)[][];
     row: number;
+    /** Column after the last cell of this row. */
+    next: number;
     cell: { text: string; col: number; span: number; rowspan: number } | null;
   }
   const stack: Building[] = [];
   const done: { order: number; table: HtmlTable }[] = [];
   let opened = 0;
+  let merged = 0;
   const orders: number[] = [];
   const finishCell = (t: Building) => {
     const c = t.cell;
     if (!c) return;
     const text = decodeEntities(c.text).replace(/[ \t\r\n ]+/g, " ").trim();
-    for (let r = 0; r < c.rowspan; r++) {
+    merged += c.span * c.rowspan - 1;
+    const [down, across] = merged > MAX_MERGED ? [1, 1] : [c.rowspan, c.span];
+    t.next = c.col + across;
+    for (let r = 0; r < down; r++) {
       const row = (t.grid[t.row + r] ??= []);
-      for (let k = 0; k < c.span; k++) row[c.col + k] = r === 0 && k === 0 ? text : "";
+      for (let k = 0; k < across; k++) row[c.col + k] = r === 0 && k === 0 ? text : "";
     }
     t.cell = null;
   };
@@ -222,14 +223,16 @@ export function parseHtmlTables(html: string): HtmlTable[] {
     const name = m[2]!.toLowerCase();
     if (name === "table") {
       if (!close) {
-        stack.push({ caption: "", inCaption: false, grid: [], row: -1, cell: null });
+        stack.push({ caption: "", inCaption: false, grid: [], row: -1, next: 0, cell: null });
         orders.push(opened++);
       } else if (t) {
         finishCell(t);
         stack.pop();
         const order = orders.pop()!;
-        const width = Math.max(0, ...t.grid.map((r) => r?.length ?? 0));
-        const rows = t.grid.filter(Boolean).map((r) => Array.from({ length: width }, (_, i) => r[i] ?? ""));
+        // A cell can't reach below the last row.
+        const grid = t.grid.slice(0, t.row + 1).filter(Boolean);
+        const widest = grid.reduce((w, r) => Math.max(w, r.length), 0);
+        const rows = grid.map((r) => Array.from({ length: widest * grid.length > 5 * MAX_MERGED ? r.length : widest }, (_, i) => r[i] ?? ""));
         done.push({ order, table: { caption: decodeEntities(t.caption).replace(/\s+/g, " ").trim(), rows } });
       }
       continue;
@@ -238,13 +241,16 @@ export function parseHtmlTables(html: string): HtmlTable[] {
     if (name === "caption") t.inCaption = !close;
     else if (name === "tr") {
       finishCell(t);
-      if (!close) t.row++;
+      if (!close) {
+        t.row++;
+        t.next = 0;
+      }
     } else if (name === "td" || name === "th") {
       finishCell(t);
       if (!close) {
         if (t.row < 0) t.row = 0;
         const row = (t.grid[t.row] ??= []);
-        let col = 0;
+        let col = t.next;
         while (row[col] !== undefined) col++;
         t.cell = { text: "", col, span: attr(tok, "colspan"), rowspan: attr(tok, "rowspan") };
       }

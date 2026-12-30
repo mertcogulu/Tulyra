@@ -85,8 +85,7 @@ describe("cleaning tools", () => {
     const html = `<!doctype html><html><head><title>x</title><style>p{color:red}</style></head><body>
       <h1>Caf&eacute; &amp; Bar</h1><!-- hidden --><p>Hello<br>world &#8212; &#x1F600; &nbsp;ok</p>
       <script>alert(1)</script><ul><li>One</li><li>Two &lt;3</li></ul><img src="https://example.com/x.png" onerror="x()"></body></html>`;
-    // &eacute; is not in the common list, so it stays as written.
-    expect(t(html, "strip-html")).toBe("Caf&eacute; & Bar\n\nHello\nworld — 😀 \u00a0ok\n\nOne\nTwo <3");
+    expect(t(html, "strip-html")).toBe("Café & Bar\n\nHello\nworld — 😀 \u00a0ok\n\nOne\nTwo <3");
     expect(t("<b>bold</b> &amp;", "strip-html", { decodeEntities: false })).toBe("bold &amp;");
     expect(t("<p>a</p><p>b</p>", "strip-html", { htmlBreaks: false })).toBe("ab");
     expect(t("<div>a</div><div>b</div>line<br>next<br><br>para<table><tr><td>1</td><td>2</td></tr></table>end", "strip-html")).toBe(

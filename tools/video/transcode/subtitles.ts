@@ -2,6 +2,7 @@
  * Reads SubRip (.srt) and WebVTT (.vtt) subtitles into timed cues. Styling tags (<i>, <b>,
  * <font …>, <c.x>, voice tags) and SSA overrides ({\an8}) are dropped; entities are decoded.
  */
+import { namedCharacter } from "@/tools/text/html-entities";
 import type { Cue } from "./paint";
 
 const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/;
@@ -11,18 +12,19 @@ function seconds(h: string | undefined, m: string, s: string, ms: string): numbe
   return (Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s) + Number(ms.padEnd(3, "0")) / 1000);
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", lrm: "", rlm: "" };
+/** Names that subtitles use for the direction of writing, which the picture works out itself. */
+const DIRECTION = /^(lrm|rlm)$/i;
 
 function clean(text: string): string {
   return text
     .replace(/\{\\[^}]*\}/g, "")
     .replace(/<[^>]*>/g, "")
-    .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (all, name: string) => {
+    .replace(/&(#x?[0-9a-f]+|[a-z][a-z0-9]*);/gi, (all, name: string) => {
       if (name[0] === "#") {
         const code = name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
         return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
       }
-      return ENTITIES[name.toLowerCase()] ?? all;
+      return DIRECTION.test(name) ? "" : (namedCharacter(name) ?? all);
     })
     .split("\n")
     .map((l) => l.trim())

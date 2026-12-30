@@ -1013,7 +1013,8 @@
         "unclosed_comment": "bir yorum /* ile açılmış ama kapatılmamış.",
         "unclosed_string": "tırnaklı bir metin aynı satırda kapatılmamış.",
         "unexpected_brace": "eşi olmayan bir } var.",
-        "unclosed_block": "burada açılan bir { hiç kapatılmamış."
+        "unclosed_block": "burada açılan bir { hiç kapatılmamış.",
+        "too_deep": "500’den fazla blok iç içe geçmiş."
       },
       "note": "Seçiciler, değerler ve sıraları tam yazıldığı gibi korunur; yalnızca CSS'in yok saydığı boşluklar, yorumlar ve noktalama değişir."
     },

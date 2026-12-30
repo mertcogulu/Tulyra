@@ -2,6 +2,7 @@
  * Text transforms shared by the case and line tools. Pure functions; the UI
  * runs them on the main thread (they are linear in the text size).
  */
+import { decodeHtmlEntities, plainTags } from "./html-entities";
 
 export type CaseMode = "upper" | "lower" | "title" | "sentence";
 export type LineMode = "dedupe" | "sort" | "reverse" | "shuffle" | "remove-empty" | "normalize";
@@ -263,25 +264,13 @@ function transformLines(mode: LineMode, lines: string[], o: TransformOptions): s
 
 // ---- HTML to text -------------------------------------------------------
 
-// The entities people meet in practice; others are left as written.
-const ENTITIES: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", copy: "©", reg: "®", trade: "™",
-  hellip: "…", mdash: "—", ndash: "–", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»",
-  euro: "€", pound: "£", yen: "¥", cent: "¢", sect: "§", para: "¶", deg: "°", plusmn: "±", times: "×", divide: "÷",
-  middot: "·", bull: "•", shy: "\u00ad", iexcl: "¡", iquest: "¿", zwj: "\u200d", zwnj: "\u200c",
-};
-
-function decodeEntities(s: string): string {
-  return s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{1,31});/gi, (m, e: string) => {
-    if (e[0] === "#") {
-      const cp = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : m;
-    }
-    return ENTITIES[e] ?? ENTITIES[e.toLowerCase()] ?? m;
-  });
-}
-
 const BLOCK = "address|article|aside|blockquote|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul";
+
+/** Change only the part up to the last `mark`: a pattern that ends with it would search the rest in vain, over and over. */
+function upTo(s: string, mark: string, change: (part: string) => string): string {
+  const end = s.lastIndexOf(mark) + 1;
+  return end ? change(s.slice(0, end + mark.length - 1)) + s.slice(end + mark.length - 1) : s;
+}
 
 /**
  * Turn HTML into plain text with string rules only: nothing is parsed into a
@@ -290,26 +279,27 @@ const BLOCK = "address|article|aside|blockquote|dd|div|dl|dt|fieldset|figcaption
 function stripHtml(html: string, o: TransformOptions): string {
   let s = html
     .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
-    .replace(/<(script|style|template|noscript|head)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/<!doctype[^>]*>/gi, "");
+    .replace(/<(script|style|template|noscript|head)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, "");
+  s = upTo(s, "]]>", (x) => x.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1"));
+  s = upTo(s, ">", (x) => x.replace(/<[!?][^>]*>/g, ""));
+  s = plainTags(s);
   if (o.htmlBreaks) {
     // Source line breaks are just spaces in HTML. Then mark breaks: \u0001 for a
     // paragraph end, \u0002 for <br>, \u0003 for other block edges.
     s = s.replace(/[ \t]*\r?\n[ \t]*/g, " ");
-    s = s
-      .replace(/<\/(?:p|h[1-6]|blockquote|pre|table|ul|ol|dl)\s*>|<hr\b[^>]*>/gi, "\u0001")
-      .replace(/<br\b[^>]*>/gi, "\u0002")
-      .replace(new RegExp(`</?(?:${BLOCK})\\b[^>]*>`, "gi"), "\u0003");
+    // One at a time: each may take the last ">" away from the next.
+    s = upTo(s, ">", (x) => x.replace(/<\/(?:p|h[1-6]|blockquote|pre|table|ul|ol|dl)\s*>|<hr\b[^>]*>/gi, "\u0001"));
+    s = upTo(s, ">", (x) => x.replace(/<br\b[^>]*>/gi, "\u0002"));
+    s = upTo(s, ">", (x) => x.replace(new RegExp(`</?(?:${BLOCK})\\b[^>]*>`, "gi"), "\u0003"));
   }
-  s = s.replace(/<\/?[a-z][^>]*>/gi, "");
+  s = upTo(s, ">", (x) => x.replace(/<\/?[a-z][^>]*>/gi, ""));
   if (o.htmlBreaks) {
     // A run of marks becomes one break, or a blank line after a paragraph or two <br>.
     s = s.replace(/[ \t]*[\u0001-\u0003][\u0001-\u0003 \t]*/g, (run) =>
       run.includes("\u0001") || (run.match(/\u0002/g)?.length ?? 0) >= 2 ? "\n\n" : "\n",
     );
   }
-  if (o.decodeEntities) s = decodeEntities(s);
+  if (o.decodeEntities) s = decodeHtmlEntities(s);
   if (o.htmlBreaks) {
     s = s
       .split("\n")
@@ -410,7 +400,7 @@ function codec(mode: CodecMode, text: string, o: TransformOptions): Codec {
         return { ok: true, text: o.htmlEncodeAll ? out.replace(/[^\x00-\x7e]/gu, (c) => `&#x${c.codePointAt(0)!.toString(16).toUpperCase()};`) : out };
       }
       case "html-decode":
-        return { ok: true, text: (o.htmlDecoder ?? decodeEntities)(text) };
+        return { ok: true, text: (o.htmlDecoder ?? decodeHtmlEntities)(text) };
     }
   } catch {
     return { ok: false, error: mode === "url-decode" ? "bad_percent" : "bad_text" };

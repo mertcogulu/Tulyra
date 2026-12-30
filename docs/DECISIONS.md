@@ -4506,3 +4506,16 @@ Files that come with macOS and installed programs were used again (D-260); they 
   ages with many backslashes. Tests feed hostile text of up to 200,000 characters.
 - **Nesting:** HTML deeper than 512 levels (the limit of browsers) and Markdown lists or quotes deeper than 100 made the tools stop with an
   error. Deeper tags are now kept side by side, and deeper list marks stay text.
+
+## D-264 — One list of HTML character names, and safe merged cells (2026-12-30)
+- **Character names:** four tools had lists of their own, all of them short: "&Uuml;r&uuml;n" stayed as written in HTML to text and in tables
+  turned into CSV. `tools/text/html-entities.ts` has all names of HTML 4 and those of HTML 5 for European letters, Turkish ones included.
+- **HTML tables to CSV:** a merged cell no longer adds rows below the last one, and merged cells may add a million cells in all, as a few
+  tags could fill the memory. 1,383 tables of 153 real pages have the same cells as in Chromium, but for one page: a `<tfoot>` written before
+  the rows stays where it was written.
+- **HTML to text:** an `<?xml …?>` line and a ">" inside a quoted value (`title="a > b"`) no longer get into the text. 346 of 350 real pages
+  give the same words as Chromium; the others are templates.
+- **Text made to be slow or deep:** 45 pieces, each repeated 20,000 times, were fed to every reader of text. CSS with thousands of open
+  blocks now gives a message, indents stop at 100 levels, and HTML to text no longer searches the same text again and again.
+- **Compared without a difference:** 1,500 addresses and 500 ranges with Python's ipaddress, 118 patches with `patch`, 594 JSON files.
+  Of 6,000 moments in all time zones, 5 differ: Canadian zones after 2026, where Node has the time zone data 2026a and Python 2026f.

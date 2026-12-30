@@ -1013,7 +1013,8 @@
         "unclosed_comment": "a comment is opened with /* but never closed.",
         "unclosed_string": "a quoted string isn't closed on the same line.",
         "unexpected_brace": "there is a } without a matching {.",
-        "unclosed_block": "a { opened here is never closed."
+        "unclosed_block": "a { opened here is never closed.",
+        "too_deep": "more than 500 blocks are inside one another."
       },
       "note": "Selectors, values and their order are kept exactly as written; only whitespace, comments and punctuation that CSS ignores change."
     },

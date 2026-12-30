@@ -8,7 +8,10 @@
 
 type Tok = { t: "ws" | "comment" | "string" | "url" | "{" | "}" | ";" | "text"; v: string; line: number };
 
-export type CssErrorReason = "unclosed_comment" | "unclosed_string" | "unexpected_brace" | "unclosed_block";
+export type CssErrorReason = "unclosed_comment" | "unclosed_string" | "unexpected_brace" | "unclosed_block" | "too_deep";
+
+/** Blocks inside one another; real style sheets stay below ten. */
+const MAX_DEPTH = 500;
 export class CssSyntaxError extends Error {
   constructor(
     public reason: CssErrorReason,
@@ -75,7 +78,9 @@ export type CssNode =
 
 function parse(tokens: Tok[]): CssNode[] {
   let i = 0;
-  function block(top: boolean, openLine: number): CssNode[] {
+  function block(depth: number, openLine: number): CssNode[] {
+    const top = depth === 0;
+    if (depth > MAX_DEPTH) throw new CssSyntaxError("too_deep", openLine);
     const nodes: CssNode[] = [];
     let acc: Tok[] = [];
     const flush = () => {
@@ -90,7 +95,7 @@ function parse(tokens: Tok[]): CssNode[] {
       } else if (tok.t === "{") {
         const prelude = acc;
         acc = [];
-        nodes.push({ type: "rule", prelude, children: block(false, tok.line) });
+        nodes.push({ type: "rule", prelude, children: block(depth + 1, tok.line) });
       } else if (tok.t === ";") flush();
       else if (tok.t === "}") {
         if (top) throw new CssSyntaxError("unexpected_brace", tok.line);
@@ -102,7 +107,7 @@ function parse(tokens: Tok[]): CssNode[] {
     flush();
     return nodes;
   }
-  return block(true, 1);
+  return block(0, 1);
 }
 
 /* -------------------------------- Printing -------------------------------- */

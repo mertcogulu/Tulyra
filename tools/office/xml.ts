@@ -5,21 +5,13 @@
  * slightly malformed XHTML from e-books still parses. No DTDs, no external
  * entities: nothing is ever fetched.
  */
+import { namedCharacter } from "@/tools/text/html-entities";
 
 export interface XNode {
   name: string;
   attrs: Record<string, string>;
   children: (XNode | string)[];
 }
-
-const NAMED: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", ndash: "–", mdash: "—", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”",
-  laquo: "«", raquo: "»", copy: "©", reg: "®", trade: "™", deg: "°", middot: "·", bull: "•", shy: "\u00ad", thinsp: "\u2009", ensp: "\u2002", emsp: "\u2003",
-  times: "×", divide: "÷", euro: "€", pound: "£", yen: "¥", cent: "¢", sect: "§", para: "¶", dagger: "†", Dagger: "‡", prime: "′", Prime: "″", zwnj: "\u200c", zwj: "\u200d",
-  iexcl: "¡", iquest: "¿", aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú",
-  agrave: "à", egrave: "è", igrave: "ì", ograve: "ò", ugrave: "ù", acirc: "â", ecirc: "ê", icirc: "î", ocirc: "ô", ucirc: "û", auml: "ä", euml: "ë", iuml: "ï", ouml: "ö", uuml: "ü",
-  Auml: "Ä", Ouml: "Ö", Uuml: "Ü", szlig: "ß", ccedil: "ç", Ccedil: "Ç", ntilde: "ñ", Ntilde: "Ñ", aring: "å", Aring: "Å", aelig: "æ", AElig: "Æ", oslash: "ø", Oslash: "Ø",
-};
 
 export function decodeEntities(s: string): string {
   if (!s.includes("&")) return s;
@@ -28,7 +20,7 @@ export function decodeEntities(s: string): string {
       const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : "\ufffd";
     }
-    return NAMED[e] ?? m;
+    return namedCharacter(e) ?? m;
   });
 }
 
