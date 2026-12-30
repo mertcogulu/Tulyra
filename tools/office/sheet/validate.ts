@@ -4,7 +4,7 @@ import type { MergedRange } from "../merges";
 import type { Validation } from "../validation";
 import { valueFormula, valueText } from "./cond-edit";
 import { outside } from "./copy";
-import { isError, parseFormula, shiftFormula } from "./formula";
+import { isError, parseFormula, shiftFormula, type Node } from "./formula";
 import { Calculator, fileText, isFormula, normalizeInput, setCells, type EditBook, type EditSheet } from "./model";
 
 /** The most items looked at, and offered in a cell's list. */
@@ -21,18 +21,19 @@ function formulaFor(v: Validation, i: number, row: number, col: number): string 
   return shiftFormula(v.formulas[i] ?? "", row - first.row, col - first.col);
 }
 
-/** The items a cell's list offers, as they are typed; null when they can't be worked out (a formula other than a range). */
+/** The items a cell's list offers, as they are typed; null when they can't be worked out (a formula other than a range, OFFSET or INDIRECT). */
 export function listItems(book: EditBook, calc: Calculator, sheet: number, row: number, col: number, max = MAX_ITEMS): string[] | null {
   const v = validationAt(book.sheets[sheet], row, col);
   if (v?.type !== "list") return null;
-  let node;
+  let node: Node | null;
   try {
     node = parseFormula(formulaFor(v, 0, row, col));
   } catch {
     return null;
   }
   if (node.t === "str") return node.v.split(",").map((s) => normalizeInput(s.trim())).filter((s) => s !== "").slice(0, max);
-  if (node.t !== "ref" && node.t !== "range") return null;
+  node = calc.cells(sheet, row, col, node);
+  if (node?.t !== "ref" && node?.t !== "range") return null;
   const [from, to] = node.t === "ref" ? [node.ref, node.ref] : [node.from, node.to];
   const name = from.sheet?.toLowerCase();
   const at = name === undefined ? sheet : book.sheets.findIndex((s) => s.name.toLowerCase() === name);

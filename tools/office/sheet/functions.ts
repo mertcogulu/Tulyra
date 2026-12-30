@@ -5,7 +5,7 @@
  * than the file format. Own code.
  */
 import { formatNumber } from "../num-format";
-import { arg, compare, criterion, dateSerial, err, evaluate, isError, matrixArg, num, numbers, numberText, roundTo, serialDate, sizeOf, text, toBool, toNumber, wildTest, type EvalContext, type FormulaError, type Matrix, type Node, type Scalar } from "./formula";
+import { arg, colName, compare, criterion, dateSerial, err, evaluate, isError, matrixArg, num, numbers, numberText, roundTo, serialDate, sheetPrefix, sizeOf, text, toBool, toNumber, wildTest, type EvalContext, type FormulaError, type Matrix, type Node, type Scalar } from "./formula";
 
 type Value = Scalar | Matrix;
 type Fn = (args: Node[], ctx: EvalContext) => Value;
@@ -497,6 +497,19 @@ export const MORE: Record<string, Fn> = {
   ROW: place("row"),
   COLUMN: place("col"),
   ROWS: (args, ctx) => area(args, 0, ctx).rows,
+  ADDRESS: (args, ctx) => {
+    const [row, col] = [Math.trunc(n(args, 0, ctx)), Math.trunc(n(args, 1, ctx))];
+    const kind = Math.trunc(n(args, 2, ctx, 1));
+    const a1 = n(args, 3, ctx, 1) !== 0;
+    if (kind < 1 || kind > 4 || row < 1 || col < 1 || row > 1048576 || col > 16384) return err("#VALUE!");
+    const [fixedRow, fixedCol] = [kind < 3, kind === 1 || kind === 3];
+    const cell = a1 ? `${fixedCol ? "$" : ""}${colName(col - 1)}${fixedRow ? "$" : ""}${row}` : `R${fixedRow ? row : `[${row}]`}C${fixedCol ? col : `[${col}]`}`;
+    if (args.length < 5 || args[4]!.t === "missing") return cell;
+    const sheet = s(args, 4, ctx);
+    return (sheet ? sheetPrefix(sheet) : "!") + cell;
+  },
+  /** The text of a link; the cell isn't one to click here. */
+  HYPERLINK: (args, ctx) => (args.length > 1 && args[1]!.t !== "missing" ? (arg(args, 1, ctx) ?? 0) : s(args, 0, ctx)),
   COLUMNS: (args, ctx) => area(args, 0, ctx).cols,
 
   TRUNC: (args, ctx) => roundTo(n(args, 0, ctx), n(args, 1, ctx, 0), "down"),

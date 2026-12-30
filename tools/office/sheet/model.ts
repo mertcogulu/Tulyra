@@ -13,7 +13,7 @@ import { growToMerges, overlaps, shiftMerges, type MergedRange } from "../merges
 import { asNumber, isoToSerial, sheetName as excelSheetName, type Sheet, type XlsxCell, type Freeze, tidyFreeze, tidyHidden } from "../xlsx";
 import { fileFormula, typedFormula } from "./functions";
 import { toOdf } from "./odf-formula";
-import { displayValue, err, evaluate, isError, moveReferences, needsArray, numberText, parseFormula, renameSheetReferences, shiftFormula, unknownFunctions, usesNames, type EvalContext, type Node, type Scalar, MAX_COLS, MAX_ROWS } from "./formula";
+import { displayValue, err, evaluate, isError, moveReferences, needsArray, numberText, parseFormula, renameSheetReferences, resolveCells, shiftFormula, unknownFunctions, usesNames, type EvalContext, type Node, type Scalar, MAX_COLS, MAX_ROWS } from "./formula";
 
 export interface EditSheet {
   name: string;
@@ -411,6 +411,8 @@ function hasTotal(n: Node): boolean {
 export class Calculator {
   private memo = new Map<number, Scalar>();
   private busy = new Set<number>();
+  /** Formulas of the file that look a defined name up in text: their saved values are kept. */
+  private byName = new Set<number>();
   private depth = 0;
   private names: Map<string, number>;
   private extents: { rows: number; cols: number }[];
@@ -486,6 +488,19 @@ export class Calculator {
     }
   }
 
+  /** The cells a formula stands for as if it stood in a cell, for lists of entries; null when it is something else. */
+  cells(sheet: number, row: number, col: number, node: Node): Node | null {
+    for (;;) {
+      try {
+        const out = resolveCells(node, { ...this.ctxs[sheet]!, at: { row, col } });
+        return out.t === "ref" || out.t === "range" ? out : null;
+      } catch (e) {
+        if (!(e instanceof TooDeep)) throw e;
+        this.value(Math.floor(e.key / ROWS_COLS), Math.floor((e.key % ROWS_COLS) / 16384), e.key % 16384);
+      }
+    }
+  }
+
   /** The text a cell shows. */
   display(sheet: number, row: number, col: number): string {
     const raw = this.book.sheets[sheet]?.cells[row]?.[col] ?? "";
@@ -513,6 +528,7 @@ export class Calculator {
     const unknown = unknownFunctions(node);
     if (unknown.length && saved) return { unknown };
     const v = this.value(sheet, row, col);
+    if (this.byName.has(sheet * ROWS_COLS + row * 16384 + col)) return "kept";
     return isError(v) && v.error === "#CIRC!" ? "circular" : null;
   }
 
@@ -534,7 +550,12 @@ export class Calculator {
       this.busy.add(key);
       this.depth++;
       try {
-        v = evaluate(node, { ...this.ctxs[sheet]!, at: { row, col } });
+        let named = false;
+        v = evaluate(node, { ...this.ctxs[sheet]!, at: { row, col }, named: () => (named = true) });
+        if (named && saved !== null) {
+          v = saved === "" ? "" : literalCell(saved);
+          this.byName.add(key);
+        }
       } finally {
         this.depth--;
         this.busy.delete(key);
