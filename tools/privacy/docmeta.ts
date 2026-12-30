@@ -62,6 +62,9 @@ function open(data: Uint8Array): { entries: ZipEntry[]; read: (path: string) => 
   return { entries, read, bytes, kind };
 }
 
+/** A character by its number; one that doesn't exist is left out. */
+const char = (code: number) => (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "");
+
 const decodeXml = (s: string) =>
   s
     .replace(/<[^>]+>/g, " ")
@@ -69,8 +72,8 @@ const decodeXml = (s: string) =>
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => char(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => char(parseInt(n, 16)))
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
@@ -120,6 +123,18 @@ function children(inner: string): { name: string; attrs: string; body: string; r
 const local = (name: string) => name.slice(name.indexOf(":") + 1);
 const APP_PRIVATE = new Set(["Company", "Manager", "Template", "TotalTime", "HyperlinkBase", "Application", "AppVersion", "DocSecurity"]);
 
+/**
+ * Traces outside the property parts: the folder the workbook was saved in, who reserved it, the path of the Word
+ * template and the printer. Each: part, name shown, what to find (the value is the first group) and what stays of it.
+ */
+const TRACES: { kind: DocKind; part: string; name: string; find: RegExp; keep: (m: string) => string }[] = [
+  { kind: "ooxml", part: "xl/workbook.xml", name: "absPath", find: /<x15ac:absPath\b[^<>]*?\burl="([^"<>]*)"[^<>]*\/>/g, keep: () => "" },
+  { kind: "ooxml", part: "xl/workbook.xml", name: "userName", find: /<fileSharing\b[^<>]*?\buserName="([^"<>]*)"[^<>]*>/g, keep: (m) => m.replace(/\s*\buserName="[^"]*"/, "") },
+  { kind: "ooxml", part: "word/_rels/settings.xml.rels", name: "attachedTemplate", find: /<Relationship\b(?=[^<>]*\/attachedTemplate")[^<>]*?\bTarget="([^"<>]*)"[^<>]*\/>/g, keep: () => "" },
+  { kind: "odf", part: "settings.xml", name: "PrinterName", find: /<config:config-item\b(?=[^<>]*config:name="PrinterName")[^<>]*>([^<]+)<\/config:config-item>/g, keep: (m) => `${m.slice(0, m.indexOf(">") + 1)}</config:config-item>` },
+  { kind: "odf", part: "settings.xml", name: "PrinterSetup", find: /<config:config-item\b(?=[^<>]*config:name="PrinterSetup")[^<>]*>([^<]+)<\/config:config-item>/g, keep: (m) => `${m.slice(0, m.indexOf(">") + 1)}</config:config-item>` },
+];
+
 export function readDocument(data: Uint8Array): DocInfo {
   const doc = open(data);
   const properties: DocProperty[] = [];
@@ -135,6 +150,13 @@ export function readDocument(data: Uint8Array): DocInfo {
       properties.push({ part, name: c.name === "property" ? "custom" : c.name, value: value || (c.attrs.match(/(?:meta|office):[\w-]+="[^"]*"/g) ?? []).join(" ") });
     }
   };
+  const addTraces = () => {
+    for (const t of TRACES) {
+      if (t.kind !== doc.kind) continue;
+      // The printer setup is unreadable data: its size says enough.
+      for (const m of (doc.read(t.part) ?? "").matchAll(t.find)) properties.push({ part: t.part, name: t.name, value: t.name === "PrinterSetup" ? `(${m[1]!.length})` : decodeXml(m[1]!) });
+    }
+  };
   if (doc.kind === "ooxml") {
     addChildren("docProps/core.xml", doc.read("docProps/core.xml"));
     addChildren("docProps/app.xml", doc.read("docProps/app.xml"), (n) => APP_PRIVATE.has(local(n)));
@@ -144,7 +166,7 @@ export function readDocument(data: Uint8Array): DocInfo {
     thumbnail = doc.entries.find((e) => /^docProps\/thumbnail\.\w+$/i.test(e.rawName))?.rawName ?? null;
     // Where each format keeps reviewer names: [part pattern, name pattern].
     const AUTHORS: [RegExp, RegExp][] = [
-      [/^word\/(document|comments)\.xml$/, /\bw:author="([^"]+)"/g],
+      [/^word\/(?:glossary\/)?(?:document|comments|header\d*|footer\d*|footnotes|endnotes)\.xml$/, /\bw:author="([^"]+)"/g],
       [/^word\/people\.xml$/, /\bw15:author="([^"]+)"/g],
       [/^xl\/comments\d*\.xml$/, /<author>([^<]+)<\/author>/g],
       [/^xl\/persons\/person\.xml$/, /\bdisplayName="([^"]+)"/g],
@@ -164,9 +186,10 @@ export function readDocument(data: Uint8Array): DocInfo {
       if (m) addChildren("meta.xml", `<r>${m.body}</r>`);
     }
     thumbnail = doc.entries.find((e) => /^Thumbnails\/thumbnail\.\w+$/i.test(e.rawName))?.rawName ?? null;
-    const content = doc.read("content.xml") ?? "";
-    for (const m of content.matchAll(/<dc:creator>([^<]+)<\/dc:creator>/g)) reviewAuthors.add(decodeXml(m[1]!));
+    // Headers and footers are in styles.xml.
+    for (const part of ["content.xml", "styles.xml"]) for (const m of (doc.read(part) ?? "").matchAll(/<dc:creator>([^<]+)<\/dc:creator>/g)) reviewAuthors.add(decodeXml(m[1]!));
   }
+  addTraces();
   return { kind: doc.kind, properties, thumbnail, reviewAuthors: [...reviewAuthors].filter(Boolean).slice(0, 50) };
 }
 
@@ -222,7 +245,7 @@ export function cleanDocument(data: Uint8Array, o: CleanOptions): { bytes: Uint8
           .filter((c) => o.keepTitle && KEEP_TITLE.has(local(c.name)))
           .map((c) => c.raw)
           .join("");
-        replace.set("meta.xml", r.head + r.inner.replace(m.raw, `<${m.name}${m.attrs}>${kept}</${m.name}>`) + r.tail);
+        replace.set("meta.xml", r.head + r.inner.replace(m.raw, () => `<${m.name}${m.attrs}>${kept}</${m.name}>`) + r.tail);
       }
     }
     const thumb = doc.entries.find((e) => /^Thumbnails\/thumbnail\.\w+$/i.test(e.rawName));
@@ -231,6 +254,17 @@ export function cleanDocument(data: Uint8Array, o: CleanOptions): { bytes: Uint8
       const man = doc.read("META-INF/manifest.xml");
       if (man) replace.set("META-INF/manifest.xml", man.replace(/<manifest:file-entry\b[^>]*manifest:full-path="Thumbnails\/[^"]*"[^>]*\/>/g, ""));
     }
+  }
+  for (const t of TRACES) {
+    const xml = t.kind === doc.kind ? (replace.get(t.part) ?? doc.read(t.part)) : null;
+    if (!xml) continue;
+    const cleaned = xml.replace(t.find, (m: string) => t.keep(m));
+    if (cleaned === xml) continue;
+    replace.set(t.part, cleaned);
+    if (t.name !== "attachedTemplate") continue;
+    // The setting that points at the removed relationship goes too.
+    const settings = doc.read("word/settings.xml");
+    if (settings) replace.set("word/settings.xml", settings.replace(/<w:attachedTemplate\b[^<>]*\/>/g, ""));
   }
   // Rebuild the package in the original order. ODF needs "mimetype" first and stored.
   const out: Zippable = {};

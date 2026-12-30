@@ -4810,3 +4810,8 @@ more than 100 million pixels and a TIFF with more than 1,000 channels are refuse
 - **Citations:** a title that ends in "?" or "!" gets no full stop after it; one page is "p.", several are "pp." in APA and MLA. The bibliography sorter no longer
   takes a year at the start of an entry for a number.
 - **Electrical tools:** "470R" and "R47" are read, as well as "4R7".
+- **Masking (privacy):** phone numbers stayed readable in CSV rows, after "Tel.", next to each other, and with non-breaking or double spaces, slashes or dashes in
+  them; addresses before a hyphen or in domains such as ".xn--p1ai" did too. All are masked now. Years ("2010-2024") and dates with a time no longer are.
+- **Numbers:** "1.234.567" and "1,234,567" are read as 1234567 in every language; a list in a language with decimal commas still asks about "100,200,300".
+- **Document metadata:** Excel keeps the folder a workbook was saved in (often with the user's name), Word the path of its template, OpenDocument the printer.
+  They are listed and removed now. Reviewer names are also found in headers, footers and notes. Printer settings inside Excel files (binary parts) are not touched.

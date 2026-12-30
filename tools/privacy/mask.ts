@@ -15,7 +15,7 @@ export interface EmailMaskOptions {
 
 export const DEFAULT_EMAIL_OPTIONS: EmailMaskOptions = { keepStart: 1, domain: "full", maskChar: "*", fixedLength: false };
 
-const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}{2,}(?![\p{L}\p{N}-])/gu;
+const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:xn--[\p{L}\p{N}-]+|\p{L}{2,})/giu;
 
 function hide(part: string, keep: number, o: { maskChar: string; fixedLength: boolean }): string {
   const chars = Array.from(part);
@@ -58,10 +58,11 @@ export interface PhoneMaskOptions {
 export const DEFAULT_PHONE_OPTIONS: PhoneMaskOptions = { keepLast: 2, keepCountryCode: true, maskChar: "*" };
 
 /**
- * A run of digits with single spaces, dots, hyphens or bracketed groups
- * between them, optionally starting with "+" or "00".
+ * A run of digits with spaces (also non-breaking or two of them), dots, hyphens,
+ * dashes, slashes or bracketed groups between them, optionally starting with "+"
+ * or "00". A comma ends it: in a CSV file the next value follows.
  */
-const PHONE = /(?<![\p{L}\p{N}_+.,-])(?:\+|00)?(?:\(\d{1,5}\)[ .-]?)?\d(?:[ .-]?(?:\(\d{1,5}\)|\d)){5,}(?![\p{L}\p{N}_]|[.,-]\d)/gu;
+const PHONE = /(?<![\p{L}\p{N}_+]|\d[.\/-])(?:\+|00)?(?:\(\d{1,5}\)(?:[ \u00a0\u202f]{1,2}|[.\/\u2010-\u2013-])?)?\d(?:(?:[ \u00a0\u202f]{1,2}|[.\/\u2010-\u2013-])?(?:\(\d{1,5}\)|\d)){5,}(?![\p{L}\p{N}_]|[.\/-]\d)/gu;
 
 // ITU-T E.164 calling codes are prefix-free: 1 and 7 have one digit, these
 // have two, and every other code has three.
@@ -74,7 +75,41 @@ export function callingCodeLength(digits: string): number {
   return TWO_DIGIT_CODES.has(Number(digits.slice(0, 2))) ? 2 : 3;
 }
 
-const DATE = /^(?:\d{4}[-.]\d{1,2}[-.]\d{1,2}|\d{1,2}[-.]\d{1,2}[-.]\d{2,4})$/;
+/** A date, also with the hour of the time after it, or two years ("2010-2024"). */
+const DATE = /^(?:(?:\d{4}[-.\/]\d{1,2}[-.\/]\d{1,2}|\d{1,2}[-.\/]\d{1,2}[-.\/]\d{2,4})(?:\s\d{1,2})?|(?:1[89]|20)\d\d[-\u2013\/](?:1[89]|20)\d\d)$/;
+/** "1 234 567" in front of ",89": an amount. Three digits first ("612 345 678") may be a phone number. */
+const AMOUNT = /^\d{1,2}(?:[ \u00a0\u202f.]\d{3}){2,}$/;
+
+/** Numbers that stand side by side with only spaces between them are taken apart: a new one starts with 0 or "(", or after ten digits. */
+function apart(run: string): string[] {
+  if (run.replace(/\D/g, "").length <= 15) return [run];
+  const out: string[] = [];
+  let cur = "";
+  let digits = 0;
+  for (const part of run.split(/(?<=[ \u00a0\u202f])(?=[\d(])/u)) {
+    if (digits === 10 || (digits >= 7 && /^(?:0\d{2}|\()/.test(part))) {
+      out.push(cur);
+      cur = "";
+      digits = 0;
+    }
+    cur += part;
+    digits += part.replace(/\D/g, "").length;
+  }
+  return [...out, cur];
+}
+
+/** Every likely phone number in the text, with what `change` makes of it. */
+function replacePhones(text: string, change: (phone: string) => string): string {
+  return text.replace(PHONE, (m: string, at: number) => {
+    if (AMOUNT.test(m) && /^,\d{2}(?!\d)/.test(text.slice(at + m.length, at + m.length + 4))) return m;
+    return apart(m)
+      .map((p) => {
+        const phone = p.trimEnd();
+        return isLikelyPhone(phone) ? change(phone) + p.slice(phone.length) : p;
+      })
+      .join("");
+  });
+}
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
 /** Whether a regex candidate looks like a phone number rather than a date, an IP, a decimal or an ID. */
@@ -110,8 +145,7 @@ export function maskPhone(phone: string, o: PhoneMaskOptions): string {
 
 export function maskPhones(text: string, o: PhoneMaskOptions): { text: string; count: number } {
   let count = 0;
-  const out = text.replace(PHONE, (m) => {
-    if (!isLikelyPhone(m)) return m;
+  const out = replacePhones(text, (m) => {
     count++;
     return maskPhone(m, o);
   });
@@ -119,5 +153,10 @@ export function maskPhones(text: string, o: PhoneMaskOptions): { text: string; c
 }
 
 export function findPhones(text: string): string[] {
-  return Array.from(text.matchAll(PHONE), (m) => m[0]).filter(isLikelyPhone);
+  const found: string[] = [];
+  replacePhones(text, (m) => {
+    found.push(m);
+    return m;
+  });
+  return found;
 }

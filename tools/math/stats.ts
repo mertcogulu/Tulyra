@@ -16,7 +16,8 @@ export function parseNumberList(text: string, locale: string): { values: number[
   const bad: string[] = [];
   for (const t of tokens) {
     if (values.length >= MAX_VALUES) return { values, bad, tooMany: true };
-    const n = parseNumber(t, locale);
+    // "100,200,300" may be three numbers or one: better asked about than guessed.
+    const n = commaDecimal && t.split(",").length > 2 ? NaN : parseNumber(t, locale);
     if (Number.isFinite(n)) values.push(n);
     else if (bad.length < 20) bad.push(t);
   }

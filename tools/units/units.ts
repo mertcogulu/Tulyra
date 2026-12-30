@@ -109,7 +109,9 @@ export function parseNumber(text: string, locale?: string): number {
   const dot = t.lastIndexOf(".");
   const only = comma >= 0 && dot < 0 ? "," : dot >= 0 && comma < 0 ? "." : null;
   const grouped = only === "," ? /^[-+]?[1-9]\d{0,2}(,\d{3})+$/ : /^[-+]?[1-9]\d{0,2}(\.\d{3})+$/;
-  if (only && locale && groupSeparator(locale) === only && grouped.test(t)) t = t.split(only).join("");
+  // "1.234.567" and "1,234,567" can only be groups, in any language.
+  const several = only !== null && t.indexOf(only) !== t.lastIndexOf(only);
+  if (only && grouped.test(t) && (several || (locale && groupSeparator(locale) === only))) t = t.split(only).join("");
   else if (comma > dot) t = t.replace(/\./g, "").replace(",", ".");
   else if (dot > comma && comma >= 0) t = t.replace(/,/g, "");
   if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return NaN;
